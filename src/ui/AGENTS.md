@@ -153,14 +153,18 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   an emoji counts two and a wide title ends inside the dialog. A cut never splits an emoji from
   its selector (`♻️`) or a joined emoji (`👨‍👩‍👧`).
 - **The merge queue health popup** (`health.rs`) is centred over the body, at most 80 × 30:
-  the period bar (active bold and reversed), then the reading. Loading is harbour's patch
+  the period bar (`columns::tab_line`, shared with the tab bar: active bold and reversed, the
+  periods before it dropped behind `… │ ` and the rest cut with `…` when the six do not fit),
+  then the reading. Loading is harbour's patch
   (`█▓▒` in the accent over dim `░`, one cell per 250 ms tick) above `reading pull requests…
   N/M`; a failure is red `could not read: <reason>`, wrapped. A reading draws the y ticks (the
   top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even), one red eighth-block bar per step
   (a slot of `plot / bars` cells, one left blank between bars when a slot has two or more),
-  the axis with an accent `▲` under the selected bar, 4 or 5 date labels, a blank line, the
+  the axis with an accent `▲` under the selected bar, the date labels (4 or 5 for today, the
+  week and the month; each month's 1st for the quarter; `Jan` `Apr` `Jul` `Oct` for a year, each
+  at the start of the bar holding it), a blank line, the
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
-  day), and the totals flowed into the width, an item wider than it wrapped. The plot width is
+  day, `Jan 15–Jan 21` for a bar over several days), and the totals flowed into the width, an item wider than it wrapped. The plot width is
   worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`
   widens the labels until the tallest bar at the step the rest of the width allows fits them, so
   every row is exactly the width; one pass over the kicks buckets them per bar. The width is

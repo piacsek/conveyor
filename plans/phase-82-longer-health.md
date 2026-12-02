@@ -135,4 +135,35 @@ Taken by the builder (smallest reversible choice):
 
 ## Outcome
 
+- Built as planned: the three periods, last year's bounded search (`HealthKey::until`, passed by
+  the worker), the steps 2d, 1w, 2w and 4w, month labels, bar names over several days, the period
+  bar sharing the tab bar's code (`columns::tab_line`), and the demo's two years of history
+  searched by window, bound and page. `docs/queue-health.png` now shows this year.
+- Decisions 6 to 12 above were taken by the builder under the owner's "smallest reversible
+  choice" rule.
+- Loading a year, measured: in `--demo` (release build) this year read 7,051 pull requests in 79
+  calls in 0.18 s, last year 7,667 in 92 calls in 0.27 s, this quarter 1,318 in 15 calls in
+  0.03 s; a debug build took 1.6 s and 2.4 s for the two years. On GitHub, the health query on a
+  public repository took 3 to 5 s a page (0.8 to 1 s without `timelineItems`), so a busy queue's
+  year of about 170 calls one after another takes about 10 to 15 minutes. That is a new known
+  limit; reading windows in parallel or a cache on disk are the next steps if it is too slow.
+- The real queue the issue asked to measure on was not read: the tests and this build reach no
+  employer repository.
+- Two tests of phase 81 asserted `too narrow for the chart` for this month at 36 and 38 columns;
+  with 2d bars a month fits there now, so they became year tests at 20 and 21 columns (seen red
+  by making `step` ignore the width) and a new test pins the month's 2d bars.
+- Phase 81's "a new period start drops the older readings" holds for the new periods: last
+  year's start moves on 1 January and the test `a_new_year_reads_last_year_again_and_drops_the_year_before`
+  pins it.
+
 ## Hurdles
+
+- `api-shape` A page of the health query takes 3 to 5 s on GitHub, so a year on a busy queue
+  takes minutes, far over the issue's "a minute or more" → known limit
+- `test-seam` The demo answered every search with all its pull requests and anchored its hours
+  to now, so a longer history would have split every window to the minute and numbered the same
+  pull request differently from one call to the next → code
+- `design` `Period::end` recomputed the start from the time it was given, which for last year
+  lands a year early; it now takes the start → code
+- `test-seam` Two tests pinned `too narrow` for a month at 36 and 38 columns, which the coarser
+  steps made fit → code

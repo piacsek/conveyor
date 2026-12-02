@@ -93,14 +93,16 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   Merge queue column (elsewhere the footer says `H opens from the Merge queue column`), for the
   shown tab's repository: the queue's answer, else the configured `[[repo]]` name, else `the
   merge queue has not loaded yet`; a struck tab says `<repo> has no merge queue`. It opens
-  `Mode::Health(HealthView)` on today; `←/→` move between today, this week and this month and
-  stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
+  `Mode::Health(HealthView)` on today; `←/→` move between today, this week, this month, this
+  quarter, this year and last year and stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
   never passes it), `b` opens the pull request kicked last in the bar or the period (`no pull request
   was kicked then`), `r` reads the period again (nothing while it is reading), `Esc` clears the
   bar while one shows and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
   `HealthKey` (repository, period, period start) in `App::health` and kept until that period
   starts again, so reopening or coming back to a period sends nothing; a new day is a new key,
-  and reading it drops the older readings of that repository and period. One `health
+  and reading it drops the older readings of that repository and period. Last year's start moves
+  only on 1 January, so it is read once per session unless `r`; its worker search is bounded by
+  `HealthKey::until`. One `health
   worker` (`worker::spawn_reporting`) reads one key at a time and sends
   `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each lands
   under its own key, so a period left while it reads still fills. `App::health_bar` clamps the
