@@ -99,7 +99,7 @@ k9s on that environment's pods and takes it back when k9s quits.
 | Case | What the popup shows |
 | --- | --- |
 | Narrowest body (tabs below `4 × ui.min_column_width`) | the popup's existing geometry: the title is cut with `…`, the offer `k  open in k9s` fits |
-| CJK environment name in the title | counted in characters, so a wide name may end at the border (known limit, `docs/known-limits.md`) |
+| CJK environment name in the title | measured in display width (`src/ui/AGENTS.md`, dialogs): a CJK character counts two and the title ends inside the popup |
 
 ## Tasks
 
