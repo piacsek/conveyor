@@ -393,26 +393,6 @@ fn s_on_main_builds_offers_only_the_rerun() {
 }
 
 #[test]
-fn s_in_deployed_says_there_is_nothing_to_manage() {
-    let mut h = tall();
-
-    h.run(vec![
-        key(KeyCode::Char('l')),
-        key(KeyCode::Char('l')),
-        key(KeyCode::Char('l')),
-        key(KeyCode::Char('S')),
-    ])
-    .unwrap();
-
-    assert!(
-        h.screen()
-            .contains("S manages My PRs, Merge queue and Main builds"),
-        "{}",
-        h.screen()
-    );
-}
-
-#[test]
 fn the_old_write_keys_do_nothing() {
     let mut h = tall();
 

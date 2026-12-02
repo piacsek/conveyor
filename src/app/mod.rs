@@ -20,8 +20,8 @@ mod run;
 mod stages;
 
 pub use actions::{
-    CheckoutTarget, Choice, Failure, Menu, MergeTarget, Offer, Pending, Rerun, StatusTarget,
-    UpdateTarget, Write, WriteKind,
+    CheckoutTarget, Choice, Failure, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
+    StatusTarget, UpdateTarget, Write, WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
