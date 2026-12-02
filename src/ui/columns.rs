@@ -275,11 +275,23 @@ pub(crate) fn draw_column(
 
 fn tab_bar(view: &dyn StageView, width: u16) -> Option<Line<'static>> {
     let names = view.tab_names();
-    let active = view.active_tab();
     if names.len() < 2 {
         return None;
     }
-    let width = usize::from(width.saturating_sub(2));
+    Some(tab_line(
+        names,
+        view.active_tab(),
+        usize::from(width.saturating_sub(2)),
+        |i| view.tab_struck(i),
+    ))
+}
+
+pub(crate) fn tab_line(
+    names: &[String],
+    active: usize,
+    width: usize,
+    struck: impl Fn(usize) -> bool,
+) -> Line<'static> {
     const SEPARATOR: &str = " │ ";
     let gap = display_width(SEPARATOR);
     let shown = |start: usize| {
@@ -307,7 +319,7 @@ fn tab_bar(view: &dyn StageView, width: u16) -> Option<Line<'static>> {
         } else {
             dim()
         };
-        let style = if view.tab_struck(i) {
+        let style = if struck(i) {
             style.add_modifier(Modifier::CROSSED_OUT)
         } else {
             style
@@ -328,7 +340,7 @@ fn tab_bar(view: &dyn StageView, width: u16) -> Option<Line<'static>> {
             break;
         }
     }
-    Some(Line::from(spans))
+    Line::from(spans)
 }
 
 fn marks<T: Row>(app: &App, stage: Stage, column: &Column<T>) -> Vec<Option<Failure>> {

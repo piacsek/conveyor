@@ -3,13 +3,14 @@ use std::time::{Duration, SystemTime};
 use chrono::{DateTime, FixedOffset, Months, Utc};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
 use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
 use crate::text::{clock, display_width, truncate, wrap};
+use crate::ui::columns::tab_line;
 use crate::ui::style::{ACCENT, dim};
 
 const MAX_WIDTH: u16 = 80;
@@ -20,7 +21,6 @@ const READING: &str = "reading pull requests…";
 const SWEEP_CELLS: usize = 24;
 const SWEEP_STEP_MS: u128 = 250;
 const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-const SEPARATOR: &str = " │ ";
 const GAP: &str = "   ";
 
 pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &HealthView) {
@@ -54,7 +54,7 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
             .collect(),
         Some(Reading::Ready { pulls, at }) => chart(app, view, pulls, &plot, *at, width, room),
     };
-    let mut lines = vec![periods(view.key.period), Line::default()];
+    let mut lines = vec![periods(view.key.period, width), Line::default()];
     lines.extend(body);
     lines.resize(height.saturating_sub(hint.len()), Line::default());
     lines.extend(hint);
@@ -62,20 +62,16 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
     frame.render_widget(Paragraph::new(lines).block(block), popup);
 }
 
-fn periods(active: Period) -> Line<'static> {
-    let mut spans = Vec::new();
-    for (i, period) in Period::ALL.into_iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::raw(SEPARATOR));
-        }
-        let style = if period == active {
-            Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
-        } else {
-            dim()
-        };
-        spans.push(Span::styled(period.label(), style));
-    }
-    Line::from(spans)
+fn periods(active: Period, width: usize) -> Line<'static> {
+    let names: Vec<String> = Period::ALL
+        .iter()
+        .map(|period| period.label().to_string())
+        .collect();
+    let at = Period::ALL
+        .iter()
+        .position(|period| *period == active)
+        .unwrap_or_default();
+    tab_line(&names, at, width, |_| false)
 }
 
 fn loading(
