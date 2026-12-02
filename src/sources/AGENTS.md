@@ -235,7 +235,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
 - **The health query** answers invented history for `acme/webapp` (`demo/health.rs`: up to
-  three pull requests an hour over the two years before the call, so last year is always whole;
+  two pull requests an hour over the two years before the call, so last year is always whole;
   about 12% kicked, 40% in flaky spells fixed to UTC days), and no pull request for any other
   repository. It honours the query as GitHub does: only the pull requests updated in the
   `updated:` window and created by the `created:<=` bound, 100 a page, the cursor being the

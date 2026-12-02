@@ -285,6 +285,15 @@ fn a_reading_made_on_an_earlier_day_says_which_day() {
 }
 
 #[test]
+fn a_popup_with_room_for_only_the_active_period_shows_it_whole() {
+    let mut h = sized(18);
+
+    h.run(rights(2)).unwrap();
+
+    assert!(h.screen().contains("│ … │ this month │"), "{}", h.screen());
+}
+
+#[test]
 fn a_narrow_popup_cuts_the_periods_after_the_active_one() {
     let h = narrow();
 

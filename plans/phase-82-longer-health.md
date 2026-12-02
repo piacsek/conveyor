@@ -73,7 +73,7 @@ Taken by the builder (smallest reversible choice):
 12. **The demo keeps two years of hourly history**, fixed to the hour in UTC, so last year is
     whole whenever the demo runs; each pull request's number comes from its hour, and the demo
     answers a search with only the pull requests updated in its window and created by its bound,
-    100 a page, with a cursor. A busier spell every few weeks gives the long periods some shape.
+    100 a page, with a cursor.
 13. **Only the latest read asked for runs** (review rounds 1 and 3). `App::health_latest`, a
     shared `Arc<Mutex<Option<HealthKey>>>`, holds the key of the last read requested, written
     by the app before the request is sent; the worker checks it between calls and gives up with
@@ -170,6 +170,13 @@ Taken by the builder (smallest reversible choice):
 - Phase 81's "a new period start drops the older readings" holds for the new periods: last
   year's start moves on 1 January and the test `a_new_year_reads_last_year_again_and_drops_the_year_before`
   pins it.
+- Five review rounds, the fifth clean. Three of them hit which read runs: round 1 read only the
+  period on screen, round 3 replaced that with "the latest request wins" (decision 13), round 4
+  made coming back to a period still reading the latest again and accepted that any newer
+  request drops a read left running (`docs/known-limits.md`). The tab bar took two rounds.
+- The minor findings after the clean round were fixed in one ship: the demo's rate in the
+  sources guide, decision 12, and a popup with room for only the active period now shows it
+  whole instead of cut.
 
 ## Hurdles
 
@@ -199,3 +206,7 @@ Taken by the builder (smallest reversible choice):
   newer key as the latest, so the read in flight was dropped and restarted → code
 - `review-loop` Round 4 also found a cheap newer request dropping an expensive read left
   running; accepted, since the latest request wins → known limit
+- `review-loop` The minors after the clean round 5 found the tab bar still cutting the active
+  tab when only it fits, and the demo's rate overstated in the guide and the plan → code
+- `ci` A GitHub Actions outage (16:26Z to about 19:25Z) kept CI from running on the pull request;
+  the local gates of `ship.sh` ran throughout → none

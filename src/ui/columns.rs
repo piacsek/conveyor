@@ -351,6 +351,9 @@ pub(crate) fn tab_line(
         if used + count + reserve <= width {
             used += count;
             spans.push(Span::styled(text, style));
+        } else if style.add_modifier.contains(Modifier::REVERSED) && used + count <= width {
+            spans.push(Span::styled(text, style));
+            break;
         } else {
             let cut = take_width(&text, width.saturating_sub(used + reserve));
             spans.push(Span::styled(format!("{cut}{MORE}"), style));
