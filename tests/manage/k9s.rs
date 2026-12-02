@@ -1,4 +1,4 @@
-use conveyor::app::Stage;
+use conveyor::app::{K9sTarget, Stage};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::tall;
@@ -71,6 +71,45 @@ fn s_refuses_while_the_last_refresh_of_deployed_failed() {
     );
 }
 
+#[test]
+fn k_in_the_popup_hands_the_environment_to_k9s() {
+    let mut h = tall();
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('k')),
+    ]))
+    .unwrap();
+
+    assert_eq!(
+        h.opener.k9s_targets(),
+        vec![K9sTarget {
+            context: "ctx-prod".to_string(),
+            namespace: "web".to_string(),
+        }]
+    );
+    assert!(!h.screen().contains("Manage prod"), "{}", h.screen());
+}
+
+#[test]
+fn a_k9s_that_could_not_run_says_why_in_the_footer() {
+    let mut h = tall();
+    h.opener.fail_next("k9s not found on PATH");
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('k')),
+    ]))
+    .unwrap();
+
+    assert!(
+        h.screen().contains("k9s not found on PATH"),
+        "{}",
+        h.screen()
+    );
+}
+
 fn on_deployed(
     then: Vec<std::io::Result<conveyor::app::Input>>,
 ) -> Vec<std::io::Result<conveyor::app::Input>> {
@@ -79,10 +118,17 @@ fn on_deployed(
         key(KeyCode::Char('l')),
         key(KeyCode::Char('l')),
         deployed(vec![
-            deployment("staging", 1, None),
-            deployment("prod", 2, None),
+            environment("staging", "ctx-staging"),
+            environment("prod", "ctx-prod"),
         ]),
     ];
     inputs.extend(then);
     inputs
+}
+
+fn environment(name: &str, context: &str) -> conveyor::model::deployed::Deployment {
+    let mut row = deployment(name, 2, None);
+    row.context = context.to_string();
+    row.namespace = "web".to_string();
+    row
 }

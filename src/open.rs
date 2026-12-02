@@ -3,9 +3,12 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+use crate::app::K9sTarget;
+
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
     fn copy(&self, text: &str) -> io::Result<()>;
+    fn k9s(&self, target: &K9sTarget) -> io::Result<()>;
 }
 
 pub struct SystemOpener {
@@ -104,6 +107,10 @@ impl Opener for SystemOpener {
         }
         check(&args[0], child.wait()?)
     }
+
+    fn k9s(&self, _: &K9sTarget) -> io::Result<()> {
+        Err(io::Error::other("open in k9s is not built yet"))
+    }
 }
 
 #[derive(Default)]
@@ -120,5 +127,9 @@ impl Opener for DemoOpener {
 
     fn copy(&self, text: &str) -> io::Result<()> {
         self.system.copy(text)
+    }
+
+    fn k9s(&self, _: &K9sTarget) -> io::Result<()> {
+        Err(io::Error::other("demo: k9s is not run"))
     }
 }

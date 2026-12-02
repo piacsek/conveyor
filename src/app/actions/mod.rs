@@ -169,7 +169,7 @@ impl App {
             }
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
-            Choice::K9s(_) => {}
+            Choice::K9s(target) => return Action::K9s(target),
         }
         Action::Continue
     }

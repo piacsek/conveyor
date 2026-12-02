@@ -43,3 +43,18 @@ fn the_system_opener_spawns_the_injected_program_for_a_web_url() {
     let err = opener.open("https://ci/test").unwrap_err().to_string();
     assert!(err.contains("not found on PATH"), "{err}");
 }
+
+#[test]
+fn the_demo_never_runs_k9s() {
+    let target = conveyor::app::K9sTarget {
+        context: "ctx-prod".to_string(),
+        namespace: "web".to_string(),
+    };
+
+    let err = conveyor::open::DemoOpener::default()
+        .k9s(&target)
+        .unwrap_err()
+        .to_string();
+
+    assert_eq!(err, "demo: k9s is not run");
+}

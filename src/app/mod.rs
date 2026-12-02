@@ -72,6 +72,7 @@ pub enum Action {
     UpdateBranch(UpdateTarget),
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
+    K9s(K9sTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::app::{
-    App, CheckoutTarget, Input, MergeTarget, Request, Rows, Stage, StatusTarget, UpdateTarget, run,
+    App, CheckoutTarget, Input, K9sTarget, MergeTarget, Request, Rows, Stage, StatusTarget,
+    UpdateTarget, run,
 };
 use conveyor::config::{Config, MergeMethod, UpdateMethod};
 use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
@@ -25,6 +26,7 @@ pub const NOW: u64 = 1_800_000_000;
 pub struct FakeOpener {
     opened: RefCell<Vec<String>>,
     copied: RefCell<Vec<String>>,
+    k9s: RefCell<Vec<K9sTarget>>,
     failure: RefCell<Option<String>>,
 }
 
@@ -35,6 +37,10 @@ impl FakeOpener {
 
     pub fn copied(&self) -> Vec<String> {
         self.copied.borrow().clone()
+    }
+
+    pub fn k9s_targets(&self) -> Vec<K9sTarget> {
+        self.k9s.borrow().clone()
     }
 
     pub fn fail_next(&self, message: &str) {
@@ -59,6 +65,12 @@ impl Opener for FakeOpener {
     fn copy(&self, text: &str) -> io::Result<()> {
         self.maybe_fail()?;
         self.copied.borrow_mut().push(text.to_string());
+        Ok(())
+    }
+
+    fn k9s(&self, target: &K9sTarget) -> io::Result<()> {
+        self.maybe_fail()?;
+        self.k9s.borrow_mut().push(target.clone());
         Ok(())
     }
 }

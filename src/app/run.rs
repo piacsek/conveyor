@@ -87,6 +87,10 @@ where
                 Action::Quit => return Ok(()),
                 Action::Open(url) => attempt(app, opener.open(&url)),
                 Action::Copy(text) => attempt(app, opener.copy(&text)),
+                Action::K9s(target) => {
+                    attempt(app, opener.k9s(&target));
+                    terminal.clear().map_err(io::Error::other)?;
+                }
                 Action::Refresh(stage) => request(app.refresh_request(stage)),
                 Action::RefreshEach(stages) => {
                     for stage in stages {
