@@ -148,7 +148,7 @@ Taken by the builder (the owner asked for the smallest reversible choice, writte
 
 | Case | 80 × 30 | 40 columns | CJK repository name |
 | --- | --- | --- | --- |
-| title `merge queue health · <owner>/<repo>` | whole | cut with `…` by the border | cut by display width |
+| title `merge queue health · <owner>/<repo>` | whole | clipped by the border (no `…`) | clipped by the border |
 | period bar | whole | whole (31 cells) | n/a |
 | chart | about 66 plot columns: today 24 × 1h, week 56 × 3h, month 62 × 12h | coarser bars; `too narrow for the chart` when even 1d does not fit | n/a |
 | totals | two lines | flowed over four lines | n/a |
@@ -167,4 +167,27 @@ Taken by the builder (the owner asked for the smallest reversible choice, writte
 
 ## Outcome
 
+- Built as planned: `H` on the Merge queue column, three periods, the chart, the totals, `h/l`,
+  `b`, `r`, `Esc`/`q`, the windowed search with progress, the loading patch, the cache per
+  repository and period start, the demo history and `docs/queue-health.png` (this week, since
+  the screenshot is taken at whatever hour the script runs and today can be nearly empty).
+- Decisions 7 to 16 above were taken by the builder under the owner's "smallest reversible
+  choice" rule; each is one place in the code (`model::health::totals`, `App::open_kick`,
+  `App::health_key`, `ui::help::KEYS`).
+- The model, the source, the app and the popup shipped as one commit: `tests/dead_code.rs`
+  refuses a `pub` item only tests call, so a parser with no caller could not land on its own.
+- The title is clipped by the popup's border, not cut with `…`: ratatui clips a block title to
+  its width, so the planned test for a wide or CJK name could not fail and was dropped.
+- The plot width is worked out in the draw before the bars and written to `App::health_plot`,
+  which `h/l` read to clamp the bar, as `details_page` is for the details.
+
 ## Hurdles
+
+- `test-seam` `tests/dead_code.rs` kept the model, source, app and popup from landing as
+  separate tasks, so tasks 2 to 6 shipped as one commit → none
+- `design` The first draw counted bars from the plot width of the previous frame, so the first
+  reading of a period read `too narrow for the chart` → code
+- `test-seam` The demo's first hash lined kicks up with the hours that queue nothing, so the
+  last day showed no kick → code
+- `test-seam` A test for a wide repository name could not fail, since ratatui clips block
+  titles itself → none
