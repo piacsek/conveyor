@@ -445,9 +445,7 @@ request, naming the file and what to do instead, when:
   entry behind a decoy the check reads, pass, and then fail the release's
   `cargo build --locked`; the refusal says to regenerate it with cargo
   (`cargo update --workspace`);
-- it changes `CHANGELOG.md`, unless it trims it to its `# Changelog` heading alone (the step
-  issue #118 asks for); the trim still feeds the binary (`include_str!`), so its pull request
-  adds an `internal` fragment;
+- it changes `CHANGELOG.md`;
 - it edits, deletes or renames a file under `changes/`, or renames a file into it;
 - a fragment it adds is not a direct child `changes/<name>.md`, its name is already on the tip
   of `main` (a branch behind `main` re-adding a fragment `main` gained later; it does not count
@@ -473,7 +471,7 @@ request, naming the file and what to do instead, when:
   copy that judges is the one on `main`, so the rule applies to pull requests whose check runs
   after phase 52 merged, not to one checked before;
 - a path it changes feeds the binary (`scripts/feeds-binary.sh`, a rename counting both of its
-  paths, `CHANGELOG.md` left out unless it is the trim to the heading) and it adds no fragment.
+  paths, `CHANGELOG.md` left out) and it adds no fragment.
 
 Past the control character check it reports every refusal, not only the first. Every line it
 writes to stderr starts with `version check: `, the lines of the `scripts/fragments.sh`
