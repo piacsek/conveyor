@@ -81,8 +81,9 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 74 | [the Deployed column has tabs, one per deployed system](plans/phase-74-deployed-tabs.md) | v0.39.0 |
 | 76 | [take a pull request out of the merge queue, or move it to the front, from the Merge queue column](plans/phase-76-queue-actions.md) | v0.40.0 |
 | 77 | [the focused column's border has the colour of the selected card's bar](plans/phase-77-focused-border.md) | v0.41.0 |
-| 78 | [open k9s on an environment's pods from the Deployed column (#152)](plans/phase-78-k9s.md) | |
-| 79 | [the development process of harbour, brought back](plans/phase-79-harbour-process.md) | |
+| 78 | [open k9s on an environment's pods from the Deployed column (#152)](plans/phase-78-k9s.md) | v0.42.0 |
+| 79 | [the development process of harbour, brought back](plans/phase-79-harbour-process.md) | v0.41.1 |
+| 81 | [how often failing builds kick pull requests out of the merge queue (#157)](plans/phase-81-queue-health.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
