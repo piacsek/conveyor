@@ -9,6 +9,12 @@ cannot be known on the branch, so the next phase's first ship fills them in from
 "Time and tokens" in `docs/process.md`). `End` is the release, or the merge with "no release" for a
 branch that feeds nothing into the binary.
 
+From phase 79 the orchestrator runs Claude Code's `/code-review` itself each round (see "Review
+before ready" in `docs/process.md`): the Claude reviewer cell holds the skill's figures, one per
+round, and the Codex reviewer cell reads `none`. The Orchestrator cell holds the main session's
+context at the phase's start and at the end of its clean review, measured from its transcript;
+its token use stays `unknown`.
+
 | Phase | PR | Start | Draft PR | Clean review | Ready | Merged | Released | Start → end | Rounds | Builder | Claude reviewer | Codex reviewer | Orchestrator | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 53 | #108 | 2026-11-17 04:56:47Z | 05:02:19Z | unknown | 05:19:27Z | 05:19:31Z | v0.34.1 05:21:50Z | 25m03s | 1 (clean) | 115,897 measured | 93,701 measured | unknown | unknown | Backfilled after the release. One orchestrator session shared with phases 54 and 55. |

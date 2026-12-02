@@ -1,8 +1,10 @@
 # Known limits
 
-Accepted limits a reviewer treats as decided, one line each, with where they are written down,
-and so does the `adversarial-review` skill. Pointing reviewers here is not priming, since the
-list is in the repo. A limit joins it when a review finding is declined for good; a reviewer may
+Accepted limits, one line each, with where they are written down. The orchestrator reads this
+file and treats them as decided when it rates review findings, and so does the `adversarial-review`
+skill. The `/code-review` agent does not read it (the root `CLAUDE.md` only points here), so
+filtering its findings against this list is the orchestrator's job. Pointing reviewers here is not
+priming, since the list is in the repo. A limit joins it when a review finding is declined for good; a reviewer may
 still report one as must when it shows new impact.
 
 - **The footer shows only the latest notice**: a success that lands under a prompt is hidden by
