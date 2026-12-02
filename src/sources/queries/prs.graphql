@@ -8,6 +8,7 @@ query($q: String!, $first: Int!) {
         title
         url
         isDraft
+        state
         updatedAt
         headRefName
         headRefOid

@@ -141,6 +141,14 @@ impl fmt::Display for MergeState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PrState {
+    #[default]
+    Open,
+    Merged,
+    Closed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PullRequest {
     pub number: u64,
@@ -150,6 +158,7 @@ pub struct PullRequest {
     pub head_ref: String,
     pub head_oid: String,
     pub is_draft: bool,
+    pub state: PrState,
     pub checks: CheckState,
     pub checks_detail: Vec<Check>,
     pub review: ReviewDecision,
@@ -229,6 +238,11 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
             .get("isDraft")
             .and_then(|v| v.as_bool())
             .unwrap_or(false),
+        state: match node.get("state").and_then(|v| v.as_str()) {
+            Some("MERGED") => PrState::Merged,
+            Some("CLOSED") => PrState::Closed,
+            _ => PrState::Open,
+        },
         checks: overall(&checks_detail).unwrap_or_else(|| {
             rollup.map_or(CheckState::None, |r| {
                 check_state(r.get("state").and_then(|v| v.as_str()))
