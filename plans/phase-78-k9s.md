@@ -40,51 +40,81 @@ k9s on that environment's pods and takes it back when k9s quits.
 
 ## Design
 
-1. The row carries `context` and `namespace` (set in `fetch.rs` next to `target`) and a `key()`
-   from its system and env name, so the popup can tell when the selection moved.
+1. The row carries `context` and `namespace` (set in `fetch.rs` next to `target`, before any
+   kubectl answer, so a row with its own error has them too). Its row key already exists (the
+   environment name, `column.rs`), which `Menu::subject` uses.
 2. `DeployedStage::menu` returns the popup; the offer is `Choice::K9s(K9sTarget { context,
-   namespace })`. Choosing it yields `Request::K9s(target)`.
-3. `run()` does not send that request to a worker: it owns the terminal, so it calls a
-   `Launcher` passed in beside the `Opener`. Tests pass a fake that records the target and
-   answers a result; `DemoLauncher` refuses.
-4. `CliLauncher` (in `src/open.rs`, the OS seam, not `sources/`): take the events gate,
-   `ratatui::restore()`, spawn `k9s` with inherited stdin, stdout and stderr, wait,
-   `ratatui::init()`, release the gate. `run()` then calls `terminal.clear()` so the next draw
-   repaints everything.
-5. The events gate: a mutex the events thread holds around each `poll`/`read`. The launcher
-   takes it before restoring the terminal, so the events thread stops reading at its next poll
-   (at most 250 ms) and never sees k9s's keys. Ticks pause too; the first tick after k9s exits
-   catches the clock up.
+   namespace })`. Choosing it returns `Action::K9s(target)`: no worker, since `run()` owns the
+   terminal.
+3. `Opener` gains `k9s(&self, &K9sTarget) -> io::Result<()>`, beside `open` and `copy`: the
+   same OS seam, already passed to `run()`, so no new parameter. `run()` calls it, puts an error
+   in the footer, then `terminal.clear()` so the next draw repaints everything. Tests use
+   `FakeOpener`, which records the target; `DemoOpener` refuses.
+4. `SystemOpener::k9s`: take the events gate, `ratatui::try_restore()`, run k9s with the
+   terminal inherited, then enable raw mode and enter the alternate screen again through
+   crossterm (not `ratatui::init()`: it stacks a panic hook that restores the terminal, which
+   would undo `crash.rs` leaving the terminal alone on a worker's caught panic), release the gate.
+   Spawning and judging the exit status is `open::run_k9s(program, target)`, testable without a
+   terminal; the handover itself is proved by an e2e test under tmux.
+5. The events gate: `events::TERMINAL`, a static mutex, and `events::Gated`, an `EventSource`
+   that holds it around each `poll` and the `read` that follows (a ready event is read under the
+   same lock and kept for `read`). `main` wraps `Crossterm` in it. `SystemOpener::k9s` takes the gate
+   before leaving the terminal, so the events thread stops at its next poll (at most 250 ms)
+   and never reads k9s's keys. Ticks pause too; the first tick after k9s exits catches the
+   clock up.
 6. Fetches keep running while k9s is open. Their inputs queue on the channel and are drawn on
-   return.
+   return. `gh` and `kubectl` never inherit the terminal (`src/sources/AGENTS.md`), so they do
+   not write over k9s.
+7. The popup letter is `k`, the issue's choice: like `c` it writes nothing, so it may share a
+   Normal-mode key (`k` moves up there). `src/app/AGENTS.md` records it as the second exception.
 
 ### States
 
 | State | What the user sees |
 | --- | --- |
-| Row selected, k9s on `PATH` | conveyor disappears, k9s opens on the pods of that context and namespace; quitting k9s brings conveyor back, same column and row |
+| Row selected, k9s on `PATH` | conveyor disappears, k9s opens on the pods of that context and namespace; quitting k9s brings conveyor back, same column, tab and row |
 | The column's last refresh failed | `S` refuses: `the last refresh failed; press r and try again` |
 | The row has its own error (kubectl failed for that env) | the popup still opens: context and namespace come from the config, not the fetch |
 | Nothing selected (no environments configured) | `S` refuses: `nothing selected` |
 | `context` or `namespace` empty in the config | that flag is left out; k9s uses the kubeconfig's current one |
-| k9s not on `PATH` | conveyor stays on screen; footer: `k9s not found on PATH` |
-| k9s exits non-zero (bad context, Ctrl-C) | conveyor comes back; footer: `k9s exited with <code>` |
+| k9s not on `PATH` | the screen flashes once (the terminal was already handed over); footer: `k9s not found on PATH` |
+| k9s exits non-zero (bad context, k9s's own error) | conveyor comes back; footer: `k9s exited with <code>`; the reason is in k9s's own log |
 | k9s killed by a signal | conveyor comes back; footer: `k9s stopped by a signal` |
 | `--demo` | footer: `demo: k9s is not run`; the terminal is never left |
 | A fetch lands while k9s is open | drawn when conveyor comes back |
+| The terminal is resized while k9s is open | the first draw after k9s reads the new size |
+| Keys typed while k9s runs | k9s reads them; conveyor never sees them (no quit on a `q` meant for k9s) |
+
+### What it reads from outside conveyor
+
+| Read | Missing | Changed in between | Shared |
+| --- | --- | --- | --- |
+| `k9s` on `PATH` | footer `k9s not found on PATH` | resolved at each `k`, so a fresh install works without a restart | none |
+| `context` and `namespace` from `[[repo.deploy.env]]` | empty: its flag is left out | config is read once at start, as for the fetch | none |
+| The kubeconfig context k9s is handed | k9s shows its own error; quitting returns, footer `k9s exited with <code>` when it exits non-zero | k9s reads it at its start | the same kubeconfig as the fetch's `kubectl`; conveyor writes nothing to it |
+| The terminal | n/a | resized while away: redrawn at the new size | the events thread pauses on the gate; fetch threads keep running with piped output; a worker panic is logged and leaves the terminal alone |
+
+### Drawn text
+
+| Case | What the popup shows |
+| --- | --- |
+| Narrowest body (tabs below `4 × ui.min_column_width`) | the popup's existing geometry: the title is cut with `…`, the offer `k  open in k9s` fits |
+| CJK environment name in the title | counted in characters, so a wide name may end at the border (known limit, `docs/known-limits.md`) |
 
 ## Tasks
 
-1. The Deployed row carries its context, namespace and a row key.
+1. The Deployed row carries its context and namespace.
 2. `S` on Deployed opens `Manage <env>` with `k  open in k9s`; the default `menu` body and its
    message go.
-3. Choosing it reaches a `Launcher` from `run()` with the right target; failures land in the
-   footer; `--demo` refuses.
-4. The events gate: the events thread stops reading while the gate is held.
-5. `CliLauncher`: leave the terminal, run k9s, come back and redraw.
-6. Docs: `src/app/AGENTS.md` (the action), `README.md` (k9s under `## Dependencies` as
-   optional), the help view if the `S` row names the columns, a `shoot` line for the popup in
-   `scripts/screenshots.sh`, and the fragment `changes/phase-78-k9s.md` (`kind: feat`).
+3. Choosing it calls `Opener::k9s` from `run()` with the right target and clears the terminal;
+   a failure lands in the footer; `--demo` refuses.
+4. The events gate: `Gated` stops reading while `TERMINAL` is held.
+5. `run_k9s`: the arguments, `not found`, the exit code, the signal; `SystemOpener::k9s` leaves
+   the terminal, runs it, comes back (e2e under tmux with a `k9s` shim).
+6. Docs: `src/app/AGENTS.md` (the action and the `k` exception), `README.md` (k9s under
+   `## Dependencies` as optional), the help view's `S` row and the README key table, a `shoot`
+   line for the popup in `scripts/screenshots.sh`, and the fragment `changes/phase-78-k9s.md`
+   (`kind: feat`).
 
 ## Outcome
 
