@@ -5,6 +5,7 @@ mod approve;
 mod failures;
 mod helpers;
 mod jump;
+mod k9s;
 mod parallel;
 mod popup;
 mod queue;

@@ -1,5 +1,8 @@
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::crossterm::event::{self, Event};
@@ -8,6 +11,62 @@ use crate::app::Input;
 use crate::crash;
 
 const TICK: Duration = Duration::from_millis(250);
+
+type Inputs = Sender<io::Result<Input>>;
+
+struct Running {
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+    tx: Inputs,
+}
+
+static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+
+fn running() -> MutexGuard<'static, Option<Running>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn start(tx: Inputs) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread = thread::Builder::new()
+        .name("terminal events".to_string())
+        .spawn({
+            let (stop, tx) = (stop.clone(), tx.clone());
+            move || forward(&mut Crossterm, &SystemClock, &tx, &stop)
+        })
+        .expect("the terminal events thread starts");
+    *running() = Some(Running { stop, thread, tx });
+}
+
+pub struct Suspended(Option<Inputs>);
+
+pub fn suspend() -> Suspended {
+    let Some(events) = running().take() else {
+        return Suspended(None);
+    };
+    events.stop.store(true, Ordering::SeqCst);
+    let _ = events.thread.join();
+    drain();
+    Suspended(Some(events.tx))
+}
+
+fn drain() {
+    while event::poll(Duration::ZERO).unwrap_or(false) {
+        if event::read().is_err() {
+            break;
+        }
+    }
+}
+
+impl Drop for Suspended {
+    fn drop(&mut self) {
+        if let Some(tx) = self.0.take() {
+            drain();
+            let _ = tx.send(Ok(Input::Resumed));
+            start(tx);
+        }
+    }
+}
 
 pub trait EventSource {
     fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
@@ -43,8 +102,8 @@ impl Clock for SystemClock {
     }
 }
 
-pub fn forward(source: &mut impl EventSource, clock: &impl Clock, tx: &Sender<io::Result<Input>>) {
-    if let Err(failure) = crash::catch(|| forward_until_stopped(source, clock, tx)) {
+pub fn forward(source: &mut impl EventSource, clock: &impl Clock, tx: &Inputs, stop: &AtomicBool) {
+    if let Err(failure) = crash::catch(|| forward_until_stopped(source, clock, tx, stop)) {
         let _ = tx.send(Err(io::Error::other(format!(
             "terminal events stopped: {failure}"
         ))));
@@ -54,10 +113,14 @@ pub fn forward(source: &mut impl EventSource, clock: &impl Clock, tx: &Sender<io
 fn forward_until_stopped(
     source: &mut impl EventSource,
     clock: &impl Clock,
-    tx: &Sender<io::Result<Input>>,
+    tx: &Inputs,
+    stop: &AtomicBool,
 ) {
     let mut deadline = clock.instant() + TICK;
     loop {
+        if stop.load(Ordering::SeqCst) {
+            return;
+        }
         let now = clock.instant();
         let input = if now >= deadline {
             deadline = now + TICK;

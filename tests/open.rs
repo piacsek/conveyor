@@ -1,4 +1,7 @@
-use conveyor::open::{Opener, SystemOpener, web_url};
+use std::process::Command;
+
+use conveyor::app::K9sTarget;
+use conveyor::open::{Opener, SystemOpener, k9s_command, run_k9s, web_url};
 
 #[test]
 fn copy_uses_the_platform_tool() {
@@ -42,4 +45,89 @@ fn the_system_opener_spawns_the_injected_program_for_a_web_url() {
     let opener = SystemOpener::with_open_program("/nonexistent/conveyor-test-open".into());
     let err = opener.open("https://ci/test").unwrap_err().to_string();
     assert!(err.contains("not found on PATH"), "{err}");
+}
+
+#[test]
+fn the_demo_never_runs_k9s() {
+    let target = K9sTarget {
+        context: "ctx-prod".to_string(),
+        namespace: "web".to_string(),
+    };
+
+    let handover = conveyor::open::DemoOpener::default().k9s(&target);
+
+    assert!(!handover.left);
+    assert_eq!(
+        handover.result.unwrap_err().to_string(),
+        "demo: k9s is not run"
+    );
+}
+
+#[test]
+fn k9s_opens_on_the_pods_of_the_context_and_namespace() {
+    let command = k9s_command(&target("ctx-prod", "web"));
+
+    let args: Vec<_> = command.get_args().collect();
+    assert_eq!(command.get_program(), "k9s");
+    assert_eq!(args.len(), 6);
+    assert_eq!(args[0], "--context");
+    assert_eq!(args[1], "ctx-prod");
+    assert_eq!(args[2], "--namespace");
+    assert_eq!(args[3], "web");
+    assert_eq!(args[4], "--command");
+    assert_eq!(args[5], "pods");
+}
+
+#[test]
+fn an_empty_context_or_namespace_leaves_its_flag_to_the_kubeconfig() {
+    let command = k9s_command(&target("", ""));
+
+    let args: Vec<_> = command.get_args().collect();
+    assert_eq!(args.len(), 2);
+    assert_eq!(args[0], "--command");
+    assert_eq!(args[1], "pods");
+}
+
+#[test]
+fn a_k9s_that_is_not_installed_says_so() {
+    let err = run_k9s(&mut Command::new("/nonexistent/conveyor-test-k9s"))
+        .unwrap_err()
+        .to_string();
+
+    assert_eq!(err, "k9s not found on PATH");
+}
+
+#[test]
+fn a_k9s_that_exits_non_zero_names_its_code() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "exit 3"]);
+
+    let err = run_k9s(&mut command).unwrap_err().to_string();
+
+    assert_eq!(err, "k9s exited with 3 (see its log: k9s info)");
+}
+
+#[test]
+fn a_k9s_killed_by_a_signal_says_so() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "kill -9 $$"]);
+
+    let err = run_k9s(&mut command).unwrap_err().to_string();
+
+    assert_eq!(err, "k9s stopped by a signal");
+}
+
+#[test]
+fn a_k9s_that_quits_cleanly_says_nothing() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "exit 0"]);
+
+    assert!(run_k9s(&mut command).is_ok());
+}
+
+fn target(context: &str, namespace: &str) -> K9sTarget {
+    K9sTarget {
+        context: context.to_string(),
+        namespace: namespace.to_string(),
+    }
 }

@@ -20,8 +20,8 @@ mod run;
 mod stages;
 
 pub use actions::{
-    CheckoutTarget, Choice, Failure, Menu, MergeTarget, Offer, Pending, Rerun, StatusTarget,
-    UpdateTarget, Write, WriteKind,
+    CheckoutTarget, Choice, Failure, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
+    StatusTarget, UpdateTarget, Write, WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
@@ -49,6 +49,7 @@ pub enum Input {
     CheckedOut(CheckoutTarget, Result<(), crate::sources::failure::Failure>),
     Tick(SystemTime),
     Resize,
+    Resumed,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -72,6 +73,7 @@ pub enum Action {
     UpdateBranch(UpdateTarget),
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
+    K9s(K9sTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -19,7 +19,7 @@ src/app/stages/    one type per stage behind the StageView trait; the one match 
 src/app/actions/   the `S` popup: src/app/actions/mod.rs is the machinery, one file per action; what a column offers is its stage's `menu`
 src/ui/            drawing; src/ui/help.rs holds KEYS, which the README mirrors
 src/changelog.rs   the bundled CHANGELOG.md and the rules a release entry must meet
-src/open.rs        opening a URL and the clipboard: the OS seam, not a service, so it stays out of src/sources/
+src/open.rs        opening a URL, the clipboard and handing the terminal to k9s: the OS seam, not a service, so it stays out of src/sources/
 src/refresh.rs     one fetcher thread per stage, one per tab for Main builds and Deployed
 src/worker.rs      one thread per kind of request
 ```

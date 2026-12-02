@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -77,7 +78,7 @@ fn the_loop_ends_when_nobody_listens() {
     let (tx, rx) = mpsc::channel();
     drop(rx);
 
-    forward(&mut source, &Fake { elapsed }, &tx);
+    forward(&mut source, &Fake { elapsed }, &tx, &AtomicBool::new(false));
 
     assert_eq!(source.script.len(), 1);
 }
@@ -92,6 +93,7 @@ fn a_crash_in_the_events_loop_is_forwarded_as_an_error_that_ends_the_app() {
             elapsed: Rc::default(),
         },
         &tx,
+        &AtomicBool::new(false),
     );
     drop(tx);
     let inputs: Vec<io::Result<Input>> = rx.into_iter().collect();
@@ -103,6 +105,29 @@ fn a_crash_in_the_events_loop_is_forwarded_as_an_error_that_ends_the_app() {
     );
 }
 
+#[test]
+fn a_stop_request_ends_the_loop_after_the_poll_in_flight() {
+    let stop = AtomicBool::new(false);
+    let mut source = Stopping {
+        stop: &stop,
+        polls: 0,
+    };
+    let (tx, rx) = mpsc::channel();
+
+    forward(
+        &mut source,
+        &Fake {
+            elapsed: Rc::default(),
+        },
+        &tx,
+        &stop,
+    );
+    drop(tx);
+
+    assert_eq!(source.polls, 1);
+    assert_eq!(rx.into_iter().count(), 0);
+}
+
 fn forwarded(script: Vec<(u64, Event)>) -> Vec<io::Result<Input>> {
     let elapsed = Rc::new(Cell::new(Duration::ZERO));
     let mut source = Scripted {
@@ -110,7 +135,7 @@ fn forwarded(script: Vec<(u64, Event)>) -> Vec<io::Result<Input>> {
         script: script.into(),
     };
     let (tx, rx) = mpsc::channel();
-    forward(&mut source, &Fake { elapsed }, &tx);
+    forward(&mut source, &Fake { elapsed }, &tx, &AtomicBool::new(false));
     drop(tx);
     rx.into_iter().collect()
 }
@@ -196,4 +221,24 @@ impl Clock for Fake {
 
 thread_local! {
     static START: Instant = Instant::now();
+}
+
+struct Stopping<'a> {
+    stop: &'a AtomicBool,
+    polls: usize,
+}
+
+impl EventSource for Stopping<'_> {
+    fn poll(&mut self, _: Duration) -> io::Result<bool> {
+        self.polls += 1;
+        self.stop.store(true, Ordering::SeqCst);
+        if self.polls >= 3 {
+            return Err(io::Error::other("script over"));
+        }
+        Ok(false)
+    }
+
+    fn read(&mut self) -> io::Result<Event> {
+        Ok(press('k'))
+    }
 }

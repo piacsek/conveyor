@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::app::{
-    App, CheckoutTarget, Input, MergeTarget, Request, Rows, Stage, StatusTarget, UpdateTarget, run,
+    App, CheckoutTarget, Input, K9sTarget, MergeTarget, Request, Rows, Stage, StatusTarget,
+    UpdateTarget, run,
 };
 use conveyor::config::{Config, MergeMethod, UpdateMethod};
 use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
@@ -14,7 +15,7 @@ use conveyor::model::deployed::{Condition, Deployed, Deployment, Waiting};
 use conveyor::model::jobs::Job;
 use conveyor::model::prs::{CheckState, PullRequest, StatusChange};
 use conveyor::model::queue::{Queue, QueueEntry, QueueState};
-use conveyor::open::Opener;
+use conveyor::open::{Handover, Opener};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -25,6 +26,8 @@ pub const NOW: u64 = 1_800_000_000;
 pub struct FakeOpener {
     opened: RefCell<Vec<String>>,
     copied: RefCell<Vec<String>>,
+    k9s: RefCell<Vec<K9sTarget>>,
+    stays: RefCell<bool>,
     failure: RefCell<Option<String>>,
 }
 
@@ -35,6 +38,14 @@ impl FakeOpener {
 
     pub fn copied(&self) -> Vec<String> {
         self.copied.borrow().clone()
+    }
+
+    pub fn k9s_targets(&self) -> Vec<K9sTarget> {
+        self.k9s.borrow().clone()
+    }
+
+    pub fn keep_the_terminal(&self) {
+        *self.stays.borrow_mut() = true;
     }
 
     pub fn fail_next(&self, message: &str) {
@@ -60,6 +71,14 @@ impl Opener for FakeOpener {
         self.maybe_fail()?;
         self.copied.borrow_mut().push(text.to_string());
         Ok(())
+    }
+
+    fn k9s(&self, target: &K9sTarget) -> Handover {
+        self.k9s.borrow_mut().push(target.clone());
+        Handover {
+            left: !*self.stays.borrow(),
+            result: self.maybe_fail(),
+        }
     }
 }
 

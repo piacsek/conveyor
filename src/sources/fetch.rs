@@ -512,6 +512,8 @@ impl DeploySource {
         let mut row = crate::model::deployed::Deployment {
             env: env.name.clone(),
             target: format!("{} / {} / {}", env.context, env.namespace, env.deployment),
+            context: env.context.clone(),
+            namespace: env.namespace.clone(),
             ..Default::default()
         };
         let rollout = match read.rollout {

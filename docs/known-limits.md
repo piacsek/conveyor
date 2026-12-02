@@ -27,6 +27,11 @@ still report one as must when it shows new impact.
 - **A reused pid can hold up the gates lock**: a dead holder's pid reused by an unrelated
   `gates.sh` or `ship.sh` run makes a waiter wait for it, up to `CONVEYOR_GATES_WAIT`
   (`scripts/AGENTS.md`, the gates lock).
+- **A Ctrl-C or Ctrl-\ while k9s has the terminal also fails a checkout in flight**: the
+  checkout has no process group of its own, so the signal reaches it (`src/app/AGENTS.md`, `k`;
+  `plans/phase-78-k9s.md`).
+- **After the first `k`, SIGINT and SIGQUIT take their default action** even when conveyor was
+  started with them ignored (`src/app/AGENTS.md`, `k`; `plans/phase-78-k9s.md`).
 - **No tag ruleset guards `v*` tags**: the owner can still push or delete one by hand
   (`.github/AGENTS.md`).
 - **A Nix outage blocks merges that touch the flake's inputs while the ruleset requires

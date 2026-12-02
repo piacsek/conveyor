@@ -5,7 +5,6 @@ use std::panic;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc;
-use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
@@ -14,7 +13,7 @@ use conveyor::app::{
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
 use conveyor::crash;
-use conveyor::events::{self, Crossterm, SystemClock};
+use conveyor::events;
 use conveyor::log::{self, Log};
 use conveyor::open::{DemoOpener, Opener, SystemOpener};
 use conveyor::refresh;
@@ -196,7 +195,7 @@ where
         let result = checkouts_gh.checkout(&target.repo, target.number, dir.as_deref());
         Input::CheckedOut(target, result)
     });
-    spawn_terminal_events(tx);
+    events::start(tx);
     let mut app = App::new(config);
     app.notice = config_error;
     app.demo = demo;
@@ -247,13 +246,6 @@ where
     ratatui::restore();
     log.line("conveyor quit");
     result
-}
-
-fn spawn_terminal_events(tx: Inputs) {
-    thread::Builder::new()
-        .name("terminal events".to_string())
-        .spawn(move || events::forward(&mut Crossterm, &SystemClock, &tx))
-        .expect("the terminal events thread starts");
 }
 
 fn spawn_prs_fetcher(

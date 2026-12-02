@@ -7,6 +7,7 @@ use super::{Action, App, Mode, Stage, pull_key};
 
 mod checkout;
 mod failures;
+mod k9s;
 mod merge;
 mod rerun;
 mod status;
@@ -16,6 +17,7 @@ mod writes;
 pub use checkout::CheckoutTarget;
 pub use failures::Failure;
 use failures::{may_have_happened, timed_out};
+pub use k9s::K9sTarget;
 pub use merge::MergeTarget;
 pub use rerun::Rerun;
 pub(super) use rerun::rerun_offer;
@@ -31,6 +33,7 @@ pub enum Choice {
     Rerun(Rerun),
     Status(StatusTarget),
     Checkout(CheckoutTarget),
+    K9s(K9sTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +169,7 @@ impl App {
             }
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
+            Choice::K9s(target) => return Action::K9s(target),
         }
         Action::Continue
     }

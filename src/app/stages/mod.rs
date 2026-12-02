@@ -186,9 +186,7 @@ pub trait StageView {
         self.runs()
     }
 
-    fn menu(&self, _: &Context) -> Result<Menu, String> {
-        Err("S manages My PRs, Merge queue and Main builds".to_string())
-    }
+    fn menu(&self, context: &Context) -> Result<Menu, String>;
 
     fn changed(&self) -> String {
         "the pull request changed; press S again".to_string()
