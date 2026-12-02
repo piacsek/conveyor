@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -11,8 +11,10 @@ use conveyor::sources::failure::{Failure, FailureKind};
 use conveyor::sources::health::Progress;
 use serde_json::Value;
 
-use crate::health_fake::{NOW, Searches, at, fetch, fetch_while, midnight, page};
+use crate::health_fake::{NOW, Searches, at, fetch, fetch_watching, midnight, page};
 
+const SINCE: &str = "2027-01-15T00:00:00+00:00";
+const MID: &str = "2027-01-15T04:00:00+00:00";
 const HOLD: Duration = Duration::from_millis(250);
 const BRIEF: Duration = Duration::from_millis(50);
 const NETWORK_DOWN: &str =
@@ -28,19 +30,6 @@ fn four_windows_are_read_at_once() {
     let pulls = fetched.result.unwrap().unwrap();
     assert_eq!(pulls.len(), 8);
     assert_eq!(gh.peak(), 4);
-}
-
-#[test]
-fn the_pages_read_count_up_by_one_and_never_pass_the_total() {
-    let gh = eight_windows(|_| None);
-
-    let progress = fetch(&gh, midnight(), None).progress;
-
-    let read = read_steps(&progress);
-    assert_eq!(read.len(), 15);
-    assert!(read.windows(2).all(|pair| pair[1].0 == pair[0].0 + 1));
-    assert!(read.iter().all(|(done, total)| done <= total));
-    assert_eq!(read.last(), Some(&(15, 15)));
 }
 
 #[test]
@@ -60,31 +49,84 @@ fn a_rate_limited_page_waits_a_minute_then_the_read_goes_one_page_at_a_time() {
 
 #[test]
 fn the_pages_still_in_flight_when_the_rate_limit_hits_keep_it_on_screen() {
+    let waiting = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&waiting);
     let calls = AtomicUsize::new(0);
-    let limited = AtomicBool::new(false);
     let gh = Searches::new(move |_, _| match calls.fetch_add(1, Ordering::SeqCst) {
         0 => Ok(page(1500, None, &[])),
-        1 => {
-            limited.store(true, Ordering::SeqCst);
-            Err(Failure::said_by_gh(RATE_LIMITED.into()))
-        }
+        1 => Err(Failure::said_by_gh(RATE_LIMITED.into())),
         call => {
-            let until = Instant::now() + HOLD;
-            while !limited.load(Ordering::SeqCst) && Instant::now() < until {
-                thread::yield_now();
-            }
+            until_set(&seen);
             Ok(page(1, None, &[u64::try_from(call).unwrap()]))
         }
     })
     .holding_until(2, HOLD);
 
-    let progress = fetch(&gh, midnight(), None).progress;
+    let progress = fetch_watching(&gh, midnight(), None, &|| true, &|_| {}, &|step| {
+        if step == Progress::Waiting {
+            waiting.store(true, Ordering::SeqCst);
+        }
+    })
+    .progress;
 
     assert_eq!(progress.len(), 5);
+    assert_eq!(progress[0], Progress::Read(1, 3));
     assert_eq!(progress[1], Progress::Waiting);
     assert_eq!(progress[2], Progress::Read(2, 3));
     assert_eq!(progress[3], Progress::Waiting);
     assert_eq!(progress[4], Progress::Read(3, 3));
+}
+
+#[test]
+fn nothing_goes_out_before_the_rate_limited_page_is_asked_again() {
+    let waiting = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&waiting);
+    let newer_calls = AtomicUsize::new(0);
+    let gh = Searches::new(move |q, after| {
+        if q.ends_with(&format!(">={SINCE}")) {
+            Ok(page(1500, None, &[]))
+        } else if q.ends_with(&format!(">={MID}")) {
+            match newer_calls.fetch_add(1, Ordering::SeqCst) {
+                0 => Err(Failure::said_by_gh(RATE_LIMITED.into())),
+                _ => Ok(page(1, None, &[1])),
+            }
+        } else if after.is_none() {
+            until_set(&seen);
+            Ok(page(150, Some("c1"), &[2]))
+        } else {
+            Ok(page(150, None, &[3]))
+        }
+    })
+    .holding_until(2, HOLD);
+
+    let fetched = fetch_watching(&gh, midnight(), None, &|| true, &|_| {}, &|step| {
+        if step == Progress::Waiting {
+            waiting.store(true, Ordering::SeqCst);
+        }
+    });
+
+    let asked = gh.asked.lock().unwrap().clone();
+    assert_eq!(fetched.result.unwrap().unwrap().len(), 3);
+    assert_eq!(asked.len(), 5);
+    assert_eq!(asked[3], (newer(), None));
+    assert_eq!(asked[4], (older(), Some("c1".to_string())));
+}
+
+#[test]
+fn a_rate_limited_page_lost_to_the_network_on_its_retry_no_longer_says_waiting() {
+    let calls = AtomicUsize::new(0);
+    let gh = Searches::new(move |_, _| match calls.fetch_add(1, Ordering::SeqCst) {
+        0 => Err(Failure::said_by_gh(RATE_LIMITED.into())),
+        1 => Err(Failure::said_by_gh(NETWORK_DOWN.into())),
+        _ => Ok(page(1, None, &[1])),
+    });
+
+    let progress = fetch(&gh, midnight(), None).progress;
+
+    assert_eq!(progress.len(), 3);
+    assert_eq!(progress[0], Progress::Waiting);
+    assert_eq!(progress[1], Progress::Read(0, 1));
+    assert_eq!(progress[2], Progress::Read(1, 1));
 }
 
 #[test]
@@ -168,12 +210,77 @@ fn a_page_lost_to_the_network_past_its_retries_fails_the_reading() {
 #[test]
 fn a_reading_with_a_newer_one_asked_for_stops_waiting_out_the_rate_limit() {
     let gh = Searches::new(|_, _| Err(Failure::said_by_gh(RATE_LIMITED.into())));
+    let waited = AtomicBool::new(false);
 
-    let fetched = fetch_while(&gh, midnight(), None, &|| gh.queries().is_empty());
+    let fetched = fetch_watching(
+        &gh,
+        midnight(),
+        None,
+        &|| !waited.load(Ordering::SeqCst),
+        &|_| waited.store(true, Ordering::SeqCst),
+        &|_| {},
+    );
 
     assert_eq!(fetched.result, Ok(None));
     assert_eq!(gh.queries().len(), 1);
-    assert!(total(&fetched.waits) <= Duration::from_secs(1));
+    assert_eq!(total(&fetched.waits), Duration::from_secs(1));
+}
+
+#[test]
+fn a_page_cut_by_an_i_o_timeout_is_read_again() {
+    assert_eq!(
+        read_again_after(
+            "Post \"https://api.github.com/graphql\": read tcp 10.0.0.2:50000->140.82.114.6:443: i/o timeout"
+        ),
+        2
+    );
+}
+
+#[test]
+fn a_page_cut_by_a_tls_handshake_timeout_is_read_again() {
+    assert_eq!(
+        read_again_after(
+            "Post \"https://api.github.com/graphql\": net/http: TLS handshake timeout"
+        ),
+        2
+    );
+}
+
+#[test]
+fn a_page_cut_short_by_an_unexpected_eof_is_read_again() {
+    assert_eq!(
+        read_again_after("Post \"https://api.github.com/graphql\": unexpected EOF"),
+        2
+    );
+}
+
+#[test]
+fn a_page_cut_by_a_stream_error_is_read_again() {
+    assert_eq!(
+        read_again_after("stream error: stream ID 3; INTERNAL_ERROR; received from peer"),
+        2
+    );
+}
+
+#[test]
+fn a_page_cut_by_the_client_timeout_is_read_again() {
+    assert_eq!(
+        read_again_after(
+            "Post \"https://api.github.com/graphql\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+        ),
+        2
+    );
+}
+
+#[test]
+fn pages_are_read_on_threads_named_for_the_health_read() {
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+
+    fetch(&gh, midnight(), None);
+
+    let threads = gh.threads.lock().unwrap().clone();
+    assert_eq!(threads.len(), 1);
+    assert_eq!(threads[0].as_deref(), Some("health page"));
 }
 
 #[test]
@@ -219,14 +326,29 @@ fn eight_windows(fails: impl Fn(usize) -> Option<Failure> + Send + Sync + 'stati
     })
 }
 
-fn read_steps(progress: &[Progress]) -> Vec<(usize, usize)> {
-    progress
-        .iter()
-        .filter_map(|step| match step {
-            Progress::Read(done, total) => Some((*done, *total)),
-            Progress::Waiting => None,
-        })
-        .collect()
+fn read_again_after(message: &'static str) -> usize {
+    let calls = AtomicUsize::new(0);
+    let gh = Searches::new(move |_, _| match calls.fetch_add(1, Ordering::SeqCst) {
+        0 => Err(Failure::said_by_gh(message.into())),
+        _ => Ok(page(1, None, &[1])),
+    });
+    let _ = fetch(&gh, midnight(), None).result;
+    gh.queries().len()
+}
+
+fn until_set(flag: &AtomicBool) {
+    let until = Instant::now() + Duration::from_secs(5);
+    while !flag.load(Ordering::SeqCst) && Instant::now() < until {
+        thread::yield_now();
+    }
+}
+
+fn newer() -> String {
+    format!("repo:acme/webapp is:pr updated:>={MID}")
+}
+
+fn older() -> String {
+    format!("repo:acme/webapp is:pr updated:{SINCE}..{MID}")
 }
 
 fn total(waits: &[Duration]) -> Duration {

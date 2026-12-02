@@ -17,6 +17,15 @@ const SEARCH_CAP: u64 = 1000;
 const PAGE: u64 = 100;
 const MAX_PAGES: usize = 10;
 const SMALLEST_WINDOW: Duration = Duration::from_secs(60);
+const CUT_SHORT: [&str; 7] = [
+    "connection reset",
+    "connection refused",
+    "i/o timeout",
+    "TLS handshake timeout",
+    "EOF",
+    "stream error",
+    "Client.Timeout",
+];
 const WAIT_SLICE: Duration = Duration::from_secs(1);
 const IN_FLIGHT: usize = 4;
 const RATE_LIMIT_WAITS: [u64; 4] = [60, 120, 240, 300];
@@ -97,15 +106,18 @@ pub fn fetch_health(
         for _ in 0..IN_FLIGHT {
             let answers_tx = answers_tx.clone();
             let jobs = &jobs;
-            scope.spawn(move || {
-                while let Some(job) = next_job(jobs) {
-                    let answer = crash::catch(|| job.read(gh, search, pace))
-                        .unwrap_or_else(|failure| Some(Err(failure)));
-                    if answers_tx.send((job, answer)).is_err() {
-                        return;
+            thread::Builder::new()
+                .name("health page".to_string())
+                .spawn_scoped(scope, move || {
+                    while let Some(job) = next_job(jobs) {
+                        let answer = crash::catch(|| job.read(gh, search, pace))
+                            .unwrap_or_else(|failure| Some(Err(failure)));
+                        if answers_tx.send((job, answer)).is_err() {
+                            return;
+                        }
                     }
-                }
-            });
+                })
+                .expect("the health page thread starts");
         }
         drop(answers_tx);
         let mut reading = Reading::new(search);
@@ -182,7 +194,8 @@ struct Reading {
     owed: usize,
     in_flight: usize,
     limit: usize,
-    held: usize,
+    held: Vec<Job>,
+    holding: usize,
 }
 
 impl Reading {
@@ -198,7 +211,8 @@ impl Reading {
             owed: 1,
             in_flight: 0,
             limit: IN_FLIGHT,
-            held: 0,
+            held: Vec::new(),
+            holding: 0,
         }
     }
 
@@ -212,7 +226,12 @@ impl Reading {
         let mut ended: Result<bool, Failure> = Ok(true);
         loop {
             while matches!(ended, Ok(true)) && self.in_flight < self.limit {
-                let Some(job) = self.pending.pop() else {
+                let next = if self.holding > 0 {
+                    self.held.pop()
+                } else {
+                    self.pending.pop()
+                };
+                let Some(job) = next else {
                     break;
                 };
                 if !(pace.still_latest)() || jobs.send(job).is_err() {
@@ -243,7 +262,15 @@ impl Reading {
     }
 
     fn take(&mut self, job: Job, page: Page, progress: &mut dyn FnMut(Progress)) {
-        self.release(&job);
+        if job.held {
+            self.holding -= 1;
+            for mut waiting in self.held.drain(..) {
+                waiting.held = false;
+                waiting.wait = Duration::ZERO;
+                self.holding -= 1;
+                self.pending.push(waiting);
+            }
+        }
         self.done += 1;
         self.owed -= job.owed;
         let pages = job.pages + 1;
@@ -272,14 +299,8 @@ impl Reading {
             }
         }
         progress(Progress::Read(self.done, self.done + self.owed));
-        if self.held > 0 {
+        if self.holding > 0 {
             progress(Progress::Waiting);
-        }
-    }
-
-    fn release(&mut self, job: &Job) {
-        if job.held {
-            self.held -= 1;
         }
     }
 
@@ -289,24 +310,32 @@ impl Reading {
         failure: Failure,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<(), Failure> {
-        self.release(&job);
-        job.held = false;
+        let released = job.held;
+        if released {
+            self.holding -= 1;
+            job.held = false;
+        }
         if failure.kind() == FailureKind::RateLimited {
             let wait = RATE_LIMIT_WAITS.get(job.limited).ok_or(failure)?;
             job.limited += 1;
             job.wait = Duration::from_secs(*wait);
             job.held = true;
-            self.held += 1;
+            self.holding += 1;
             self.limit = 1;
+            self.held.insert(0, job);
             progress(Progress::Waiting);
-        } else if dropped(&failure) {
-            let wait = DROPPED_WAITS.get(job.dropped).ok_or(failure)?;
-            job.dropped += 1;
-            job.wait = Duration::from_secs(*wait);
-        } else {
+            return Ok(());
+        }
+        if !dropped(&failure) {
             return Err(failure);
         }
+        let wait = DROPPED_WAITS.get(job.dropped).ok_or(failure)?;
+        job.dropped += 1;
+        job.wait = Duration::from_secs(*wait);
         self.pending.push(job);
+        if released && self.holding == 0 {
+            progress(Progress::Read(self.done, self.done + self.owed));
+        }
         Ok(())
     }
 }
@@ -314,8 +343,7 @@ impl Reading {
 fn dropped(failure: &Failure) -> bool {
     let message = failure.message();
     matches!(failure.kind(), FailureKind::Offline | FailureKind::TimedOut)
-        || message.contains("connection reset")
-        || message.contains("connection refused")
+        || CUT_SHORT.iter().any(|cut| message.contains(cut))
         || message.match_indices("HTTP 5").any(|(at, _)| {
             message[at + 6..]
                 .chars()

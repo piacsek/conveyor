@@ -66,7 +66,14 @@ Taken by the builder (smallest reversible choice):
    a rule for when the limit is over, which `gh` does not say.
 9. **A panic in a page call fails the reading** (`Crashed`), as a panic in the worker did, instead
    of leaving the other threads waiting.
-10. **`total` can still shrink** when a window ends with fewer pages than its count said, as it
+10. **Review round 1**: the held page goes out before anything else, and nothing else goes out
+    until it has been asked again; the transport errors `gh` prints for a cut connection
+    (`i/o timeout`, `TLS handshake timeout`, `EOF`, `stream error`, `Client.Timeout`) are read
+    again like a network drop; the page threads are named `health page`. Not done: cutting a
+    network wait short when another page fails for good. Only a network retry can be waiting
+    while another call runs (a held page goes out alone), so it saves at most 8 s, and the
+    calls still running, which may finish, take up to 30 s anyway.
+11. **`total` can still shrink** when a window ends with fewer pages than its count said, as it
     did before; `done` goes up by one per page and never passes `total`.
 
 ### States: what the read does
@@ -122,6 +129,8 @@ Taken by the builder (smallest reversible choice):
 
 - `api-shape` `gh` hides the `retry-after` and reset headers of a rate-limited answer, so the
   waits follow GitHub's "at least a minute, then longer" instead → code
+- `review-loop` Round 1 found pages queued behind a rate-limited one going out before its retry,
+  a test racing the coordinator, and transport errors that still failed the year → code
 - `test-seam` The health fake used a `RefCell` and could not be shared by four threads; it moved
   to `tests/fetch/health_fake.rs` behind a `Mutex`, with a hold that makes calls overlap so the
   number in flight can be counted → code

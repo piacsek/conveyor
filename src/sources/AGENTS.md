@@ -201,15 +201,19 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   pull request with an event in it may have been updated after it ended: the windows still split
   on `updated` from the period start to now, so they cover every pull request with an event in
   the period, and the bound only lowers each window's count. **Four calls run at once**
-  (`IN_FLIGHT`, threads in a `thread::scope`): one coordinating loop hands out one page per
+  (`IN_FLIGHT`, `health page` threads in a `thread::scope`): one coordinating loop hands out one page per
   window at a time, so a window's pages and its split stay one after another while windows run
   side by side; it alone counts `done`, keeps the pull requests (by number) and reports, so the
   count goes up by one per page and the reading equals one search read to its end. A
-  `RateLimited` page drops the read to one call in flight for good and is asked again after 1,
-  2, 4 and 5 minutes (`gh` shows no `retry-after`; GitHub says wait at least a minute, then
-  longer), then fails; while such a retry is owed every progress report is followed by
-  `Progress::Waiting`. A page lost to the network (`Offline`, `TimedOut`, `connection reset` or
-  `refused`, `HTTP 5xx`) is asked again after 2, 4 and 8 s, keeping the pages already read; any
+  `RateLimited` page drops the read to one call in flight for good and is held: nothing else
+  goes out until it has waited 1, 2, 4 or 5 minutes and been asked again (`gh` shows no
+  `retry-after`; GitHub says wait at least a minute, then longer); after the fourth it fails.
+  While a page is held every progress report is followed by `Progress::Waiting`; a held page
+  that answers frees the others held, and one lost to the network on its retry reports a plain
+  `Read` so the popup stops saying it waits. A page lost to the network (`Offline`, `TimedOut`,
+  `HTTP 5xx`, or `CUT_SHORT`: `connection reset` or `refused`, `i/o timeout`, `TLS handshake
+  timeout`, `EOF`, `stream error`, `Client.Timeout`) is asked again after 2, 4 and 8 s, keeping
+  the pages already read; any
   other failure, a panic included, fails the reading. Waits go through `Pace::wait` in slices of
   a second with `still_latest` checked between them, so tests wait for nothing. Each page costs
   1 point (numbers: `plans/phase-84-health-parallel.md`).

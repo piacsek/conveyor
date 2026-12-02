@@ -16,6 +16,7 @@ type Answer = Box<dyn Fn(&str, Option<&str>) -> Result<Value, Failure> + Send + 
 
 pub struct Searches {
     pub asked: Mutex<Vec<(String, Option<String>)>>,
+    pub threads: Mutex<Vec<Option<String>>>,
     answer: Answer,
     flight: Mutex<Flight>,
     arrived: Condvar,
@@ -34,6 +35,7 @@ impl Searches {
     ) -> Self {
         Self {
             asked: Mutex::default(),
+            threads: Mutex::default(),
             answer: Box::new(answer),
             flight: Mutex::default(),
             arrived: Condvar::new(),
@@ -99,6 +101,10 @@ impl Github for Searches {
         let q = text(vars, "q").unwrap_or_default().to_string();
         let after = text(vars, "after").map(str::to_string);
         self.asked.lock().unwrap().push((q.clone(), after.clone()));
+        self.threads
+            .lock()
+            .unwrap()
+            .push(std::thread::current().name().map(str::to_string));
         self.arrive();
         let answer = (self.answer)(&q, after.as_deref());
         self.leave();
@@ -145,14 +151,16 @@ pub struct Fetched {
 }
 
 pub fn fetch(gh: &Searches, since: SystemTime, until: Option<SystemTime>) -> Fetched {
-    fetch_while(gh, since, until, &|| true)
+    fetch_watching(gh, since, until, &|| true, &|_| {}, &|_| {})
 }
 
-pub fn fetch_while(
+pub fn fetch_watching(
     gh: &Searches,
     since: SystemTime,
     until: Option<SystemTime>,
     still_latest: &(dyn Fn() -> bool + Sync),
+    on_wait: &(dyn Fn(Duration) + Sync),
+    on_progress: &dyn Fn(Progress),
 ) -> Fetched {
     let waits = Mutex::new(Vec::new());
     let mut progress = Vec::new();
@@ -166,9 +174,15 @@ pub fn fetch_while(
         },
         &Pace {
             still_latest,
-            wait: &|wait| waits.lock().unwrap().push(wait),
+            wait: &|wait| {
+                waits.lock().unwrap().push(wait);
+                on_wait(wait);
+            },
         },
-        &mut |step| progress.push(step),
+        &mut |step| {
+            progress.push(step);
+            on_progress(step);
+        },
     );
     Fetched {
         result,
