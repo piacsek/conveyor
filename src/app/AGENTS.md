@@ -89,6 +89,21 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   from the Merge queue refreshes the queue tab it was sent from (`Write::tab`, returned by
   `receive_status`). A switch clears a filter with `clear_filter`, which keeps the selected row:
   `set_filter(None)` keeps the filtered index and so selects another row.
+- **`H` shows the merge queue's health, read-only** (`src/app/health.rs`, #157). Only from the
+  Merge queue column (elsewhere the footer says `H opens from the Merge queue column`), for the
+  shown tab's repository: the queue's answer, else the configured `[[repo]]` name, else `the
+  merge queue has not loaded yet`; a struck tab says `<repo> has no merge queue`. It opens
+  `Mode::Health(HealthView)` on today; `←/→` move between today, this week and this month and
+  stop at the ends, `h/l` select a bar (the first press selects the bar holding now, `l` never
+  passes it), `b` opens the pull request kicked last in the bar or the period (`no pull request
+  was kicked then`), `r` reads the period again (nothing while it is reading), `Esc` clears the
+  bar and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
+  `HealthKey` (repository, period, period start) in `App::health` and kept for the session, so
+  reopening or coming back to a period sends nothing; a new day is a new key. One `health
+  worker` (`worker::spawn_reporting`) reads one key at a time and sends
+  `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each lands
+  under its own key, so a period left while it reads still fills. The bar index is clamped
+  through `App::health_plot`, the plot width the last draw wrote (as `details_page` is).
 - **`L` is read-only, and the log has a pane of its own.** It asks `gh run view <run> --job
   <job> --log-failed` for the first failed job of the selected run (Main builds or Merge
   queue), keeps the last `LOG_TAIL` lines per job id in `App.logs`, and toggles `App.log_open`.
@@ -462,8 +477,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
 - Refresh feedback (the footer spinner and the `refreshed` wording): see `src/ui/AGENTS.md`.
 - **The keymap pairs the pull request and the build.** `p`/`b` open them, `y`/`Y` copy them,
   `d` is the details pane, `Ctrl-d`/`Ctrl-u` scroll it. `y/Y`, `r/R`, `?/c` and
-  `C-d/C-u` each share one line of `KEYS`; `L` and `S` have one each, and the tab keys one more,
-  so the help needs 18 rows.
+  `C-d/C-u` each share one line of `KEYS`, `L/H` too (the log and the queue's health, so the help
+  did not grow); `S` has one, and the tab keys one more, so the help needs 18 rows.
 - The help pane, the changelog pane and the cards: see `src/ui/AGENTS.md`.
 - The spawn lock, call logging and `gh` never inheriting the terminal: see `src/sources/AGENTS.md`.
 - Deployed rows keeping their last known sha (`keep_last_known`) and `behind_main`: see `src/sources/AGENTS.md`.

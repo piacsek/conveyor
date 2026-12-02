@@ -8,7 +8,10 @@ use crate::model::prs::{BranchUpdate, StatusChange};
 use crate::sources::failure::Failure;
 use crate::sources::fetch::{PRS_QUERY, QUEUE_QUERY};
 use crate::sources::github::{Github, Variable};
+use crate::sources::health::HEALTH_QUERY;
 use crate::sources::kube::Kube;
+
+mod health;
 
 const PRS: &str = include_str!("demo/prs.json");
 const REVIEW: &str = include_str!("demo/review.json");
@@ -29,6 +32,8 @@ const EXPIRED: &str = "ERROR: Active profile expired.";
 const REPOSITORY: &str = r#"{"default_branch":"main"}"#;
 const NO_COMMITS: &str = r#"{"data":{"repository":{}}}"#;
 const EMPTY_QUEUE: &str = r#"{"data":{"repository":{"mergeQueue":{"url":"https://github.com/acme/infra/queue/main","entries":{"nodes":[]}}}}}"#;
+const NO_PULLS: &str =
+    r#"{"data":{"search":{"issueCount":0,"pageInfo":{"hasNextPage":false},"nodes":[]}}}"#;
 const NO_QUEUE: &str = r#"{"data":{"repository":{"mergeQueue":null}}}"#;
 
 pub fn config(config: Config) -> Config {
@@ -142,6 +147,10 @@ impl Github for Demo {
                 self.answer(NO_QUEUE)
             }
             QUEUE_QUERY => self.answer(EMPTY_QUEUE),
+            HEALTH_QUERY if asks(vars, "repo:acme/webapp ") => {
+                Ok(health::history(SystemTime::now()))
+            }
+            HEALTH_QUERY => self.answer(NO_PULLS),
             _ => self.answer(NO_COMMITS),
         }
     }

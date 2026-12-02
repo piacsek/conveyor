@@ -152,11 +152,22 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   measures, and `truncate`, `wrap`, `pad_right` and `take_width` cut, so a CJK character or
   an emoji counts two and a wide title ends inside the dialog. A cut never splits an emoji from
   its selector (`♻️`) or a joined emoji (`👨‍👩‍👧`).
+- **The merge queue health popup** (`health.rs`) is centred over the body, at most 80 × 30:
+  the period bar (active bold and reversed), then the reading. Loading is harbour's patch
+  (`█▓▒` in the accent over dim `░`, one cell per 250 ms tick) above `reading pull requests…
+  N/M`; a failure is red `could not read: <reason>`, wrapped. A reading draws the y ticks (the
+  top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even), one red eighth-block bar per step
+  (a slot of `plot / bars` cells, one left blank between bars when a slot has two or more),
+  the axis with an accent `▲` under the selected bar, 4 or 5 date labels, a blank line, the
+  dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
+  day), and the totals flowed into the width, an item wider than it wrapped. The plot width is
+  worked out before the bars (the tick labels' width depends on the tallest bar) and written to
+  `App::health_plot`. No step fits: `too narrow for the chart`, the totals still drawn.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.
 - **The help pane does not scroll.** `draw_help` renders `KEYS` through a `Paragraph`, so a
-  list longer than the pane is silently clipped from the bottom: 15 keys plus two borders and
+  list longer than the pane is silently clipped from the bottom: 15 lines plus two borders and
   the footer exactly fill an 18-row terminal. The tab row shows the keys configured in
   `[ui.keys]` (`] [ 1-9`, `C-n`), not the defaults (`help::keys_for`). `("q", "quit")` is therefore first in `KEYS`, so the one
   key that gets you out is never the line that disappears. Adding a key means checking the

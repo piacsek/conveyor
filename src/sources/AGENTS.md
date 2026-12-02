@@ -183,6 +183,20 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   merge queue has just landed, and only a restart cleared it. Never caching a miss instead cost
   up to two extra calls per unresolved row per refresh **forever**, which on a repo whose main
   branch carries direct pushes ran to thousands of calls an hour against a 5,000/hour limit.
+- **Merge queue health** (`H`, `health.rs`, `queries/health.graphql`, verified 2026-12-02 on
+  public repositories): `search(type: ISSUE, first: 100)` for `repo:<r> is:pr
+  updated:>=<period start>` with each pull request's `timelineItems(last: 100)` of
+  `ADDED_TO_MERGE_QUEUE_EVENT`, `REMOVED_FROM_MERGE_QUEUE_EVENT` (`reason`), `MERGED_EVENT`,
+  `PULL_REQUEST_COMMIT` (`commit.committedDate`: it has no `createdAt`) and
+  `HEAD_REF_FORCE_PUSHED_EVENT`. An event updates its pull request, so `updated:>=` finds every
+  one with an event in the period; events are then kept by their own times. Search answers at
+  most 1,000 results, so a window whose first page counts more is split in two halves by time
+  (`updated:<a>..<b>` for the older, `>=` kept by the newer, newest first) down to a minute, and
+  each window is paged by cursor, at most 10 pages; both bounds are inclusive, so pull requests
+  are deduplicated by number. `fetch_health` reports `(calls made, calls made + pages owed +
+  windows unread)` after every call. Accepted: a pull request with more than 100 such events
+  keeps its last 100; one updated while the windows are read can move between them and be
+  missed; a window still over 1,000 at a minute is read to 1,000. Each call is a read (30 s).
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)
@@ -211,6 +225,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
+- **The health query** answers invented history for `acme/webapp` (`demo/health.rs`: about
+  750 pull requests over the 35 days before the call, about 12% kicked, 40% in two flaky
+  spells), in one page under the search cap, and no pull request for any other repository.
 - **`demo::config` keeps the user's config and replaces `[prs]` and `[[repo]]`** with
   `demo/config.toml`; `[ui]` and `[keys]` still apply. The demo runs with `Log::default()`: no
   log file is opened, rotated or written.

@@ -110,6 +110,15 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   row's `error`, and the card shows the grey `?` with `pods not read: <error>`; under a louder `‼` or `⚠` the
   icon gives way but the line stays. The user asked
   for that: without it a crashlooping version looked healthy wherever `get pods` was denied.
+- **Merge queue health** (`health.rs`, #157): a removal with reason `failed_checks` is a kick,
+  `merged` is no removal of its own (every merge writes one), any other reason, `null` included,
+  is "removed otherwise"; a commit or a force-push is a change. `totals(pulls, from, to)` counts
+  the events inside `[from, to)`: queued (added), merged (`MergedEvent`), kicked, removed
+  otherwise, and kicked then merged unchanged, per pull request: one kicked in the span whose
+  next merge-or-change after that kick is a merge, wherever that merge falls. The kick rate is
+  kicked ÷ queued to a tenth, `–` with nothing queued. `Period::start` is local midnight, Monday
+  or the 1st by the offset conveyor started with; `step` is the finest of 1h, 3h, 6h, 12h, 1d
+  whose bar count fits the plot. An unknown event type, or one without a time, is skipped.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.
