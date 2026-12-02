@@ -22,7 +22,7 @@ const CUT_SHORT: [&str; 7] = [
     "connection refused",
     "i/o timeout",
     "TLS handshake timeout",
-    "EOF",
+    "unexpected EOF",
     "stream error",
     "Client.Timeout",
 ];
@@ -76,9 +76,10 @@ fn stamp(at: SystemTime) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Progress {
-    Read(usize, usize),
-    Waiting,
+pub struct Progress {
+    pub done: usize,
+    pub total: usize,
+    pub waiting: bool,
 }
 
 pub struct Search<'a> {
@@ -136,10 +137,9 @@ struct Job {
     after: Option<String>,
     pages: usize,
     owed: usize,
-    limited: usize,
     dropped: usize,
     wait: Duration,
-    held: bool,
+    probe: bool,
 }
 
 impl Job {
@@ -149,10 +149,9 @@ impl Job {
             after: None,
             pages: 0,
             owed: 1,
-            limited: 0,
             dropped: 0,
             wait: Duration::ZERO,
-            held: false,
+            probe: false,
         }
     }
 
@@ -194,8 +193,9 @@ struct Reading {
     owed: usize,
     in_flight: usize,
     limit: usize,
+    probe: Option<Job>,
     held: Vec<Job>,
-    holding: usize,
+    waits: usize,
 }
 
 impl Reading {
@@ -211,9 +211,14 @@ impl Reading {
             owed: 1,
             in_flight: 0,
             limit: IN_FLIGHT,
+            probe: None,
             held: Vec::new(),
-            holding: 0,
+            waits: 0,
         }
+    }
+
+    fn waiting(&self) -> bool {
+        self.probe.is_some() || !self.held.is_empty()
     }
 
     fn run(
@@ -226,8 +231,8 @@ impl Reading {
         let mut ended: Result<bool, Failure> = Ok(true);
         loop {
             while matches!(ended, Ok(true)) && self.in_flight < self.limit {
-                let next = if self.holding > 0 {
-                    self.held.pop()
+                let next = if self.waiting() {
+                    self.probe.take()
                 } else {
                     self.pending.pop()
                 };
@@ -250,26 +255,35 @@ impl Reading {
             let outcome = match answer {
                 None => Ok(false),
                 Some(Ok(page)) => {
-                    self.take(job, page, progress);
+                    self.take(job, page);
                     Ok(true)
                 }
-                Some(Err(failure)) => self.again(job, failure, progress).map(|()| true),
+                Some(Err(failure)) => self.again(job, failure).map(|()| true),
             };
             if matches!(ended, Ok(true)) {
                 ended = outcome;
+                if matches!(ended, Ok(true)) {
+                    self.report(progress);
+                }
             }
         }
     }
 
-    fn take(&mut self, job: Job, page: Page, progress: &mut dyn FnMut(Progress)) {
-        if job.held {
-            self.holding -= 1;
-            for mut waiting in self.held.drain(..) {
-                waiting.held = false;
-                waiting.wait = Duration::ZERO;
-                self.holding -= 1;
-                self.pending.push(waiting);
-            }
+    fn report(&self, progress: &mut dyn FnMut(Progress)) {
+        progress(Progress {
+            done: self.done,
+            total: self.done + self.owed,
+            waiting: self.waiting(),
+        });
+    }
+
+    fn resume(&mut self) {
+        self.pending.append(&mut self.held);
+    }
+
+    fn take(&mut self, job: Job, page: Page) {
+        if job.probe {
+            self.resume();
         }
         self.done += 1;
         self.owed -= job.owed;
@@ -281,50 +295,44 @@ impl Reading {
             self.pending.push(Job::new(older));
             self.pending.push(Job::new(newer));
             self.owed += 2;
-        } else {
-            let owed = usize::try_from(page.count.div_ceil(PAGE))
-                .unwrap_or(MAX_PAGES)
-                .clamp(1, MAX_PAGES);
-            self.pulls
-                .extend(page.pulls.into_iter().map(|pull| (pull.number, pull)));
-            if let Some(cursor) = page.after.filter(|_| pages < MAX_PAGES) {
-                let left = owed.saturating_sub(pages).max(1);
-                self.pending.push(Job {
-                    after: Some(cursor),
-                    pages,
-                    owed: left,
-                    ..Job::new(job.window)
-                });
-                self.owed += left;
-            }
+            return;
         }
-        progress(Progress::Read(self.done, self.done + self.owed));
-        if self.holding > 0 {
-            progress(Progress::Waiting);
+        let owed = usize::try_from(page.count.div_ceil(PAGE))
+            .unwrap_or(MAX_PAGES)
+            .clamp(1, MAX_PAGES);
+        self.pulls
+            .extend(page.pulls.into_iter().map(|pull| (pull.number, pull)));
+        if let Some(cursor) = page.after.filter(|_| pages < MAX_PAGES) {
+            let left = owed.saturating_sub(pages).max(1);
+            self.pending.push(Job {
+                after: Some(cursor),
+                pages,
+                owed: left,
+                ..Job::new(job.window)
+            });
+            self.owed += left;
         }
     }
 
-    fn again(
-        &mut self,
-        mut job: Job,
-        failure: Failure,
-        progress: &mut dyn FnMut(Progress),
-    ) -> Result<(), Failure> {
-        let released = job.held;
-        if released {
-            self.holding -= 1;
-            job.held = false;
-        }
+    fn again(&mut self, mut job: Job, failure: Failure) -> Result<(), Failure> {
+        let probe = job.probe;
+        job.probe = false;
+        job.wait = Duration::ZERO;
         if failure.kind() == FailureKind::RateLimited {
-            let wait = RATE_LIMIT_WAITS.get(job.limited).ok_or(failure)?;
-            job.limited += 1;
-            job.wait = Duration::from_secs(*wait);
-            job.held = true;
-            self.holding += 1;
             self.limit = 1;
-            self.held.insert(0, job);
-            progress(Progress::Waiting);
+            if self.waiting() && !probe {
+                self.held.push(job);
+                return Ok(());
+            }
+            let wait = RATE_LIMIT_WAITS.get(self.waits).ok_or(failure)?;
+            self.waits += 1;
+            job.wait = Duration::from_secs(*wait);
+            job.probe = true;
+            self.probe = Some(job);
             return Ok(());
+        }
+        if probe {
+            self.resume();
         }
         if !dropped(&failure) {
             return Err(failure);
@@ -333,9 +341,6 @@ impl Reading {
         job.dropped += 1;
         job.wait = Duration::from_secs(*wait);
         self.pending.push(job);
-        if released && self.holding == 0 {
-            progress(Progress::Read(self.done, self.done + self.owed));
-        }
         Ok(())
     }
 }

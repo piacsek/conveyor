@@ -43,8 +43,7 @@ fn the_loading_state_counts_the_calls() {
 fn a_reading_waiting_for_the_rate_limit_says_so_with_its_count() {
     let mut h = opened();
 
-    h.run(vec![progress(today(), 46, 170), waiting(today())])
-        .unwrap();
+    h.run(vec![waiting(today(), 46, 170)]).unwrap();
 
     assert!(
         h.screen()
@@ -58,7 +57,7 @@ fn a_reading_waiting_for_the_rate_limit_says_so_with_its_count() {
 fn a_reading_waiting_before_its_first_page_says_so() {
     let mut h = opened();
 
-    h.run(vec![waiting(today())]).unwrap();
+    h.run(vec![waiting(today(), 0, 1)]).unwrap();
 
     assert!(
         h.screen().contains("waiting for GitHub's rate limit…"),
@@ -71,12 +70,8 @@ fn a_reading_waiting_before_its_first_page_says_so() {
 fn the_next_page_read_after_the_wait_says_reading_again() {
     let mut h = opened();
 
-    h.run(vec![
-        progress(today(), 46, 170),
-        waiting(today()),
-        progress(today(), 47, 170),
-    ])
-    .unwrap();
+    h.run(vec![waiting(today(), 46, 170), progress(today(), 47, 170)])
+        .unwrap();
 
     assert!(
         h.screen().contains("reading pull requests… 47/170"),

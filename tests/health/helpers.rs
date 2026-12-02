@@ -2,6 +2,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::{HealthKey, Input, News, Request};
 use conveyor::model::health::{Period, Pull, parse_page};
+use conveyor::sources::health::Progress;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::support::{Harness, NOW, entry, health_key, key, queue};
@@ -40,11 +41,25 @@ pub fn read(key: HealthKey) -> std::io::Result<Input> {
 }
 
 pub fn progress(key: HealthKey, done: usize, total: usize) -> std::io::Result<Input> {
-    Ok(Input::Health(key, News::Progress(done, total)))
+    Ok(Input::Health(
+        key,
+        News::Progress(Progress {
+            done,
+            total,
+            waiting: false,
+        }),
+    ))
 }
 
-pub fn waiting(key: HealthKey) -> std::io::Result<Input> {
-    Ok(Input::Health(key, News::Waiting))
+pub fn waiting(key: HealthKey, done: usize, total: usize) -> std::io::Result<Input> {
+    Ok(Input::Health(
+        key,
+        News::Progress(Progress {
+            done,
+            total,
+            waiting: true,
+        }),
+    ))
 }
 
 pub fn failed(key: HealthKey, message: &str) -> std::io::Result<Input> {

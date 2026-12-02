@@ -52,9 +52,9 @@ still report one as must when it shows new impact.
   window stay one after another (a cursor); each call costs 1 point, so a year spends about 170
   of the 5,000 an hour that the other columns share (`src/sources/AGENTS.md`, "Merge queue
   health"; `plans/phase-84-health-parallel.md`).
-- **Merge queue health gives up on a page after four waits for the rate limit** (1, 2, 4 and 5
-  minutes, one call in flight from the first): a primary limit spent for most of an hour fails
-  the reading, and `r` reads it again (`plans/phase-84-health-parallel.md`).
+- **Merge queue health gives up after four waits for the rate limit in one reading** (1, 2, 4
+  and 5 minutes, 12 at most, one call in flight from the first): a primary limit spent for most
+  of an hour fails the reading, and `r` reads it again (`plans/phase-84-health-parallel.md`).
 - **A health reading left running is dropped by any newer reading asked for**: another
   repository, period or day, and it starts again from zero when it is shown again
   (`src/app/AGENTS.md`, `H`; `plans/phase-82-longer-health.md`, decision 13).

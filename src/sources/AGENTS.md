@@ -205,15 +205,17 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   window at a time, so a window's pages and its split stay one after another while windows run
   side by side; it alone counts `done`, keeps the pull requests (by number) and reports, so the
   count goes up by one per page and the reading equals one search read to its end. A
-  `RateLimited` page drops the read to one call in flight for good and is held: nothing else
-  goes out until it has waited 1, 2, 4 or 5 minutes and been asked again (`gh` shows no
-  `retry-after`; GitHub says wait at least a minute, then longer); after the fourth it fails.
-  While a page is held every progress report is followed by `Progress::Waiting`; a held page
-  that answers frees the others held, and one lost to the network on its retry reports a plain
-  `Read` so the popup stops saying it waits. A page lost to the network (`Offline`, `TimedOut`,
+  `RateLimited` answer drops the read to one call in flight for good and starts the reading's
+  one ladder of waits (`Reading::waits`: 1, 2, 4, 5 minutes; `gh` shows no `retry-after`, and
+  GitHub says wait at least a minute, then longer). The limited page becomes the probe: after
+  the wait it goes out alone, and pages limited meanwhile queue behind it (`held`) with no wait
+  of their own. The probe answering resumes the queue; limited again, it takes the ladder's next
+  step; past the fourth the reading fails, so one reading waits 12 minutes at most. Each report
+  is one `Progress { done, total, waiting }`, `waiting` true from the limit until the probe
+  answers or is lost to the network. A page lost to the network (`Offline`, `TimedOut`,
   `HTTP 5xx`, or `CUT_SHORT`: `connection reset` or `refused`, `i/o timeout`, `TLS handshake
-  timeout`, `EOF`, `stream error`, `Client.Timeout`) is asked again after 2, 4 and 8 s, keeping
-  the pages already read; any
+  timeout`, `unexpected EOF`, `stream error`, `Client.Timeout`) is asked again after 2, 4 and
+  8 s, keeping the pages already read; any
   other failure, a panic included, fails the reading. Waits go through `Pace::wait` in slices of
   a second with `still_latest` checked between them, so tests wait for nothing. Each page costs
   1 point (numbers: `plans/phase-84-health-parallel.md`).

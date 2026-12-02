@@ -1,6 +1,7 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use conveyor::config::{MergeMethod, UpdateMethod};
 use conveyor::model::health::Pull;
@@ -11,6 +12,12 @@ use conveyor::sources::health::{HEALTH_QUERY, Pace, Progress, Search, fetch_heal
 use serde_json::{Value, json};
 
 pub const NOW: u64 = 1_800_000_000;
+pub const SINCE: &str = "2027-01-15T00:00:00+00:00";
+pub const MID: &str = "2027-01-15T04:00:00+00:00";
+pub const HOLD: Duration = Duration::from_millis(250);
+pub const NETWORK_DOWN: &str =
+    "Post \"https://api.github.com/graphql\": dial tcp 140.82.114.6:443: connect: network is down";
+pub const RATE_LIMITED: &str = "GraphQL: API rate limit exceeded for user ID 1.";
 
 type Answer = Box<dyn Fn(&str, Option<&str>) -> Result<Value, Failure> + Send + Sync>;
 
@@ -210,4 +217,55 @@ pub fn page(count: u64, after: Option<&str>, numbers: &[u64]) -> Value {
     json!({"data": {"search": {"issueCount": count,
         "pageInfo": {"hasNextPage": after.is_some(), "endCursor": after},
         "nodes": nodes}}})
+}
+
+pub fn eight_windows(fails: impl Fn(usize) -> Option<Failure> + Send + Sync + 'static) -> Searches {
+    let calls = AtomicUsize::new(0);
+    Searches::new(move |_, _| {
+        let call = calls.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Some(failure) = fails(call) {
+            return Err(failure);
+        }
+        let splits = if call > 1 && fails(1).is_some() { 8 } else { 7 };
+        if call <= splits {
+            Ok(page(1500, None, &[]))
+        } else {
+            Ok(page(1, None, &[u64::try_from(call).unwrap()]))
+        }
+    })
+}
+
+pub fn until_set(flag: &AtomicBool) {
+    let until = Instant::now() + Duration::from_secs(5);
+    while !flag.load(Ordering::SeqCst) && Instant::now() < until {
+        std::thread::yield_now();
+    }
+}
+
+pub fn total(waits: &[Duration]) -> Duration {
+    waits.iter().sum()
+}
+
+pub fn newer() -> String {
+    format!("repo:acme/webapp is:pr updated:>={MID}")
+}
+
+pub fn older() -> String {
+    format!("repo:acme/webapp is:pr updated:{SINCE}..{MID}")
+}
+
+pub fn read(done: usize, total: usize) -> Progress {
+    Progress {
+        done,
+        total,
+        waiting: false,
+    }
+}
+
+pub fn waiting(done: usize, total: usize) -> Progress {
+    Progress {
+        done,
+        total,
+        waiting: true,
+    }
 }

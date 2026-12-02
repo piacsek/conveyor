@@ -4,6 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::model::health::{Period, Pull, bars, last_kick, step};
 use crate::sources::failure::Failure;
+use crate::sources::health::Progress;
 
 use super::{Action, App, Mode, Stage, StageView};
 
@@ -24,8 +25,7 @@ impl HealthKey {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum News {
-    Progress(usize, usize),
-    Waiting,
+    Progress(Progress),
     Read(Result<Vec<Pull>, Failure>),
     Abandoned,
 }
@@ -117,21 +117,20 @@ impl App {
 
     pub fn receive_health(&mut self, key: HealthKey, news: News) -> Option<HealthKey> {
         match news {
-            News::Progress(done, total) => {
+            News::Progress(Progress {
+                done,
+                total,
+                waiting,
+            }) => {
                 if let Some(Reading::Loading { .. }) = self.health.get(&key) {
                     self.health.insert(
                         key,
                         Reading::Loading {
                             done,
                             total,
-                            waiting: false,
+                            waiting,
                         },
                     );
-                }
-            }
-            News::Waiting => {
-                if let Some(Reading::Loading { waiting, .. }) = self.health.get_mut(&key) {
-                    *waiting = true;
                 }
             }
             News::Read(Ok(pulls)) => {

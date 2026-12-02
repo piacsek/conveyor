@@ -5,10 +5,9 @@ use std::time::Duration;
 use conveyor::app::{HealthKey, Input, News};
 use conveyor::model::health::Period;
 use conveyor::sources::failure::Failure;
-use conveyor::sources::health::Progress;
 use conveyor::worker::read_health;
 
-use crate::health_fake::{NOW, Searches, at, fetch, midnight, page};
+use crate::health_fake::{NOW, Searches, at, fetch, midnight, page, read, waiting};
 use crate::support::health_key;
 const SINCE: &str = "2027-01-15T00:00:00+00:00";
 const MID: &str = "2027-01-15T04:00:00+00:00";
@@ -43,8 +42,8 @@ fn a_period_under_the_search_cap_is_read_page_by_page() {
         )
     );
     assert_eq!(progress.len(), 2);
-    assert_eq!(progress[0], Progress::Read(1, 2));
-    assert_eq!(progress[1], Progress::Read(2, 2));
+    assert_eq!(progress[0], read(1, 2));
+    assert_eq!(progress[1], read(2, 2));
 }
 
 #[test]
@@ -75,9 +74,9 @@ fn a_window_over_the_search_cap_is_split_in_two() {
     assert!(queries.contains(&format!("repo:acme/webapp is:pr updated:>={MID}")));
     assert!(queries.contains(&format!("repo:acme/webapp is:pr updated:{SINCE}..{MID}")));
     assert_eq!(progress.len(), 3);
-    assert_eq!(progress[0], Progress::Read(1, 3));
-    assert_eq!(progress[1], Progress::Read(2, 3));
-    assert_eq!(progress[2], Progress::Read(3, 3));
+    assert_eq!(progress[0], read(1, 3));
+    assert_eq!(progress[1], read(2, 3));
+    assert_eq!(progress[2], read(3, 3));
 }
 
 #[test]
@@ -219,8 +218,14 @@ fn a_reading_waiting_for_the_rate_limit_says_so() {
 
     let reports = reports.into_inner().unwrap();
     assert_eq!(reports.len(), 2);
-    assert_eq!(reports[0], Input::Health(today(), News::Waiting));
-    assert_eq!(reports[1], Input::Health(today(), News::Progress(1, 1)));
+    assert_eq!(
+        reports[0],
+        Input::Health(today(), News::Progress(waiting(0, 1)))
+    );
+    assert_eq!(
+        reports[1],
+        Input::Health(today(), News::Progress(read(1, 1)))
+    );
 }
 
 fn today() -> HealthKey {

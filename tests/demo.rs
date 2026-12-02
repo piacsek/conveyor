@@ -8,7 +8,7 @@ use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
 };
 use conveyor::sources::github::Github;
-use conveyor::sources::health::{Pace, Progress, Search, fetch_health};
+use conveyor::sources::health::{Pace, Search, fetch_health};
 
 #[test]
 fn the_demo_watches_its_own_repositories_instead_of_the_users() {
@@ -536,11 +536,7 @@ fn the_demo_has_a_whole_last_year_of_merge_queue_history() {
             still_latest: &|| true,
             wait: &|_| {},
         },
-        &mut |step| {
-            if let Progress::Read(done, _) = step {
-                calls = done;
-            }
-        },
+        &mut |step| calls = step.done,
     )
     .unwrap()
     .unwrap();

@@ -45,11 +45,16 @@ From #162 and the owner's notes:
    one, so four pages cost the time of one or two; eight did a little better per page
    but doubled the burst for little gain and lost calls on a flaky network. Four calls a few
    seconds long are about 60 points a minute, far under 2,000.
-3. **On a rate limit the read goes to one call in flight, for the rest of that read**, and the
-   page is asked again after 1, 2, 4 and 5 minutes (GitHub's minimum, doubling, capped); after
-   the fourth wait it fails with GitHub's message. `gh` exposes no `retry-after` or reset time,
-   so none is read. The progress line says `waiting for GitHub's rate limit… N/M` until the next
-   page is read.
+3. **The rate-limit backoff belongs to the reading, not to a page** (review round 2). The first
+   `RateLimited` answer drops the read to one call in flight for the rest of it and starts one
+   ladder of waits, 1, 2, 4 and 5 minutes (GitHub's minimum, doubling, capped). Other pages
+   answering `RateLimited` while it waits join the queue behind it without a ladder of their
+   own. After the wait exactly one page goes out; if it answers, the read goes on one page at a
+   time; if it is limited again, the ladder takes its next step; past the fourth wait the
+   reading fails with GitHub's message. The ladder never restarts within a reading, so one
+   reading waits 12 minutes at most. `gh` exposes no `retry-after` or reset time, so none is
+   read. The progress line says `waiting for GitHub's rate limit… N/M` from the limit until the
+   page after the wait answers, in one report per change.
 4. **A page lost to the network is asked again after 2, 4 and 8 s**, the pages already read
    kept: `Offline`, `TimedOut`, `connection reset`, `connection refused` and `HTTP 5xx`. Not a
    rate limit (its own wait), not sign-in, not a GraphQL or parse error, not a panic.
@@ -73,6 +78,10 @@ Taken by the builder (smallest reversible choice):
     network wait short when another page fails for good. Only a network retry can be waiting
     while another call runs (a held page goes out alone), so it saves at most 8 s, and the
     calls still running, which may finish, take up to 30 s anyway.
+    Review round 2: the backoff moved from each page to the reading (decision 3), since four
+    pages limited together each waited their own minute in turn; `EOF` alone matched `gh
+    returned invalid JSON: EOF while parsing`, so only `unexpected EOF` counts as a cut
+    connection; the waiting flag rides in the one progress report instead of a second one.
 11. **`total` can still shrink** when a window ends with fewer pages than its count said, as it
     did before; `done` goes up by one per page and never passes `total`.
 
@@ -82,10 +91,13 @@ Taken by the builder (smallest reversible choice):
 | --- | --- | --- |
 | a period under 1,000 pull requests | one window, its pages one after another | `reading pull requests… N/M` |
 | a period over 1,000 | split windows, four at once, each paged in turn | as above, M growing as windows split |
-| a page rate limited | that page waits 1 min, the read drops to one call in flight | `waiting for GitHub's rate limit… N/M` |
-| pages still in flight when the limit hits | they finish and count; the wait goes on | still `waiting…`, N grows |
-| the retried page answers | the read goes on one call at a time | `reading pull requests… N/M` |
-| rate limited four times on one page | the reading fails | `could not read: <GitHub's message>` |
+| a page rate limited | the reading waits 1 min, then sends that page alone; one call in flight from now on | `waiting for GitHub's rate limit… N/M` |
+| pages still in flight when the limit hits | answered ones count; limited ones queue behind the waiting page, no wait of their own | still `waiting…`, N grows |
+| the page after the wait answers | the queue goes on, one call at a time | `reading pull requests… N/M` |
+| the page after the wait is limited again | the reading's next wait: 2, then 4, then 5 min | `waiting…` |
+| a limit after the reading resumed | the reading's next wait, not 1 min again | `waiting…` |
+| a fifth limit in one reading | the reading fails (12 min of waits at most) | `could not read: <GitHub's message>` |
+| the page after the wait lost to the network | its network retry; the wait is over | `reading…` |
 | a page lost to the network, or a 5xx | asked again after 2, 4, 8 s, pages kept | `reading…` (a few seconds' pause) |
 | lost three times more | the reading fails | `could not read: <message>` |
 | not signed in, a GraphQL or parse error | fails at once | `could not read: <message>` |
@@ -100,11 +112,11 @@ Taken by the builder (smallest reversible choice):
 ## Design
 
 - `sources::health::fetch_health(gh, &Search, &Pace, progress)`: `Search { repo, since, until,
-  now }`, `Pace { still_latest, wait }`, `progress(Progress::Read(done, total) | Waiting)`.
+  now }`, `Pace { still_latest, wait }`, `progress(Progress { done, total, waiting })`.
   Four threads in a `thread::scope` take jobs (one page of one window) from a channel; the
   calling thread hands them out, takes the answers, splits, pages, retries and reports.
-- `worker::read_health` passes `thread::sleep` as the wait and maps `Progress::Waiting` to
-  `News::Waiting`; `Reading::Loading` gains `waiting`; the popup draws the waiting line.
+- `worker::read_health` passes `thread::sleep` as the wait and sends `News::Progress(Progress)`;
+  `Reading::Loading` gains `waiting`; the popup draws the waiting line.
 
 ## Tasks
 
@@ -129,6 +141,8 @@ Taken by the builder (smallest reversible choice):
 
 - `api-shape` `gh` hides the `retry-after` and reset headers of a rate-limited answer, so the
   waits follow GitHub's "at least a minute, then longer" instead → code
+- `review-loop` Round 2 found the backoff per page: four pages limited together waited their
+  minutes in turn, about 33 minutes instead of 12; it moved to the reading → code
 - `review-loop` Round 1 found pages queued behind a rate-limited one going out before its retry,
   a test racing the coordinator, and transport errors that still failed the year → code
 - `test-seam` The health fake used a `RefCell` and could not be shared by four threads; it moved

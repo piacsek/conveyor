@@ -8,7 +8,7 @@ use crate::app::{CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarg
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
-use crate::sources::health::{Pace, Progress, Search, fetch_health};
+use crate::sources::health::{Pace, Search, fetch_health};
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -142,13 +142,7 @@ pub fn read_health(
             },
             wait,
         },
-        &mut |step| {
-            let news = match step {
-                Progress::Read(done, total) => News::Progress(done, total),
-                Progress::Waiting => News::Waiting,
-            };
-            report(Input::Health(key.clone(), news));
-        },
+        &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
     );
     match result {
         Ok(Some(pulls)) => Input::Health(key, News::Read(Ok(pulls))),
