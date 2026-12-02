@@ -6,7 +6,9 @@ The root `AGENTS.md` keeps only the gates list and the rules; the detail lives h
 ## Layout
 
 ```
-scripts/gates.sh              the quality gates; fails loudly, never pipe it through tail
+scripts/gates.sh              the quality gates, one run at a time across the worktrees; fails loudly, never pipe it through tail
+scripts/gates-lock.sh         sourced, not run: the gates lock `scripts/gates.sh` takes, and `scripts/ship.sh` holds across its gates and its dev install
+scripts/docs-only.sh          exit 0 with the reason when `scripts/gates.sh` may leave out every test but the ones that read Markdown, else 1
 scripts/scrub-check.sh        denylist grep over what a commit would take (see "The scrub check")
 scripts/dev-install.sh        release build symlinked as `conveyor-dev` in the user's bin directory
 scripts/ship.sh               gates, dev install (unless skippable), stage, scrub, commit, scrub of the outgoing commits and branch name, push; the first push opens the draft PR
@@ -47,24 +49,33 @@ flake.nix, flake.lock         the Nix flake: the binary built from `Cargo.toml`,
 ## The scrub check
 
 `scripts/ship.sh` runs `scripts/scrub-check.sh` against the local denylist at
-`~/.config/conveyor-dev/denylist` (or the file `CONVEYOR_DENYLIST` names) three times: as the
+`~/.config/conveyor-dev/denylist` (or the file `CONVEYOR_DENYLIST` names) four times: as the
 first gate and again between `git add -A` and `git commit`, over the contents and the paths of
 the index and of the working tree's files that are not ignored; and between `git commit` and
 `git push` (`--outgoing`), over the branch name and, for every commit no remote has yet, its
 message, the paths it adds or keeps and the lines it adds (a symlink's target and a merge's
 conflict resolution included), never a removed line or a deleted path, so a branch can remove a
 term `main` still holds. Each match says which of the four (message, path, added line, branch
-name) it was in and names its commit. `tests/scripts/scrub_check.rs` pins each case.
+name) it was in and names its commit. Then, when the branch has no pull request yet, `--title`
+reads the title `ship.sh` would open it under, the first line of its message, on stdin; a title
+match says `title`. `tests/scripts/scrub_check.rs` pins each case.
 
 - A refused push leaves the commit local: `git reset --soft HEAD~1`, fix what is named
   (`git branch -m` for the branch name), ship again; an earlier commit is rewritten by hand.
 - A refused merge is kept and fixed with `git commit --amend`: with nothing staged and commits
-  no remote has, `ship.sh` pushes them without a new commit.
+  no remote has, `ship.sh` pushes them without a new commit, under the title of the message it
+  is given.
+- A refused title pushes nothing and opens no pull request: ship again with another message.
 - The list is kept outside the repo on purpose, so CI does not enforce it. The check is skipped
   only where the default path is confirmed absent (the nearest existing path above it is a
   directory it can search). It fails instead, in both modes, when the path is there but is not
   a readable file, when its absence cannot be confirmed, when `CONVEYOR_DENYLIST` names one that
-  is not, when the list is empty, or when `git grep` or `git log` cannot run.
+  is not, when the list is empty, when a line of it is blank, starts or ends with whitespace (a
+  space, a tab, a carriage return, a vertical tab or a form feed), or holds a byte-order mark, a
+  no-break space or a zero-width character (it names the line and why: a blank line matches
+  every line, and the others miss the term wherever the hidden character does not also stand
+  beside it; other non-ASCII, an accented letter say, is accepted), or when `git grep` or
+  `git log` cannot run. `tests/scripts/scrub_list.rs` pins the list checks.
 - It does not read the contents of binary files, the author and committer of a commit, the PR
   body, or anything pushed without `ship.sh`.
 
@@ -73,12 +84,23 @@ name) it was in and names its commit. `tests/scripts/scrub_check.rs` pins each c
 Gates, all required before a task is done, wrapped by `scripts/gates.sh`:
 
 ```
+scripts/scrub-check.sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test -- --include-ignored   # one pass; the ignored ones are e2e: real binary, `gh` shim first on PATH
+cargo nextest run --config-file .github/nextest.toml
+cargo test --doc
+cargo nextest run --config-file .github/nextest.toml --test e2e --run-ignored all
 ```
 
-Without tmux the last gate is a plain `cargo test` and a notice that the e2e tests were skipped.
+The tests run under cargo-nextest, as in CI: one pool across every test binary, a line per test
+as it finishes, a summary naming every failure, each test in a process of its own, and the same
+`.github/nextest.toml`. `gates.sh` checks for it first and, without it, exits 1 with
+`cargo-nextest is not installed (cargo install cargo-nextest --locked)`; it never falls back to
+`cargo test`. nextest runs no doctests, so `cargo test --doc` follows it on every path that runs
+more than the Markdown tests. With tmux installed, the `#[ignore]` end-to-end tests of
+`tests/e2e/` run last, in a run of their own, which `.github/nextest.toml` holds to 2 threads;
+without tmux `gates.sh` prints `==> skipping the ignored e2e tests: tmux is not installed (brew
+install tmux); CI runs them`.
 
 The gates and CI run the same Rust: `rust-toolchain.toml` pins it for every `cargo` that
 rustup provides, and the workflows install the same version. A toolchain bump is one pull
@@ -102,20 +124,59 @@ only knows the Rust releases up to its locked commit, hence the lock update in e
 itself, or the file loses `profile = "minimal"` (the default profile's `rust-docs` slows the
 macOS `flake` job).
 
-Outside CI (`CI` unset), `gates.sh` leaves out the slow `scripts` test target (`tests/scripts/`)
+Outside CI (`CI` unset), `gates.sh` runs one at a time per repository, so two ships on one
+machine queue instead of loading each other's tests. Before its first gate it takes a lock
+(`scripts/gates-lock.sh`) that every worktree shares: a symlink `conveyor-gates.lock` in the git
+common directory (`git rev-parse --git-common-dir`), made with `ln -sn`, which fails when the
+link exists, its target the holder's pid and worktree. It removes the link when it exits:
+passed, failed, or on a hangup, an interrupt or a termination. A second run prints
+`==> waiting for the gates of pid <pid> in <worktree> to finish` once per holder, checks again
+every second by default, and gives up after 30 minutes with
+`gates: gave up after 1800 s waiting for ...` and exit 1; `CONVEYOR_GATES_WAIT` sets that bound
+in seconds, and `CONVEYOR_GATES_POLL` the time between checks (`0.1` allowed); a value of
+either that is not a number of seconds is refused before the first gate. A holder whose pid no
+longer runs, or now runs a command that names neither `gates.sh` nor `ship.sh`
+(`ps -ww -p <pid> -o command=`; a `ps` that fails counts as running), as a run killed with
+SIGKILL leaves, is taken over with
+`==> taking over the gates lock of pid <pid> in <worktree>, whose gates no longer run`, through
+a guard link `conveyor-gates.lock.takeover-<pid>` so two waiters never both take one stale lock.
+A lock it cannot read (a regular file or a directory at that path) is waited for like a held
+one, and the give-up line names the `rm` or `rmdir` that clears it. Outside a repository, or
+when the common directory cannot be written, it takes no lock and says so in one line; the
+uncontended path prints nothing. `ship.sh` takes the same lock after its `cargo fmt` and holds
+it across `gates.sh` and `dev-install.sh`, so the next run never starts its tests beside a
+release build; it exports `CONVEYOR_GATES_HELD`, its pid and worktree, and `gates.sh` takes no
+lock of its own only while that names its parent pid and the link still names it. A worktree
+branched before the lock reached `main` runs gates that neither take nor respect it, so it
+merges `origin/main` before its next ship.
+
+Outside CI, a docs-only branch skips most gates: when `scripts/docs-only.sh` finds that every
+path between the merge base with `origin/main` and the working tree, untracked files included,
+is a `.md` file that does not feed the binary (`scripts/feeds-binary.sh`) and is outside
+`changes/` (the fragments) and `.github/` (the script tests read its pull request template),
+`gates.sh` runs the scrub check, `cargo fmt --check` and the targets that read this
+repository's Markdown (`--test readme --test plans --test agents_size --test layout`), prints
+`==> skipping the tests: <reason>; CI runs them`, and skips clippy and every other test. A path
+ending in `.md` counts whatever it is, so a `CLAUDE.md` symlink does. No change, no repository,
+no `origin/main` or no merge base runs everything. A test that starts reading another Markdown
+file of this repository joins that list in `gates.sh`.
+
+Otherwise, outside CI, `gates.sh` leaves out the slow `scripts` test target (`tests/scripts/`)
 when `scripts/script-tests-skippable.sh` finds nothing between the merge base with
 `origin/main` and the working tree, untracked files included, on the paths those tests read
-from this repository (the list is in the script); it prints
+from this repository (the list is in the script); it then runs
+`cargo nextest run --lib --bins` with a `--test` for every other target (but `e2e` when tmux is
+installed, since its own step runs it) and prints
 `==> skipping the script tests: <reason>; CI runs them`. No repository, no `origin/main` or no
-merge base runs everything. The skip is safe only because the `check` job of `ci.yml` calls
-`cargo test --locked -- --include-ignored` itself, not `gates.sh`, and `check` is required to
-merge into `main`. A script test that starts reading another path of this repository puts that
-path on the list in the script. The script tests need `jq` on `PATH`, as `version-check.sh` and
-`release-commit.sh` do (recent macOS ships it as `/usr/bin/jq`, the GitHub runners carry it).
-How they stand in for `cargo` and `gh` is in `tests/AGENTS.md`.
+merge base runs everything. The skip is safe only because the `check` job of `ci.yml` runs the
+tests itself, not `gates.sh`, and `check` is required to merge into `main`. A script test that
+starts reading another path of this repository puts that path on the list in the script. The
+script tests need `jq` on `PATH`, as `version-check.sh` and `release-commit.sh` do (recent macOS
+ships it as `/usr/bin/jq`, the GitHub runners carry it). How they stand in for `cargo` and `gh`
+is in `tests/AGENTS.md`.
 
-Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, gates, `dev-install.sh` (unless skipped, see Install), commit, push, all under
-`set -e`, refusing to run on `main`, opening the draft PR on the first push of a branch (title: the first line of `<message>`; body: `.github/pull_request_template.md`, or empty when that file is missing).
+Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, the gates lock, gates, `dev-install.sh` (unless skipped, see Install), commit, push, all under
+`set -e`, refusing to run on `main`, opening the draft PR on the first push of a branch (title: the first line of `<message>`, scrubbed first; body: `.github/pull_request_template.md`, or empty when that file is missing). Every `git` call whose output a person reads runs with `--no-pager`, so a ship or a scrub on a terminal never stops in a pager.
 
 - Do not hand-roll the chain: the interactive shell here is zsh, where `PIPESTATUS` is
   undefined and `test "" -eq 0` is true, so a `gates.sh | grep` guard passes a failure.

@@ -9,12 +9,15 @@ if [ "$branch" = "main" ]; then
   exit 1
 fi
 cargo fmt
+. scripts/gates-lock.sh
+lock_gates
 scripts/gates.sh
 if reason="$(scripts/dev-install-skippable.sh)"; then
   echo "skipping dev-install: $reason"
 else
   scripts/dev-install.sh
 fi
+release
 git add -A
 scripts/scrub-check.sh
 if git diff --cached --quiet && [ -n "$(git rev-list HEAD --not --remotes)" ]; then
@@ -30,15 +33,24 @@ if ! scripts/scrub-check.sh --outgoing; then
   fi
   exit 1
 fi
-git push -q -u origin "$branch"
-git log --oneline -1
+title="${message%%$'\n'*}"
+opening=
 if ! gh pr view "$branch" --json number >/dev/null 2>&1; then
+  opening=1
+  if ! scripts/scrub-check.sh --title <<<"$title"; then
+    echo "ship: nothing was pushed and no pull request opened; ship again with a message whose first line holds none of what is named above" >&2
+    exit 1
+  fi
+fi
+git push -q -u origin "$branch"
+git --no-pager log --oneline -1
+if [ -n "$opening" ]; then
   template=.github/pull_request_template.md
   if [ -f "$template" ]; then
     body=(--body-file "$template")
   else
     body=(--body "")
   fi
-  gh pr create --draft --assignee @me --title "${message%%$'\n'*}" "${body[@]}" >/dev/null
+  gh pr create --draft --assignee @me --title "$title" "${body[@]}" >/dev/null
   echo "opened draft PR for $branch"
 fi

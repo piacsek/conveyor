@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -158,4 +158,61 @@ pub fn without_jq(root: &Path) -> PathBuf {
         }
     }
     bin
+}
+
+pub fn sandbox_bin(root: &Path) -> PathBuf {
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for program in [
+        "bash", "dirname", "git", "grep", "ln", "ps", "readlink", "rm", "sed", "sleep",
+    ] {
+        symlink(which(program), bin.join(program)).unwrap();
+    }
+    symlink(recorder(), bin.join("cargo")).unwrap();
+    symlink(recorder(), bin.join("cargo-nextest")).unwrap();
+    bin
+}
+
+pub fn recording_pager(root: &Path, paged: &Path) -> PathBuf {
+    let pager = root.join("pager.sh");
+    fs::write(
+        &pager,
+        format!(
+            "#!/bin/sh\necho \"$0\" >> '{}'\ncat >/dev/null\n",
+            paged.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&pager, fs::Permissions::from_mode(0o755)).unwrap();
+    pager
+}
+
+pub fn on_a_terminal(command: &Command) {
+    let mut words = vec![command.get_program().to_os_string()];
+    words.extend(command.get_args().map(|arg| arg.to_os_string()));
+    let mut script = Command::new("script");
+    if cfg!(target_os = "macos") {
+        script.arg("-q").arg("/dev/null").args(&words);
+    } else {
+        let line: Vec<String> = words
+            .iter()
+            .map(|word| format!("'{}'", word.to_string_lossy().replace('\'', "'\\''")))
+            .collect();
+        script.args(["-qec", &line.join(" "), "/dev/null"]);
+    }
+    if let Some(dir) = command.get_current_dir() {
+        script.current_dir(dir);
+    }
+    for (key, value) in command.get_envs() {
+        match value {
+            Some(value) => script.env(key, value),
+            None => script.env_remove(key),
+        };
+    }
+    script.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    script.env("GIT_CONFIG_NOSYSTEM", "1");
+    script.env_remove("GIT_DIR");
+    script.env_remove("GIT_WORK_TREE");
+    script.env_remove("GIT_INDEX_FILE");
+    script.stdin(std::process::Stdio::null()).output().unwrap();
 }

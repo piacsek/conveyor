@@ -55,7 +55,8 @@ tests/dead_code.rs no unused `pub` item
   never found and the real `gh` ran. Sockets are per test so parallel tests never share a
   server.
 - **A scratch `HOME` does not isolate the config or the log.** `XDG_CONFIG_HOME`,
-  `CONVEYOR_CONFIG`, `XDG_STATE_HOME` and `CONVEYOR_LOG` outrank `HOME`, and a shell that exports one made the e2e panes and `screenshots.sh` read the
+  `CONVEYOR_CONFIG`, `XDG_STATE_HOME` and `CONVEYOR_LOG` outrank `HOME` (and `CONVEYOR_DENYLIST`
+  names the real denylist, so the `ship.sh` and `scrub-check.sh` tests remove it), and a shell that exports one made the e2e panes and `screenshots.sh` read the
   real config (real repo names on screen, three e2e failures that CI never saw). Both launch the
   binary with `env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u CONVEYOR_LOG …`; any new launcher must do the same.
 - **`gh` shim tests share one process, so they race on fork.** `tests/github/` writes a
@@ -68,6 +69,8 @@ tests/dead_code.rs no unused `pub` item
   does). Treat a green PR run as no proof against this class: it is timing-dependent.
   `tests/scripts/` needs no mutex because it writes no executable: every shim is a symlink
   to a tracked script, and the scripts under test are symlinked into the scratch directory.
+  The pager tests write `pager.sh` and run it: nextest, which CI and `gates.sh` run, gives each
+  test a process of its own, so that race only shows under a plain `cargo test`.
 - **`awk` is `mawk` here and `gawk` in a UTF-8 locale on the CI runner.** `mawk` counts bytes,
   `gawk` counts characters, so a script that measured `" → "` as 5 (its UTF-8 bytes) passed
   locally and failed `check` on #127. Measure a non-ASCII separator with `length()` and find it
@@ -111,5 +114,32 @@ tests/dead_code.rs no unused `pub` item
   `tests/fixtures/reply-call.sh` instead: it records the same line, exits 1 with
   `$FAILING_STDERR` on stderr for a call whose argv starts with `$FAILING_CALL`, else prints
   every file in `$REPLIES` whose name is part of its argv.
-- **When `gates.sh` skips the script tests** it runs `cargo test --lib --bins` with a `--test`
-  for every other target it finds as `tests/*.rs` or `tests/*/main.rs`, and `cargo test --doc`.
+- **When `gates.sh` skips the script tests** it runs `cargo nextest run --lib --bins` with a
+  `--test` for every other target it finds as `tests/*.rs` or `tests/*/main.rs` (but `e2e` when
+  tmux is installed, which runs in a step of its own), then `cargo test --doc`.
+- **A reader in a pipeline reads to the end.** Under `set -o pipefail`, a writer still writing
+  when its reader leaves dies of `SIGPIPE` (status 141) and fails the script; below a pipe
+  buffer it is timing, so a green run proves nothing. In a script or a workflow, never pipe into
+  `head`, `grep -q`, `grep -m`, `sed q`, `read`, a loop that `break`s, or an `awk` that calls
+  `exit` outside `BEGIN` and `END`: remember the first answer (`!found && ... { print; found = 1 }`),
+  `next` past the rest, set the status in `END`, take the first line with `sed -n 1p`, or feed
+  the reader a here-string or a file. `tests/scripts/pipe_readers.rs` reads `scripts/*.sh` as
+  shell and fails, naming the file and line, on a pipe into `head`, `read` or a `grep` with `-q`,
+  `-m`, `-l`, `-L` or their long names, and on an `exit` outside `BEGIN` and `END` in an awk
+  program written as one single-quoted word. It cannot see an awk program held in a variable,
+  read from a file, double-quoted or given in a here-document; a reader started through another
+  program (`xargs`, `env`, `sh -c`, `eval`); `sed q`, `perl`, `python` or a loop that `break`s:
+  this rule covers those.
+- **A blocked `gates.sh` outlives a test that panics.** A test that starts a `gates.sh` that can
+  wait or block runs it as a `Gates` of `tests/scripts/gates_lock.rs`: its own process group,
+  killed on drop, the test failing while any of it survives. The lock tests hold a gate open
+  with `tests/fixtures/held-gate.sh` (`GATE_HELD`, released by `<GATE_HELD>.release`, exiting
+  with `GATE_STATUS`) and a ship's dev install with `tests/fixtures/held-install.sh`
+  (`INSTALL_HELD`), so they wait on files the test controls, never on time; an `ln` that fails
+  is `tests/fixtures/failing-ln.sh` (`LN_FAILS`, `LN_FAILS_ONCE`, `REAL_LN`) and a `sleep` that
+  logs its arguments to `SLEEPS_LOG` is `tests/fixtures/recording-sleep.sh` (`REAL_SLEEP`). A
+  test that bounds the lock wait gives it at least 2 s: bash's `SECONDS` can tick to 1 right
+  after it is set.
+- **A terminal is `script(1)`.** The tests that prove a ship or a scrub never opens a pager run
+  it through `on_a_terminal` (`tests/scripts/helpers.rs`), which wraps it in `script`
+  (`script -q /dev/null` on macOS, `script -qec` on Linux), since git pages only on a terminal.

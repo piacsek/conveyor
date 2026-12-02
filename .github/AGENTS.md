@@ -11,6 +11,7 @@ internals (Releasing internals, below). What a pull request author needs to rele
 .github/CLAUDE.md             a symlink to this file, so it loads when work touches .github/
 .github/pull_request_template.md  `## Summary` and `## Changes`: the body scripts/ship.sh opens a draft PR with
 .github/ISSUE_TEMPLATE/       the bug report and feature request forms, and a config sending questions to Discussions
+.github/nextest.toml          the cargo-nextest settings CI and scripts/gates.sh share: a minimum nextest version, the `e2e` target first and at two threads, no retries, a hung test ended after 3 min, a JUnit report
 .github/workflows/            ci, version, release, sweep and delete-closed-branch, each a bullet below
 .github/CONTRIBUTING.md       where a newcomer starts: points here, to the gates, ship and the fragment rule, restates none of them
 ```

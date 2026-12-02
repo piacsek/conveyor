@@ -1,9 +1,12 @@
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
-use crate::helpers::{git, isolated, link_script, repository, stderr, stdout};
+use crate::helpers::{
+    git, isolated, link_script, on_a_terminal, recording_pager, repository, stderr, stdout,
+};
 
 #[test]
 fn a_listed_term_only_in_the_index_fails_the_scrub() {
@@ -42,7 +45,7 @@ fn a_listed_term_only_in_an_ignored_file_leaves_the_scrub_clean() {
 fn a_denylist_git_grep_cannot_use_fails_the_scrub() {
     let dir = tempfile::tempdir().unwrap();
     let work = scrub_sandbox(dir.path());
-    let list = denylist(dir.path(), "\n");
+    let list = denylist(dir.path(), "zz-secret\0term\n");
 
     let output = scrub(&work, Some(&list));
 
@@ -394,6 +397,33 @@ fn an_outgoing_branch_name_that_holds_a_listed_term_fails_the_scrub() {
 }
 
 #[test]
+fn a_title_that_holds_a_listed_term_fails_the_scrub() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = scrub_sandbox(dir.path());
+    let list = denylist(dir.path(), "acme-secret-term\n");
+
+    let output = scrub_title(&work, &list, "fix: the acme-secret-term workaround");
+
+    assert!(!output.status.success(), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("scrub-check: title: fix: the acme-secret-term workaround\n"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn a_clean_title_passes_the_scrub() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = scrub_sandbox(dir.path());
+    let list = denylist(dir.path(), "acme-secret-term\n");
+
+    let output = scrub_title(&work, &list, "fix: the workaround");
+
+    assert!(output.status.success(), "{}", stdout(&output));
+}
+
+#[test]
 fn an_outgoing_merge_that_resolves_a_conflict_with_a_listed_term_fails_the_scrub() {
     let dir = tempfile::tempdir().unwrap();
     let work = scrub_sandbox(dir.path());
@@ -524,7 +554,23 @@ fn a_non_ascii_listed_name_renamed_away_before_head_fails_the_outgoing_scrub() {
     );
 }
 
-fn scrub_sandbox(root: &Path) -> PathBuf {
+#[test]
+fn the_scrub_on_a_terminal_never_opens_the_pager() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = scrub_sandbox(dir.path());
+    let list = denylist(dir.path(), "zz-secret-term\n");
+    let paged = dir.path().join("paged");
+
+    scrub_on_a_terminal(&work, &list, &paged);
+
+    assert!(
+        !paged.exists(),
+        "{}",
+        fs::read_to_string(&paged).unwrap_or_default()
+    );
+}
+
+pub fn scrub_sandbox(root: &Path) -> PathBuf {
     let work = repository(root);
     link_script(&work, "scrub-check.sh");
     git(&work, &["add", "-A"]);
@@ -532,13 +578,13 @@ fn scrub_sandbox(root: &Path) -> PathBuf {
     work
 }
 
-fn denylist(root: &Path, terms: &str) -> PathBuf {
+pub fn denylist(root: &Path, terms: &str) -> PathBuf {
     let list = root.join("denylist");
     fs::write(&list, terms).unwrap();
     list
 }
 
-fn scrub(work: &Path, list: Option<&Path>) -> Output {
+pub fn scrub(work: &Path, list: Option<&Path>) -> Output {
     let mut command = Command::new(work.join("scripts/scrub-check.sh"));
     isolated(&mut command)
         .env("HOME", work.parent().unwrap().join("home"))
@@ -553,13 +599,27 @@ fn default_denylist(root: &Path) -> PathBuf {
     root.join("home/.config/conveyor-dev/denylist")
 }
 
-fn scrub_outgoing(work: &Path, list: &Path) -> Output {
+pub fn scrub_outgoing(work: &Path, list: &Path) -> Output {
     isolated(&mut Command::new(work.join("scripts/scrub-check.sh")))
         .arg("--outgoing")
         .env("HOME", work.parent().unwrap().join("home"))
         .env("CONVEYOR_DENYLIST", list)
         .output()
         .unwrap()
+}
+
+fn scrub_title(work: &Path, list: &Path, title: &str) -> Output {
+    let mut child = isolated(&mut Command::new(work.join("scripts/scrub-check.sh")))
+        .arg("--title")
+        .env("HOME", work.parent().unwrap().join("home"))
+        .env("CONVEYOR_DENYLIST", list)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "{title}").unwrap();
+    child.wait_with_output().unwrap()
 }
 
 fn pushed_file(work: &Path, path: &str, text: &str) {
@@ -584,4 +644,13 @@ fn short(work: &Path, rev: &str) -> String {
 fn running_as_root() -> bool {
     let output = Command::new("id").arg("-u").output().unwrap();
     stdout(&output).trim() == "0"
+}
+
+fn scrub_on_a_terminal(work: &Path, list: &Path, paged: &Path) {
+    let mut command = Command::new(work.join("scripts/scrub-check.sh"));
+    command.current_dir(work);
+    command.env("GIT_PAGER", recording_pager(work.parent().unwrap(), paged));
+    command.env("HOME", work.parent().unwrap().join("home"));
+    command.env("CONVEYOR_DENYLIST", list);
+    on_a_terminal(&command);
 }

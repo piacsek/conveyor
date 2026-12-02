@@ -128,11 +128,12 @@ orphaned item is deleted in the change that orphans it; a `pub` item only tests 
 `SEAMS` in `tests/dead_code.rs`; `#[allow(dead_code)]` appears only in `tests/support/mod.rs`.
 No Rust file under `src/` or `tests/` is longer than 700 lines (`tests/source_size.rs`).
 
-Gates, all required, wrapped by `scripts/gates.sh` (run it, never pipe it): `cargo fmt --check`,
-`cargo clippy --all-targets -- -D warnings`, `cargo test -- --include-ignored`. Ship with
+Gates, all required, wrapped by `scripts/gates.sh` (run it, never pipe it): the scrub check,
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run` (needs
+cargo-nextest) and `cargo test --doc`, then the e2e tests with `--run-ignored all`. Ship with
 `scripts/ship.sh "<message>"`, never a hand-rolled chain, and do not touch the worktree while a
 ship runs. `conveyor` on PATH is the Homebrew release, `conveyor-dev` a working tree's build
-(`scripts/dev-install.sh`); never `cargo install` into a PATH directory. Skips and the
+(`scripts/dev-install.sh`); never `cargo install` into a PATH directory. Skips, the lock and the
 toolchain: `scripts/AGENTS.md`.
 
 ## Releasing
