@@ -109,7 +109,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   it the latest again, so the newer request queued behind it is skipped. A reading the worker abandons
   (`News::Abandoned`) is dropped, or asked again when its period is the one on screen, so coming
   back reads it again. One `health worker` (`worker::spawn_reporting`) reads one key at a time
-  and sends `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each
+  and sends `Input::Health(key, News::Progress(done, total))` per call (`News::Waiting` while a
+  page waits out the rate limit, cleared by the next `Progress`), then `News::Read`; each
   lands under its own key, so a period left while it reads still fills unless a newer read was
   asked for. A reading made on an earlier local day says the day (`read at Mon Nov 30 09:14`). `App::health_bar` clamps the
   bar to the one holding now at the step of `App::health_plot`, the plot width the last draw

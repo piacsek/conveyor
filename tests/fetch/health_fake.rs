@@ -1,0 +1,199 @@
+use std::path::Path;
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use conveyor::config::{MergeMethod, UpdateMethod};
+use conveyor::model::health::Pull;
+use conveyor::model::prs::{BranchUpdate, StatusChange};
+use conveyor::sources::failure::Failure;
+use conveyor::sources::github::{Github, Variable};
+use conveyor::sources::health::{HEALTH_QUERY, Pace, Progress, Search, fetch_health};
+use serde_json::{Value, json};
+
+pub const NOW: u64 = 1_800_000_000;
+
+type Answer = Box<dyn Fn(&str, Option<&str>) -> Result<Value, Failure> + Send + Sync>;
+
+pub struct Searches {
+    pub asked: Mutex<Vec<(String, Option<String>)>>,
+    answer: Answer,
+    flight: Mutex<Flight>,
+    arrived: Condvar,
+    hold: Option<(usize, Duration)>,
+}
+
+#[derive(Default)]
+struct Flight {
+    now: usize,
+    peaks: Vec<usize>,
+}
+
+impl Searches {
+    pub fn new(
+        answer: impl Fn(&str, Option<&str>) -> Result<Value, Failure> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            asked: Mutex::default(),
+            answer: Box::new(answer),
+            flight: Mutex::default(),
+            arrived: Condvar::new(),
+            hold: None,
+        }
+    }
+
+    pub fn holding_until(mut self, calls: usize, at_most: Duration) -> Self {
+        self.hold = Some((calls, at_most));
+        self
+    }
+
+    pub fn queries(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(q, _)| q.clone())
+            .collect()
+    }
+
+    pub fn peak(&self) -> usize {
+        self.flight
+            .lock()
+            .unwrap()
+            .peaks
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or_default()
+    }
+
+    fn arrive(&self) {
+        let mut flight = self.flight.lock().unwrap();
+        flight.now += 1;
+        let now = flight.now;
+        flight.peaks.push(now);
+        self.arrived.notify_all();
+        if let Some((calls, at_most)) = self.hold {
+            drop(
+                self.arrived
+                    .wait_timeout_while(flight, at_most, |flight| flight.now < calls)
+                    .unwrap(),
+            );
+        }
+    }
+
+    fn leave(&self) {
+        self.flight.lock().unwrap().now -= 1;
+    }
+}
+
+fn text<'a>(vars: &'a [(&str, Variable)], name: &str) -> Option<&'a str> {
+    vars.iter().find_map(|(key, value)| match value {
+        Variable::Text(text) if *key == name => Some(text.as_str()),
+        _ => None,
+    })
+}
+
+impl Github for Searches {
+    fn graphql(&self, query: &str, vars: &[(&str, Variable)]) -> Result<Value, Failure> {
+        assert_eq!(query, HEALTH_QUERY);
+        let q = text(vars, "q").unwrap_or_default().to_string();
+        let after = text(vars, "after").map(str::to_string);
+        self.asked.lock().unwrap().push((q.clone(), after.clone()));
+        self.arrive();
+        let answer = (self.answer)(&q, after.as_deref());
+        self.leave();
+        answer
+    }
+
+    fn rest(&self, _: &str) -> Result<Value, Failure> {
+        Err("no rest".to_string().into())
+    }
+
+    fn current_repo(&self) -> Result<String, Failure> {
+        Err("no repo".to_string().into())
+    }
+
+    fn log_failed(&self, _: &str, _: u64, _: u64) -> Result<String, Failure> {
+        Err("no log".to_string().into())
+    }
+
+    fn rerun_failed(&self, _: &str, _: u64) -> Result<(), Failure> {
+        Err("no rerun".to_string().into())
+    }
+
+    fn merge(&self, _: &str, _: u64, _: MergeMethod, _: &str) -> Result<(), Failure> {
+        Err("no merge".to_string().into())
+    }
+
+    fn update_branch(&self, _: &str, _: u64, _: UpdateMethod) -> Result<BranchUpdate, Failure> {
+        Err("no update".to_string().into())
+    }
+
+    fn change_status(&self, _: &str, _: u64, _: &StatusChange) -> Result<(), Failure> {
+        Err("no status".to_string().into())
+    }
+
+    fn checkout(&self, _: &str, _: u64, _: Option<&Path>) -> Result<(), Failure> {
+        Err("no checkout".to_string().into())
+    }
+}
+
+pub struct Fetched {
+    pub result: Result<Option<Vec<Pull>>, Failure>,
+    pub progress: Vec<Progress>,
+    pub waits: Vec<Duration>,
+}
+
+pub fn fetch(gh: &Searches, since: SystemTime, until: Option<SystemTime>) -> Fetched {
+    fetch_while(gh, since, until, &|| true)
+}
+
+pub fn fetch_while(
+    gh: &Searches,
+    since: SystemTime,
+    until: Option<SystemTime>,
+    still_latest: &(dyn Fn() -> bool + Sync),
+) -> Fetched {
+    let waits = Mutex::new(Vec::new());
+    let mut progress = Vec::new();
+    let result = fetch_health(
+        gh,
+        &Search {
+            repo: "acme/webapp",
+            since,
+            until,
+            now: at(NOW),
+        },
+        &Pace {
+            still_latest,
+            wait: &|wait| waits.lock().unwrap().push(wait),
+        },
+        &mut |step| progress.push(step),
+    );
+    Fetched {
+        result,
+        progress,
+        waits: waits.into_inner().unwrap(),
+    }
+}
+
+pub fn at(secs: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(secs)
+}
+
+pub fn midnight() -> SystemTime {
+    at(NOW - NOW % 86_400)
+}
+
+pub fn page(count: u64, after: Option<&str>, numbers: &[u64]) -> Value {
+    let nodes: Vec<Value> = numbers
+        .iter()
+        .map(|number| {
+            json!({"number": number, "url": format!("https://github.com/acme/webapp/pull/{number}"),
+                "timelineItems": {"nodes": []}})
+        })
+        .collect();
+    json!({"data": {"search": {"issueCount": count,
+        "pageInfo": {"hasNextPage": after.is_some(), "endCursor": after},
+        "nodes": nodes}}})
+}

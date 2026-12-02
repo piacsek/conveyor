@@ -1,0 +1,127 @@
+# Phase 84: merge queue health reads its windows four at a time (#162)
+
+## Context
+
+Phase 82 (#160, v0.44.0) added this quarter, this year and last year to the merge queue health
+popup (`H`). A busy queue's year is about 170 GraphQL pages of 3 to 5 s each, read one after
+another, so it took 10 to 15 minutes. The owner asked (#162) for the windows to be read in
+parallel, for every period, while being mindful of GitHub's rate limits. During the phase the
+owner added: a year read died on one page lost to a local network drop
+(`dial tcp ...: connect: network is down`) and threw the whole read away; such a page must be
+read again.
+
+Phase 83 (#164) runs beside this one; this phase takes 84.
+
+## Verified facts (2026-12-02)
+
+- GitHub's GraphQL docs ("Rate limits and query limits for the GraphQL API"): the primary limit
+  is 5,000 points an hour per user; a query's points are its connection requests divided by 100,
+  rounded, at least 1. Secondary limits: at most 100 concurrent requests (REST and GraphQL
+  together), at most 2,000 points a minute on the GraphQL endpoint, at most 60 s of GraphQL CPU
+  time a minute. A primary limit answers 200 with an error; a secondary one 200 or 403. Without
+  a `retry-after` header: "wait for at least one minute before retrying", then exponentially
+  longer, then give up after a set number of retries.
+- `gh api graphql` prints none of those headers on a failure without `--include`; its stderr
+  holds the message, and both limits' messages hold `rate limit`, which `Failure::said_by_gh`
+  already reads as `RateLimited`.
+- The search in the health query does not count against REST's 30 searches a minute:
+  `gh api rate_limit` showed `search.used` 0 after a dozen health pages.
+- One health page costs 1 point (`rateLimit { cost }` in the query on `github/docs`; 100 pull
+  requests × `timelineItems(last: 100)` is about 101 requests, rounded to 1). A year of about
+  170 pages therefore costs about 170 of the 5,000 points an hour, 3.4%.
+- Timing on `github/docs` (3 to 5 s a page, as phase 82 measured): one page 3.7 and 4.3 s;
+  four different windows at once 4.9 and 8.2 s; eight at once 6.3 s, and a second try of eight
+  lost two calls to the local network (`dial tcp ...: network is down`).
+- A network drop reaches `gh` as `Post "https://api.github.com/graphql": dial tcp ...: connect:
+  network is down` (`Offline`, from `dial tcp`); a gateway error as `HTTP 502` (`Other`).
+
+## Decided
+
+From #162 and the owner's notes:
+
+1. **One mechanism for every period**: `fetch_health` reads windows side by side whatever the
+   period, today included.
+2. **Four calls at once** (`IN_FLIGHT`). Four pages took 4.9 to 8.2 s against 3.7 to 4.3 s for
+   one, so four pages cost the time of one or two; eight did a little better per page
+   but doubled the burst for little gain and lost calls on a flaky network. Four calls a few
+   seconds long are about 60 points a minute, far under 2,000.
+3. **On a rate limit the read goes to one call in flight, for the rest of that read**, and the
+   page is asked again after 1, 2, 4 and 5 minutes (GitHub's minimum, doubling, capped); after
+   the fourth wait it fails with GitHub's message. `gh` exposes no `retry-after` or reset time,
+   so none is read. The progress line says `waiting for GitHub's rate limit… N/M` until the next
+   page is read.
+4. **A page lost to the network is asked again after 2, 4 and 8 s**, the pages already read
+   kept: `Offline`, `TimedOut`, `connection reset`, `connection refused` and `HTTP 5xx`. Not a
+   rate limit (its own wait), not sign-in, not a GraphQL or parse error, not a panic.
+5. **Splitting stays sequential per window**, as the issue says: a window's first page decides
+   its split, and its later pages follow its cursor. Windows run side by side.
+6. **The latest request wins, as before**: no page is handed out and no call starts once a newer
+   reading is asked for, and a wait checks it every second; the calls already running finish.
+7. **The slow-year known limit shrinks** to what was measured (below) and says what a year
+   costs of the shared hourly budget.
+
+Taken by the builder (smallest reversible choice):
+
+8. **Once limited, a read stays at one call in flight to its end**; ramping back up would need
+   a rule for when the limit is over, which `gh` does not say.
+9. **A panic in a page call fails the reading** (`Crashed`), as a panic in the worker did, instead
+   of leaving the other threads waiting.
+10. **`total` can still shrink** when a window ends with fewer pages than its count said, as it
+    did before; `done` goes up by one per page and never passes `total`.
+
+### States: what the read does
+
+| State | Read | Popup |
+| --- | --- | --- |
+| a period under 1,000 pull requests | one window, its pages one after another | `reading pull requests… N/M` |
+| a period over 1,000 | split windows, four at once, each paged in turn | as above, M growing as windows split |
+| a page rate limited | that page waits 1 min, the read drops to one call in flight | `waiting for GitHub's rate limit… N/M` |
+| pages still in flight when the limit hits | they finish and count; the wait goes on | still `waiting…`, N grows |
+| the retried page answers | the read goes on one call at a time | `reading pull requests… N/M` |
+| rate limited four times on one page | the reading fails | `could not read: <GitHub's message>` |
+| a page lost to the network, or a 5xx | asked again after 2, 4, 8 s, pages kept | `reading…` (a few seconds' pause) |
+| lost three times more | the reading fails | `could not read: <message>` |
+| not signed in, a GraphQL or parse error | fails at once | `could not read: <message>` |
+| a newer reading asked for | no new page; a wait stops within a second; calls running finish | `News::Abandoned`, as before |
+
+### Outside reads
+
+| Read | Missing | Changed in between | Shared |
+| --- | --- | --- | --- |
+| GitHub search and timelines through `gh`, four at once | the failure line after the retries | as before (a pull request can move between windows) | 1 point a page from the 5,000 an hour the other columns use; at most four of GitHub's 100 concurrent requests |
+
+## Design
+
+- `sources::health::fetch_health(gh, &Search, &Pace, progress)`: `Search { repo, since, until,
+  now }`, `Pace { still_latest, wait }`, `progress(Progress::Read(done, total) | Waiting)`.
+  Four threads in a `thread::scope` take jobs (one page of one window) from a channel; the
+  calling thread hands them out, takes the answers, splits, pages, retries and reports.
+- `worker::read_health` passes `thread::sleep` as the wait and maps `Progress::Waiting` to
+  `News::Waiting`; `Reading::Loading` gains `waiting`; the popup draws the waiting line.
+
+## Tasks
+
+1. The plan, `PLAN.md`, `plans/metrics.md`.
+2. Parallel windows, the rate-limit and network retries, the waiting line.
+3. Guides, known limits, the fragment; measure a year on a public repository.
+
+## Outcome
+
+- Built as planned. Red runs: `four_windows_are_read_at_once` (peak 1, wanted 4), the retry tests
+  (one call made, wanted 3 to 5), the waiting line tests, and, broken on purpose because they
+  were green at first, the progress count, the equality with one whole search and the line
+  after the wait.
+- Measured once on `github/docs`, this year (3,512 pull requests, 54 calls), release build:
+  91.9 s with four at once, against about 200 to 230 s one after another (54 × 3.7 to 4.3 s), so
+  a busy queue's year of about 170 calls takes about 5 minutes instead of 10 to 15. The rate
+  limit's remaining points moved by 47 over the read.
+- Not "seconds": a window's pages follow a cursor, and four calls of several seconds bound it.
+  Raising `IN_FLIGHT` or a cache on disk are the next steps if it is still too slow.
+
+## Hurdles
+
+- `api-shape` `gh` hides the `retry-after` and reset headers of a rate-limited answer, so the
+  waits follow GitHub's "at least a minute, then longer" instead → code
+- `test-seam` The health fake used a `RefCell` and could not be shared by four threads; it moved
+  to `tests/fetch/health_fake.rs` behind a `Mutex`, with a hold that makes calls overlap so the
+  number in flight can be counted → code

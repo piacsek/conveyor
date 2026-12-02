@@ -2,7 +2,7 @@ use conveyor::app::{Request, Stage};
 use conveyor::config::{Config, Repo};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{DAY, asked, failed, opened, progress, read, read_today, today};
+use crate::helpers::{DAY, asked, failed, opened, progress, read, read_today, today, waiting};
 use crate::support::{Harness, NOW, key, no_queue_in, queue, tick_at};
 
 #[test]
@@ -34,6 +34,52 @@ fn the_loading_state_counts_the_calls() {
 
     assert!(
         h.screen().contains("reading pull requests… 3/14"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_reading_waiting_for_the_rate_limit_says_so_with_its_count() {
+    let mut h = opened();
+
+    h.run(vec![progress(today(), 46, 170), waiting(today())])
+        .unwrap();
+
+    assert!(
+        h.screen()
+            .contains("waiting for GitHub's rate limit… 46/170"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_reading_waiting_before_its_first_page_says_so() {
+    let mut h = opened();
+
+    h.run(vec![waiting(today())]).unwrap();
+
+    assert!(
+        h.screen().contains("waiting for GitHub's rate limit…"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn the_next_page_read_after_the_wait_says_reading_again() {
+    let mut h = opened();
+
+    h.run(vec![
+        progress(today(), 46, 170),
+        waiting(today()),
+        progress(today(), 47, 170),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen().contains("reading pull requests… 47/170"),
         "{}",
         h.screen()
     );

@@ -200,8 +200,19 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   A closed period (last year) adds ` created:<=<period end>` to every window (`until`), since a
   pull request with an event in it may have been updated after it ended: the windows still split
   on `updated` from the period start to now, so they cover every pull request with an event in
-  the period, and the bound only lowers each window's count. The calls run one after another, so
-  a year on a busy queue takes minutes (the numbers: `plans/phase-82-longer-health.md`).
+  the period, and the bound only lowers each window's count. **Four calls run at once**
+  (`IN_FLIGHT`, threads in a `thread::scope`): one coordinating loop hands out one page per
+  window at a time, so a window's pages and its split stay one after another while windows run
+  side by side; it alone counts `done`, keeps the pull requests (by number) and reports, so the
+  count goes up by one per page and the reading equals one search read to its end. A
+  `RateLimited` page drops the read to one call in flight for good and is asked again after 1,
+  2, 4 and 5 minutes (`gh` shows no `retry-after`; GitHub says wait at least a minute, then
+  longer), then fails; while such a retry is owed every progress report is followed by
+  `Progress::Waiting`. A page lost to the network (`Offline`, `TimedOut`, `connection reset` or
+  `refused`, `HTTP 5xx`) is asked again after 2, 4 and 8 s, keeping the pages already read; any
+  other failure, a panic included, fails the reading. Waits go through `Pace::wait` in slices of
+  a second with `still_latest` checked between them, so tests wait for nothing. Each page costs
+  1 point (numbers: `plans/phase-84-health-parallel.md`).
   `worker::read_health` reads a key only while it is `App::health_latest`, the latest read asked
   for, checked between calls, so a call already running finishes first (up to its 30 s
   deadline): a read queued or in flight behind a newer request ends as `News::Abandoned`, never

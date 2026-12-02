@@ -43,6 +43,10 @@ pub fn progress(key: HealthKey, done: usize, total: usize) -> std::io::Result<In
     Ok(Input::Health(key, News::Progress(done, total)))
 }
 
+pub fn waiting(key: HealthKey) -> std::io::Result<Input> {
+    Ok(Input::Health(key, News::Waiting))
+}
+
 pub fn failed(key: HealthKey, message: &str) -> std::io::Result<Input> {
     Ok(Input::Health(
         key,

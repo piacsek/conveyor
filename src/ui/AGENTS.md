@@ -159,7 +159,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   periods before it dropped behind `… │ ` and the rest cut with `…` when the six do not fit),
   then the reading. Loading is harbour's patch
   (`█▓▒` in the accent over dim `░`, one cell per 250 ms tick) above `reading pull requests…
-  N/M`; a failure is red `could not read: <reason>`, wrapped. A reading draws the y ticks (the
+  N/M` (`waiting for GitHub's rate limit… N/M` while a page waits out the limit); a failure is red `could not read: <reason>`, wrapped. A reading draws the y ticks (the
   top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even), one red eighth-block bar per step
   (a slot of `plot / bars` cells, one left blank between bars when a slot has two or more),
   the axis with an accent `▲` under the selected bar, the date labels (4 or 5 for today, the

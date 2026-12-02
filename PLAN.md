@@ -87,6 +87,7 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 80 | [the sweep of phases 70 to 82 (#154)](plans/phase-80-sweep.md) | none |
 | 81 | [how often failing builds kick pull requests out of the merge queue (#157)](plans/phase-81-queue-health.md) | v0.43.0 |
 | 82 | [merge queue health over this quarter, this year and last year (#160)](plans/phase-82-longer-health.md) | v0.44.0 |
+| 84 | [merge queue health reads its windows four at a time (#162)](plans/phase-84-health-parallel.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

@@ -18,6 +18,7 @@ const MAX_HEIGHT: u16 = 30;
 const MAX_PLOT_ROWS: usize = 12;
 const HINT: &str = "←/→ period · h/l bar · b open · r refresh · Esc close";
 const READING: &str = "reading pull requests…";
+const WAITING: &str = "waiting for GitHub's rate limit…";
 const SWEEP_CELLS: usize = 24;
 const SWEEP_STEP_MS: u128 = 250;
 const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
@@ -46,8 +47,16 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
     app.health_plot = u16::try_from(plot.columns).unwrap_or(u16::MAX);
     let app: &App = app;
     let body = match app.health.get(&view.key) {
-        None | Some(Reading::Loading { done: 0, .. }) => loading(app, None, width, room),
-        Some(Reading::Loading { done, total }) => loading(app, Some((*done, *total)), width, room),
+        None => loading(app, READING, None, width, room),
+        Some(Reading::Loading {
+            done,
+            total,
+            waiting,
+        }) => {
+            let label = if *waiting { WAITING } else { READING };
+            let count = (*done > 0).then_some((*done, *total));
+            loading(app, label, count, width, room)
+        }
         Some(Reading::Failed(failure)) => wrap(&format!("could not read: {failure}"), width, room)
             .into_iter()
             .map(|line| Line::styled(line, Style::default().fg(Color::Red)))
@@ -76,13 +85,14 @@ fn periods(active: Period, width: usize) -> Line<'static> {
 
 fn loading(
     app: &App,
+    reading: &str,
     progress: Option<(usize, usize)>,
     width: usize,
     room: usize,
 ) -> Vec<Line<'static>> {
     let label = match progress {
-        Some((done, total)) => format!("{READING} {done}/{total}"),
-        None => READING.to_string(),
+        Some((done, total)) => format!("{reading} {done}/{total}"),
+        None => reading.to_string(),
     };
     let cells = SWEEP_CELLS.min(width).max(1);
     let millis = app

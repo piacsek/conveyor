@@ -6,6 +6,8 @@ mod builds;
 mod deployed;
 mod fakes;
 mod health;
+mod health_fake;
+mod health_pace;
 mod prs;
 mod pulls;
 mod queue;
