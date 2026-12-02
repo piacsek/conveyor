@@ -1,6 +1,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const GUIDES: [&str; 5] = [
+    "AGENTS.md",
+    "src/AGENTS.md",
+    "tests/AGENTS.md",
+    "scripts/AGENTS.md",
+    ".github/AGENTS.md",
+];
+
 #[test]
 fn every_path_the_layout_names_exists() {
     let agents = read(&repo().join("AGENTS.md"));
@@ -18,6 +26,35 @@ fn every_path_the_layout_names_exists() {
 fn the_layout_names_paths() {
     let agents = read(&repo().join("AGENTS.md"));
     assert!(layout_paths(&agents).len() > 10);
+}
+
+#[test]
+fn every_path_a_guide_layout_names_exists() {
+    let missing: Vec<String> = GUIDES
+        .into_iter()
+        .flat_map(|guide| {
+            layout_paths(&read(&repo().join(guide)))
+                .into_iter()
+                .filter(|path| !repo().join(path).exists())
+                .map(move |path| format!("{guide}: {path}"))
+        })
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "a `## Layout` names paths that do not exist: {missing:?}"
+    );
+}
+
+#[test]
+fn every_guide_has_a_layout() {
+    let empty: Vec<&str> = GUIDES
+        .into_iter()
+        .filter(|guide| layout_paths(&read(&repo().join(guide))).is_empty())
+        .collect();
+    assert!(
+        empty.is_empty(),
+        "these guides have no `## Layout` block naming paths: {empty:?}"
+    );
 }
 
 fn repo() -> PathBuf {

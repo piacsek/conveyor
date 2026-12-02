@@ -62,6 +62,19 @@ fn a_version_without_an_entry_is_refused() {
 }
 
 #[test]
+fn a_header_only_changelog_is_a_build_from_main() {
+    assert_eq!(check("# Changelog\n", "0.0.0"), Ok(()));
+}
+
+#[test]
+fn a_header_only_changelog_has_no_entry_for_a_release() {
+    assert_eq!(
+        check("# Changelog\n", "0.0.1"),
+        Err("CHANGELOG.md has no entry for v0.0.1 at the top (found no entry)".to_string())
+    );
+}
+
+#[test]
 fn a_bullet_copied_from_another_release_is_refused() {
     let text =
         "# Changelog\n\n## v0.2.0 (2026-11-02)\n- first\n\n## v0.1.0 (2026-11-01)\n- first\n";

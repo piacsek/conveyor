@@ -7,7 +7,7 @@ errors="$(mktemp)"
 trap 'rm -f "$errors"' EXIT
 current=""
 if text="$(gh api repos/piacsek/homebrew-tap/contents/Formula/conveyor.rb -H 'Accept: application/vnd.github.raw+json' 2>"$errors")"; then
-  current="$(sed -n 's|.*releases/download/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)/.*|\1|p' <<<"$text" | head -n 1)"
+  current="$(sed -n 's|.*releases/download/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)/.*|\1|p' <<<"$text" | sed -n 1p)"
   if [ -z "$current" ]; then
     echo "Formula/conveyor.rb in piacsek/homebrew-tap names no release version; fix it by hand" >&2
     exit 1

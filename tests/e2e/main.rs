@@ -33,7 +33,7 @@ impl Server {
             .envs(env.iter().copied())
             .status()
             .unwrap_or_else(|err| {
-                panic!("the e2e tests drive a scratch tmux server; install tmux (brew install tmux) and rerun `cargo test -- --ignored`: {err}")
+                panic!("the e2e tests drive a scratch tmux server; install tmux (brew install tmux) and rerun `scripts/gates.sh`: {err}")
             });
         assert!(status.success(), "could not start tmux e2e server");
         server

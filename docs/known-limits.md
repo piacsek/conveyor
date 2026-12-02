@@ -1,0 +1,35 @@
+# Known limits
+
+Accepted limits, one line each, with where they are written down. The orchestrator reads this
+file and treats them as decided when it rates review findings, and so does the `adversarial-review`
+skill. The `/code-review` agent does not read it (the root `CLAUDE.md` only points here), so
+filtering its findings against this list is the orchestrator's job. Pointing reviewers here is not
+priming, since the list is in the repo. A limit joins it when a review finding is declined for good; a reviewer may
+still report one as must when it shows new impact.
+
+- **The footer shows only the latest notice**: a success that lands under a prompt is hidden by
+  it; a failure stays on its card (`src/app/AGENTS.md`, "A failed write marks the card";
+  `plans/phase-39-failed-write-marks.md`).
+- **A checkout can hang on ssh**: a key that needs a passphrase and has no agent prompts on
+  `/dev/tty`, and a stalled fetch has no deadline: the checkout is the one `gh` call without
+  one (`src/app/AGENTS.md`, the checkout; `src/sources/AGENTS.md`).
+- **A hung `gh` or `kubectl` outlives a closed terminal**: a call with a deadline runs in its own
+  process group, so the terminal's hangup does not reach it and it runs until it exits by itself
+  (`src/sources/AGENTS.md`, "A call in a process group of its own outlives a closed terminal").
+- **Some commits cost a call on every refresh**: a sha the batch answers `null` for and REST
+  answers 422, and an upper-case sha (`src/sources/AGENTS.md`, `Pulls`).
+- **The `version` check judges "feeds the binary" by path only**, can be pointed by cargo at
+  manifests outside its copy, and refuses a fragment name git would quote
+  (`.github/AGENTS.md`, `version.yml`).
+- **`check` builds and tests on Linux only**: the tests never run on macOS, and a macOS-only
+  break of the release build itself fails in the release run; the flake's macOS leg catches a
+  plain macOS build break (`.github/AGENTS.md`).
+- **A reused pid can hold up the gates lock**: a dead holder's pid reused by an unrelated
+  `gates.sh` or `ship.sh` run makes a waiter wait for it, up to `CONVEYOR_GATES_WAIT`
+  (`scripts/AGENTS.md`, the gates lock).
+- **No tag ruleset guards `v*` tags**: the owner can still push or delete one by hand
+  (`.github/AGENTS.md`).
+- **A Nix outage blocks merges that touch the flake's inputs while the ruleset requires
+  `flake-ok`**: a Nix, nixpkgs or `cache.nixos.org` outage then holds them until the ruleset is
+  disabled; requiring it is the owner's step by hand (`.github/AGENTS.md`, the flake build, has
+  the command that shows whether it is required).

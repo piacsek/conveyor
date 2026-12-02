@@ -29,7 +29,7 @@
         pkgs:
         let
           rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
-          toolchain = rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          toolchain = (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override { extensions = [ ]; };
           rustPlatform = pkgs.makeRustPlatform {
             cargo = toolchain;
             rustc = toolchain;
@@ -45,7 +45,9 @@
                 ./Cargo.toml
                 ./Cargo.lock
                 ./CHANGELOG.md
-                ./src
+                (pkgs.lib.fileset.difference ./src (
+                  pkgs.lib.fileset.fileFilter (file: file.name == "AGENTS.md" || file.name == "CLAUDE.md") ./src
+                ))
               ];
             };
             cargoLock.lockFile = ./Cargo.lock;
