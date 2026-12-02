@@ -51,14 +51,15 @@ pipeline went from ~3 min 20 s to 37 s:
   failed run reports too) upload it with `codecov/codecov-action` (`report_type: test_results`,
   the `CODECOV_TOKEN` secret). The step has `continue-on-error: true` and the action's
   `fail_ci_if_error` stays `false`, so a Codecov outage or a missing secret never turns `check`
-  red.
+  red; it and the `junit` upload each give up after `timeout-minutes: 2`, so a hung upload cannot
+  run into the job's own bound and fail `check` (`tests/workflows.rs` pins both).
 - **A test speed chart is drawn on every push to `main`.** On a push, `check` keeps its
   `junit.xml` as the artifact `junit` for a day. The `test-speed` job (`needs: check`, only on a
   push and only when `check` succeeded) runs `python3 scripts/test-speed.py` over it into
   `site/test-speed.svg` and uploads `site/` with `actions/upload-pages-artifact`; the
   `test-speed-deploy` job deploys it with `actions/deploy-pages` to GitHub Pages
   (`concurrency: pages` without cancelling), which serves it at
-  `https://piacsek.github.io/conveyor/test-speed.svg`. Upload and deploy are two jobs, as
+  `https://piacsek.github.io/conveyor/test-speed.svg`. The chart lives on Pages only, never in the README; it draws its own background, light or dark with `prefers-color-scheme` like its text, so it reads when opened on its own. Upload and deploy are two jobs, as
   GitHub's Pages starter workflow has them: in harbour, one job's `deploy-pages` did not find the
   `github-pages` artifact it had just uploaded. Only the deploy job holds `pages: write` and
   `id-token: write`, and it checks out and runs nothing of the repository. Both have
@@ -446,7 +447,8 @@ request, naming the file and what to do instead, when:
   `cargo build --locked`; the refusal says to regenerate it with cargo
   (`cargo update --workspace`);
 - it changes `CHANGELOG.md`, unless it trims it to its `# Changelog` heading alone (the step
-  issue #118 asks for, which then needs a fragment like any change that feeds the binary);
+  issue #118 asks for); the trim still feeds the binary (`include_str!`), so its pull request
+  adds an `internal` fragment;
 - it edits, deletes or renames a file under `changes/`, or renames a file into it;
 - a fragment it adds is not a direct child `changes/<name>.md`, its name is already on the tip
   of `main` (a branch behind `main` re-adding a fragment `main` gained later; it does not count

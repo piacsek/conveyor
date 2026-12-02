@@ -1,12 +1,12 @@
 use std::os::unix::fs::symlink;
-use std::process::{Output, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
 use super::{
     Gates, bystander, gates, gating, gone_pid, guard, hold_by_hand, holder, leftovers, locked,
-    locking_repository, pretender,
+    locking_repository, pretender, started,
 };
-use crate::helpers::{calls, stderr};
+use crate::helpers::{calls, isolated, stderr, stdout, which};
 
 #[test]
 fn gates_take_over_a_lock_whose_holder_is_gone_and_say_so() {
@@ -109,6 +109,76 @@ fn gates_racing_over_a_dead_lock_and_a_dead_takeover_run_one_at_a_time() {
     assert_eq!(third.takeovers, 1, "third round takeovers: {}", third.said);
     assert_eq!(third.passed, RACERS, "third round passed: {}", third.said);
     assert_eq!(third.leftovers, 0, "third round leftovers: {}", third.said);
+}
+
+#[test]
+fn gates_take_over_a_lock_whose_namesake_started_after_it_was_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = locking_repository(dir.path());
+    let other = pretender();
+    symlink(
+        format!("{} @MonJan100:00:002001 /acme/worktree", other.id()),
+        work.join(".git/conveyor-gates.lock"),
+    )
+    .unwrap();
+
+    let output = gates(dir.path(), &work, &[("CONVEYOR_GATES_WAIT", "0")]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(&format!(
+            "==> taking over the gates lock of pid {} in /acme/worktree, whose gates no longer run\n",
+            other.id()
+        )),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn gates_wait_for_a_holder_that_started_when_it_took_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = locking_repository(dir.path());
+    let other = pretender();
+    symlink(
+        format!("{} @{} /acme/worktree", other.id(), started(other.id())),
+        work.join(".git/conveyor-gates.lock"),
+    )
+    .unwrap();
+
+    let output = gates(dir.path(), &work, &[("CONVEYOR_GATES_WAIT", "0")]);
+
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains(&format!(
+            "==> waiting for the gates of pid {} in /acme/worktree to finish\n",
+            other.id()
+        )),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_lock_naming_the_run_itself_is_taken_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = locking_repository(dir.path());
+
+    let output = isolated(
+        Command::new(which("bash"))
+            .current_dir(&work)
+            .env_remove("CI")
+            .env("CONVEYOR_GATES_WAIT", "0")
+            .args([
+                "-c",
+                ": gates.sh; . scripts/gates-lock.sh; ln -sn \"$$ /acme/worktree\" .git/conveyor-gates.lock; lock_gates; echo claimed",
+            ]),
+    )
+    .output()
+    .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "claimed\n");
 }
 
 const RACERS: usize = 8;

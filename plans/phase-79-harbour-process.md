@@ -72,6 +72,13 @@ One ship per task.
 
 ## Outcome
 
+- The `CHANGELOG.md` trim of #118 is a follow-up pull request: `main`'s `version` check refuses
+  any change to the file, so the trim waits until this branch's check is on `main`. It feeds the
+  binary (`include_str!`), so it adds an `internal` fragment, and it adjusts the changelog tests
+  that read the real file (`every_released_tag_keeps_its_entry`,
+  `c_opens_the_changelog_at_the_newest_release`), since v0.1 to v0.24.1 are tags on commits
+  `main` holds.
+
 ## Hurdles
 
 - `process` The owner switched this phase from `scripts/ship.sh` to plain git after task 4, to

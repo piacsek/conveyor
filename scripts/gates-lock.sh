@@ -2,12 +2,39 @@ holder() {
   readlink "$1" 2>/dev/null || true
 }
 
+started() {
+  local text
+  text="$(LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null)" || return 1
+  [ -n "$text" ] || return 1
+  printf '@%s' "${text//[[:space:]]/}"
+}
+
+stamp_of() {
+  local rest="${1#* }"
+  case "$rest" in
+    @*) echo "${rest%% *}" ;;
+  esac
+}
+
+worktree_of() {
+  local rest="${1#* }"
+  case "$rest" in
+    @*) echo "${rest#* }" ;;
+    *) echo "$rest" ;;
+  esac
+}
+
 running() {
-  local pid="${1%% *}" command
+  local pid="${1%% *}" stamp command now
   case "$pid" in
     '' | *[!0-9]*) return 1 ;;
   esac
+  [ "$pid" != "$$" ] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
+  stamp="$(stamp_of "$1")"
+  if [ -n "$stamp" ] && now="$(started "$pid")" && [ "$now" != "$stamp" ]; then
+    return 1
+  fi
   command="$(ps -ww -p "$pid" -o command= 2>/dev/null)" || return 0
   case "$command" in
     *gates.sh* | *ship.sh*) return 0 ;;
@@ -17,7 +44,7 @@ running() {
 
 described() {
   if [ -n "$1" ]; then
-    echo "the gates of pid ${1%% *} in ${1#* }"
+    echo "the gates of pid ${1%% *} in $(worktree_of "$1")"
   else
     echo "whoever holds $lock"
   fi
@@ -45,7 +72,7 @@ take_over() {
   if [ "$(holder "$target")" = "$stale" ]; then
     rm -f "$target"
     if [ "$target" = "$lock" ]; then
-      echo "==> taking over the gates lock of pid ${stale%% *} in ${stale#* }, whose gates no longer run" >&2
+      echo "==> taking over the gates lock of pid ${stale%% *} in $(worktree_of "$stale"), whose gates no longer run" >&2
     fi
   fi
   rm -f "$guard"
@@ -95,7 +122,8 @@ lock_gates() {
   if inherited; then
     return 0
   fi
-  mine="$$ $(pwd -P)"
+  mine="$$ $(started "$$" || true) $(pwd -P)"
+  mine="${mine/  / }"
   trap release EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT

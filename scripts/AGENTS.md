@@ -130,14 +130,16 @@ Outside CI (`CI` unset), `gates.sh` runs one at a time per repository, so two sh
 machine queue instead of loading each other's tests. Before its first gate it takes a lock
 (`scripts/gates-lock.sh`) that every worktree shares: a symlink `conveyor-gates.lock` in the git
 common directory (`git rev-parse --git-common-dir`), made with `ln -sn`, which fails when the
-link exists, its target the holder's pid and worktree. It removes the link when it exits:
+link exists, its target the holder's pid, its start time (`@` and `LC_ALL=C ps -o lstart=` without
+spaces) and its worktree. It removes the link when it exits:
 passed, failed, or on a hangup, an interrupt or a termination. A second run prints
 `==> waiting for the gates of pid <pid> in <worktree> to finish` once per holder, checks again
 every second by default, and gives up after 30 minutes with
 `gates: gave up after 1800 s waiting for ...` and exit 1; `CONVEYOR_GATES_WAIT` sets that bound
 in seconds, and `CONVEYOR_GATES_POLL` the time between checks (`0.1` allowed); a value of
 either that is not a number of seconds is refused before the first gate. A holder whose pid no
-longer runs, or now runs a command that names neither `gates.sh` nor `ship.sh`
+longer runs, is the run's own pid, started at another time than the link records (the pid was
+reused), or now runs a command that names neither `gates.sh` nor `ship.sh`
 (`ps -ww -p <pid> -o command=`; a `ps` that fails counts as running), as a run killed with
 SIGKILL leaves, is taken over with
 `==> taking over the gates lock of pid <pid> in <worktree>, whose gates no longer run`, through

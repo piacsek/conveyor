@@ -76,6 +76,33 @@ fn the_chart_is_one_svg_document() {
 }
 
 #[test]
+fn the_chart_draws_its_own_background_that_turns_dark_with_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = junit(dir.path(), "app.xml", &[("conveyor", "a::b", "0.5")]);
+
+    let output = test_speed(&[&report]);
+
+    let svg = stdout(&output);
+    let (light, dark) = svg
+        .split_once("@media (prefers-color-scheme: dark)")
+        .unwrap();
+    let first = svg
+        .split("</style>\n")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        first,
+        r#"<rect class="background" width="100%" height="100%"/>"#
+    );
+    assert!(light.contains(".background { fill: #ffffff; }"), "{svg}");
+    assert!(dark.contains(".background { fill: #0d1117; }"), "{svg}");
+}
+
+#[test]
 fn a_report_without_tests_draws_nothing_and_fails() {
     let dir = tempfile::tempdir().unwrap();
     let report = junit(dir.path(), "empty.xml", &[]);

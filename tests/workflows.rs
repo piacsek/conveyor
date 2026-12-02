@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 const RELEASE: &str = include_str!("../.github/workflows/release.yml");
+const CI: &str = include_str!("../.github/workflows/ci.yml");
 
 #[test]
 fn one_release_job_reads_the_tap_token() {
@@ -35,6 +36,22 @@ fn no_workflow_but_release_names_the_tap_token() {
 
     assert_eq!(names.len(), 1, "{names:?}");
     assert_eq!(names[0], "release.yml");
+}
+
+#[test]
+fn the_codecov_upload_gives_up_after_two_minutes() {
+    let steps = ci_steps_using("codecov/codecov-action@");
+
+    assert_eq!(steps.len(), 1);
+    assert!(gives_up_after_two_minutes(&steps[0]), "{}", steps[0]);
+}
+
+#[test]
+fn the_junit_upload_gives_up_after_two_minutes() {
+    let steps = ci_steps_using("actions/upload-artifact@");
+
+    assert_eq!(steps.len(), 1);
+    assert!(gives_up_after_two_minutes(&steps[0]), "{}", steps[0]);
 }
 
 fn tap_job() -> String {
@@ -94,4 +111,16 @@ fn workflows_naming_the_tap_token() -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+fn ci_steps_using(action: &str) -> Vec<String> {
+    split_before(CI, |line| line.starts_with("      - "))
+        .into_iter()
+        .filter(|step| step.contains(&format!("uses: {action}")))
+        .collect()
+}
+
+fn gives_up_after_two_minutes(step: &str) -> bool {
+    step.lines()
+        .any(|line| line == "        timeout-minutes: 2")
 }

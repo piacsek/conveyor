@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::helpers::{calls, git, link_script, recorder, repository, sandbox_bin, stderr, which};
+use crate::helpers::{
+    calls, git, link_script, recorder, repository, sandbox_bin, stderr, stdout, which,
+};
 
 mod poll;
 mod ship;
@@ -21,7 +23,10 @@ fn gates_hold_the_lock_while_they_run_and_drop_it_once_they_pass() {
     let pid = first.id();
     appeared(&held);
 
-    assert_eq!(holder(&work), format!("{pid} {}", canonical(&work)));
+    assert_eq!(
+        holder(&work),
+        format!("{pid} @{} {}", started(pid), canonical(&work))
+    );
     let output = first.finish();
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!locked(&work));
@@ -657,4 +662,13 @@ fn signal_group(group: u32, signal: &str) -> bool {
         .stderr(std::process::Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
+}
+
+fn started(pid: u32) -> String {
+    let output = Command::new("ps")
+        .env("LC_ALL", "C")
+        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    stdout(&output).split_whitespace().collect()
 }
