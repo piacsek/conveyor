@@ -237,7 +237,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   app makes on its own go through `App::outbox`, which `run()` drains after every input. With
   `background_tabs` off, a watch whose tab is not on screen asks `RefreshOnce` for it every
   `refresh_secs` from the tick, so a watch never stalls.
-  **A watch merges** (#165, `plans/phase-85-watch-merge.md` holds every state it adds). At `y`
+  **A watch merges** (#165, `plans/phase-86-watch-merge.md` holds every state it adds). At `y`
   it also sends the `a` enable when the row then allows it and the pull request is neither
   queued nor able to merge now; the dialog says what the watch will do below the question.
   Green and mergeable (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`), it sends `m`'s write pinned to the

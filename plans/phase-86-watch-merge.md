@@ -1,12 +1,12 @@
-# Phase 85: a watched pull request merges itself once its checks pass (#165)
+# Phase 86: a watched pull request merges itself once its checks pass (#165)
 
 ## Context
 
 Issue #165, the owner's, extends the watch of #164 (`plans/phase-83-watch.md`): a watched pull
 request is merged once its checks pass, and on a merge-queue base it is added back to the queue
-when failing merge-group checks kick it out. Phase 85 is a multiple of 5, so it opens with the
-sweep of phases 83 to 84; phase 84 (#162) was not on `main` when the build began, so the feature
-was built first and the sweep written once it merged.
+when failing merge-group checks kick it out. It was built as phase 85, a sweep phase, while phase
+84 (#162) was not on `main` yet; it was renumbered 86 so it could merge without waiting, and the
+sweep of phases 83 to 84 goes to the next phase started after phase 84 merges.
 
 ## Verified facts (2026-12-02, at `dc48e81`)
 
@@ -177,14 +177,35 @@ written there.
 5. The merge queue: keep watching, re-add after a kick, end on any other removal; `w` on a
    queued pull request.
 6. `src/app/AGENTS.md`, `src/ui/AGENTS.md`, `src/sources/AGENTS.md`, the fragment.
-7. The sweep of phases 83 to 84, once phase 84 is on `main`.
 
 ## Outcome
 
-### Sweep
-
-Phases 83 to 84: written once phase 84 is on `main`.
+- A watch now merges: at `y` it turns auto-merge on where GitHub allows it and the pull request
+  is neither queued nor able to merge now; once green and mergeable it sends `m`'s merge, or an
+  enqueue where the base has a merge queue. A merge that goes through ends it with `#N merged by
+  its watch`.
+- On a merge-queue base a queued pull request stays watched (`w` is offered on it), and a kick by
+  failing checks is re-added for one retry. The pull request query reads the last queue add or
+  removal (`timelineItems(last: 1)`), at no extra call.
+- Three rules after round 2: history is not news (the last queue event at `y` reads as no
+  event), one budget (the first merge or enqueue is free, every later write spends a retry, the
+  end reads `no retries left after N tries` for reruns too), and the queue follows the base.
+- The confirm dialog says what the watch will do below the question.
+- Review: three rounds, closed at the owner's three-round limit with no must left. Round 1: the
+  start's enable was sent on a clean pull request (GitHub refuses it), and conveyor's clock was
+  compared with GitHub's event times. Round 2: four musts in the queue rules again (a re-add on a
+  base without a queue, an enable on a queued pull request, the already-queued race, history read
+  as news), so the rules were redesigned rather than patched. Round 3's two shoulds are #172 (a
+  pull request behind its base is never queued) and #173 (any refusal saying "already" reads as
+  queued); its minors are listed in the pull request under "Not fixed here".
+- Renumbered from 85 to 86 so the sweep of phases 83 to 84 waits for phase 84; the branch and the
+  fragment keep the name `phase-85-watch-merge`.
+- Tests: `tests/watch/merge.rs` and `tests/watch/queue.rs` (new), `tests/watch/judge.rs` and
+  `tests/watch/popup.rs` (changed), three parse tests in `tests/parse_prs.rs`.
 
 ## Hurdles
 
-- none recorded
+- `review-loop` Rounds 1 and 2 both found musts in the watch's merge queue rules (clock skew, history read as news, a re-add on a base without a queue); round 2 replaced the arms with three rules → code
+- `api-shape` GitHub refuses enabling auto-merge on a pull request in clean status, which the build did not know; gh avoids it the same way (`isImmediatelyMergeable`) → code
+- `api-shape` The wording of GitHub's refusal to queue a pull request already queued could not be found in gh's source or a public issue, so the match is loose (#173) → none
+- `process` The phase was started as sweep phase 85 while phase 84 was not on `main`; it was renumbered 86 so it could merge first → none

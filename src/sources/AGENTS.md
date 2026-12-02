@@ -13,7 +13,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `id` and `headRefOid` pin the approval it sends.
   `timelineItems(last: 1)` of the merge queue's add and removal events is the last of them
   (`model::health::event` reads it), which tells a watch a kick from another removal; it kept
-  the query's cost and time (`plans/phase-85-watch-merge.md`).
+  the query's cost and time (`plans/phase-86-watch-merge.md`).
   `contexts` is a union of `CheckRun` (`name status conclusion detailsUrl`) and
   `StatusContext` (`context state targetUrl`). `mergeStateStatus` is often `UNKNOWN`
   (GitHub computes it lazily): show it as `—`, never as an error.
