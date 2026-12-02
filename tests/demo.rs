@@ -471,9 +471,15 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
     let now = SystemTime::now();
     let since = now - Duration::from_secs(35 * 86_400);
 
-    let pulls =
-        conveyor::sources::health::fetch_health(&Demo, "acme/webapp", since, now, &mut |_, _| {})
-            .unwrap();
+    let pulls = conveyor::sources::health::fetch_health(
+        &Demo,
+        "acme/webapp",
+        since,
+        None,
+        now,
+        &mut |_, _| {},
+    )
+    .unwrap();
 
     assert!(pulls.len() > 500, "{}", pulls.len());
     assert!(pulls.len() < 1000, "{}", pulls.len());
@@ -510,6 +516,7 @@ fn the_demo_has_no_merge_queue_history_for_other_repositories() {
         &Demo,
         "acme/infra",
         now - Duration::from_secs(86_400),
+        None,
         now,
         &mut |_, _| {},
     )

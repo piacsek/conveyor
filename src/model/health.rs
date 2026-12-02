@@ -25,6 +25,10 @@ impl Period {
         Period::LastYear,
     ];
 
+    pub fn closed(self) -> bool {
+        self == Period::LastYear
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Period::Today => "today",

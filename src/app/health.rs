@@ -14,6 +14,14 @@ pub struct HealthKey {
     pub since: SystemTime,
 }
 
+impl HealthKey {
+    pub fn until(&self, offset_secs: i32) -> Option<SystemTime> {
+        self.period
+            .closed()
+            .then(|| self.period.end(self.since, offset_secs))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum News {
     Progress(usize, usize),

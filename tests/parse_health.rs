@@ -204,6 +204,14 @@ fn a_year_starts_by_the_local_clock() {
 }
 
 #[test]
+fn only_last_year_is_closed() {
+    assert!(Period::LastYear.closed());
+    assert!(!Period::Year.closed());
+    assert!(!Period::Quarter.closed());
+    assert!(!Period::Today.closed());
+}
+
+#[test]
 fn the_periods_are_named_as_the_popup_reads_them() {
     assert_eq!(Period::Today.label(), "today");
     assert_eq!(Period::Week.label(), "this week");

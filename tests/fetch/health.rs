@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 const NOW: u64 = 1_800_000_000;
 const SINCE: &str = "2027-01-15T00:00:00+00:00";
 const MID: &str = "2027-01-15T04:00:00+00:00";
+const ENDED: &str = "2027-01-15T02:00:00+00:00";
 
 #[test]
 fn a_period_under_the_search_cap_is_read_page_by_page() {
@@ -25,6 +26,7 @@ fn a_period_under_the_search_cap_is_read_page_by_page() {
         &gh,
         "acme/webapp",
         midnight(),
+        None,
         at(NOW),
         &mut |done, total| {
             progress.push((done, total));
@@ -71,6 +73,7 @@ fn a_window_over_the_search_cap_is_split_in_two_newest_first() {
         &gh,
         "acme/webapp",
         midnight(),
+        None,
         at(NOW),
         &mut |done, total| {
             progress.push((done, total));
@@ -111,7 +114,15 @@ fn a_pull_request_found_in_two_windows_is_read_once() {
         }
     });
 
-    let pulls = fetch_health(&gh, "acme/webapp", midnight(), at(NOW), &mut |_, _| {}).unwrap();
+    let pulls = fetch_health(
+        &gh,
+        "acme/webapp",
+        midnight(),
+        None,
+        at(NOW),
+        &mut |_, _| {},
+    )
+    .unwrap();
 
     assert_eq!(pulls.len(), 1);
     assert_eq!(pulls[0].number, 7);
@@ -121,7 +132,15 @@ fn a_pull_request_found_in_two_windows_is_read_once() {
 fn a_window_of_a_minute_is_not_split_and_stops_at_ten_pages() {
     let gh = Searches::new(|_, _| Ok(page(5000, Some("more"), &[1])));
 
-    fetch_health(&gh, "acme/webapp", at(NOW - 30), at(NOW), &mut |_, _| {}).unwrap();
+    fetch_health(
+        &gh,
+        "acme/webapp",
+        at(NOW - 30),
+        None,
+        at(NOW),
+        &mut |_, _| {},
+    )
+    .unwrap();
 
     assert_eq!(gh.queries().len(), 10);
 }
@@ -130,9 +149,52 @@ fn a_window_of_a_minute_is_not_split_and_stops_at_ten_pages() {
 fn a_failed_call_fails_the_reading() {
     let gh = Searches::new(|_, _| Err("HTTP 502".to_string().into()));
 
-    let result = fetch_health(&gh, "acme/webapp", midnight(), at(NOW), &mut |_, _| {});
+    let result = fetch_health(
+        &gh,
+        "acme/webapp",
+        midnight(),
+        None,
+        at(NOW),
+        &mut |_, _| {},
+    );
 
     assert_eq!(result.unwrap_err().to_string(), "HTTP 502");
+}
+
+#[test]
+fn a_closed_period_searches_only_pull_requests_created_before_it_ended() {
+    let gh = Searches::new(|q, _| {
+        if q.contains(&format!("updated:>={SINCE}")) {
+            Ok(page(1500, None, &[]))
+        } else {
+            Ok(page(1, None, &[4]))
+        }
+    });
+
+    fetch_health(
+        &gh,
+        "acme/webapp",
+        midnight(),
+        Some(midnight() + Duration::from_secs(2 * 3600)),
+        at(NOW),
+        &mut |_, _| {},
+    )
+    .unwrap();
+
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 3);
+    assert_eq!(
+        queries[0],
+        format!("repo:acme/webapp is:pr updated:>={SINCE} created:<={ENDED}")
+    );
+    assert_eq!(
+        queries[1],
+        format!("repo:acme/webapp is:pr updated:>={MID} created:<={ENDED}")
+    );
+    assert_eq!(
+        queries[2],
+        format!("repo:acme/webapp is:pr updated:{SINCE}..{MID} created:<={ENDED}")
+    );
 }
 
 fn at(secs: u64) -> SystemTime {

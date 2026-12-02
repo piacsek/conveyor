@@ -84,6 +84,15 @@ fn a_new_year_reads_last_year_again_and_drops_the_year_before() {
     assert!(!h.app.health.contains_key(&last_year()));
 }
 
+#[test]
+fn only_last_year_is_searched_up_to_its_end() {
+    assert_eq!(
+        last_year().until(0),
+        Some(UNIX_EPOCH + Duration::from_secs(JAN_1_2027))
+    );
+    assert_eq!(this_year().until(0), None);
+}
+
 const JAN_1_2027: u64 = 1_798_761_600;
 const JAN_1_2028: u64 = JAN_1_2027 + 365 * DAY;
 

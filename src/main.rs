@@ -197,12 +197,14 @@ where
         let result = checkouts_gh.checkout(&target.repo, target.number, dir.as_deref());
         Input::CheckedOut(target, result)
     });
+    let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
     let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
         let result = fetch_health(
             &health_gh,
             &key.repo,
             key.since,
+            key.until(utc_offset_secs),
             SystemTime::now(),
             &mut |done, total| report(Input::Health(key.clone(), News::Progress(done, total))),
         );
@@ -212,7 +214,7 @@ where
     let mut app = App::new(config);
     app.notice = config_error;
     app.demo = demo;
-    app.utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
+    app.utc_offset_secs = utc_offset_secs;
     let result = run(
         &mut terminal,
         &mut app,
