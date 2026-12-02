@@ -72,15 +72,44 @@ One ship per task.
 
 ## Outcome
 
+- Ported all eight tasks: the slim root `AGENTS.md` with `docs/process.md`,
+  `docs/known-limits.md` and a guide per directory behind `CLAUDE.md` symlinks; the
+  `/code-review` flow; nextest in the gates and in CI with `.github/nextest.toml`; the gates lock;
+  the docs-only fast path; `scrub-check.sh --title` and the denylist hygiene; job and upload
+  timeouts; Codecov test results; the test speed chart on GitHub Pages; the `tap` job in the
+  `homebrew-tap` environment at `ref: main`; the `version` check accepting the `CHANGELOG.md`
+  trim; harbour's skills, issue forms, `CONTRIBUTING.md` and pull request template.
+- Left out: harbour's two test shards under one `check` (here the test step took about 15 s of a
+  69 s `check` in November 2026, so one job stays); harbour's awk read of `cargo metadata`
+  (conveyor's jq read of #136 stays); everything about harbour's own app (tmux sessions, Neovim,
+  PTYs, the sidebar).
+- Upload and deploy of the chart are two jobs because, in harbour, a single job's `deploy-pages`
+  did not find the `github-pages` artifact it had just uploaded. The chart lives on Pages only,
+  never in the README, and draws its own background so it reads in either colour scheme.
+- The gates lock names the holder's pid and worktree only. Round 1 added the holder's start time
+  to catch a reused pid; round 2 found `ps -o lstart` prints local time, so two runs in different
+  time zones disagreed and a waiter took a live lock. The stamp went, and the reused-pid case
+  became a known limit.
 - The `CHANGELOG.md` trim of #118 is a follow-up pull request: `main`'s `version` check refuses
   any change to the file, so the trim waits until this branch's check is on `main`. It feeds the
   binary (`include_str!`), so it adds an `internal` fragment, and it adjusts the changelog tests
   that read the real file (`every_released_tag_keeps_its_entry`,
   `c_opens_the_changelog_at_the_newest_release`), since v0.1 to v0.24.1 are tags on commits
   `main` holds.
+- Owner steps done: cargo-nextest installed locally, the `homebrew-tap` environment limited to
+  `main` with `TAP_TOKEN`, `CODECOV_TOKEN` set, Pages source set to GitHub Actions. Left: delete
+  the repository-level `TAP_TOKEN` once a release has updated the tap through the environment.
 
 ## Hurdles
 
 - `process` The owner switched this phase from `scripts/ship.sh` to plain git after task 4, to
   iterate faster with CI catching gate failures; `scripts/scrub-check.sh` and its `--outgoing`
   mode still ran by hand before every push, since CI does not run them → none
+- `review-loop` The gates lock's takeover took two rounds: a start-time stamp patched the
+  reused-pid hole, then broke across time zones; on the second strike the stamp was dropped
+  instead of patched → known limit
+- `design` The test speed chart was not in the plan's table of outside reads: the chart followed the viewer's
+  colour scheme for its text but drew no background, unreadable on Pages with a dark system →
+  code
+- `ci` `timeout-minutes` first placed at the head of each job broke the tests that pin job
+  blocks line by line; it moved to each job's end → code

@@ -44,8 +44,8 @@ pipeline went from ~3 min 20 s to 37 s:
   `tests/AGENTS.md` in CI. `.github/nextest.toml`, shared with the local gates, starts the `e2e`
   target first and holds it to two threads, retries nothing (a flaky test fails the run and is
   fixed rather than hidden), runs every test before failing, and ends a test hung past 3 min.
-  Harbour split its suite into two shards under one `check` gate; here the test step took about
-  15 s of a 69 s `check` in November 2026, so one job stays.
+  One job stays: the test step is a small part of `check` (measured in
+  `plans/phase-79-harbour-process.md`).
 - **Flaky and slow tests are tracked by Codecov Test Analytics.** nextest writes
   `target/nextest/default/junit.xml`, and the job's last steps (`if: ${{ !cancelled() }}`, so a
   failed run reports too) upload it with `codecov/codecov-action` (`report_type: test_results`,
@@ -60,8 +60,7 @@ pipeline went from ~3 min 20 s to 37 s:
   `test-speed-deploy` job deploys it with `actions/deploy-pages` to GitHub Pages
   (`concurrency: pages` without cancelling), which serves it at
   `https://piacsek.github.io/conveyor/test-speed.svg`. The chart lives on Pages only, never in the README; it draws its own background, light or dark with `prefers-color-scheme` like its text, so it reads when opened on its own. Upload and deploy are two jobs, as
-  GitHub's Pages starter workflow has them: in harbour, one job's `deploy-pages` did not find the
-  `github-pages` artifact it had just uploaded. Only the deploy job holds `pages: write` and
+  GitHub's Pages starter workflow has them, since one job that did both missed its own upload. Only the deploy job holds `pages: write` and
   `id-token: write`, and it checks out and runs nothing of the repository. Both have
   `continue-on-error: true` and neither is a required check, so a Pages outage or Pages not set
   up yet never turns a run red or holds a merge.

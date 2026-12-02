@@ -70,7 +70,7 @@ fn a_header_only_changelog_is_a_build_from_main() {
 fn a_header_only_changelog_has_no_entry_for_a_release() {
     assert_eq!(
         check("# Changelog\n", "0.0.1"),
-        Err("CHANGELOG.md has no entry for v0.0.1 at the top (found vnone)".to_string())
+        Err("CHANGELOG.md has no entry for v0.0.1 at the top (found no entry)".to_string())
     );
 }
 

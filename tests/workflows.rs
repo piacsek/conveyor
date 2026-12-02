@@ -54,6 +54,20 @@ fn the_junit_upload_gives_up_after_two_minutes() {
     assert!(gives_up_after_two_minutes(&steps[0]), "{}", steps[0]);
 }
 
+#[test]
+fn the_junit_upload_replaces_an_artifact_left_by_a_rerun() {
+    let steps = ci_steps_using("actions/upload-artifact@");
+
+    assert_eq!(steps.len(), 1);
+    assert!(
+        steps[0]
+            .lines()
+            .any(|line| line == "          overwrite: true"),
+        "{}",
+        steps[0]
+    );
+}
+
 fn tap_job() -> String {
     jobs_reading_the_tap_token().remove(0)
 }

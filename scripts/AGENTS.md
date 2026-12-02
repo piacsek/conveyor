@@ -142,6 +142,7 @@ longer runs, is the run's own pid, or now runs a command that names neither `gat
 SIGKILL leaves, is taken over with
 `==> taking over the gates lock of pid <pid> in <worktree>, whose gates no longer run`, through
 a guard link `conveyor-gates.lock.takeover-<pid>` so two waiters never both take one stale lock.
+Run `gates.sh` and `ship.sh` under their own names (not through a renamed copy or `bash -c` text that hides them): the lock trusts a live holder only while its command line names one of them.
 A lock it cannot read (a regular file or a directory at that path) is waited for like a held
 one, and the give-up line names the `rm` or `rmdir` that clears it. Outside a repository, or
 when the common directory cannot be written, it takes no lock and says so in one line; the

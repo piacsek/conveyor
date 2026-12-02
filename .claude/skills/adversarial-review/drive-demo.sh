@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Drive `conveyor --demo` in a detached tmux pane of a given size, send it keys, capture the screen.
 # Usage: drive-demo.sh <binary> <width> <height> <config.toml> [tmux key ...]
+# The last screen is in $OUT/screen.txt (OUT defaults to a fresh temporary directory, printed on the last line).
 set -euo pipefail
 binary="${1:?binary}"
 case "$binary" in

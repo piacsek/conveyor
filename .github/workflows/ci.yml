@@ -52,6 +52,7 @@ jobs:
           name: junit
           path: target/nextest/default/junit.xml
           retention-days: 1
+          overwrite: true
     timeout-minutes: 10
 
   test-speed:
