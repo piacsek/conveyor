@@ -404,8 +404,9 @@ fn ship_on_a_terminal_never_opens_the_pager() {
     fs::write(work.join("README.md"), "changed\n").unwrap();
     let paged = dir.path().join("paged");
 
-    ship_on_a_terminal(dir.path(), "docs: readme", &paged);
+    let output = ship_on_a_terminal(dir.path(), "docs: readme", &paged);
 
+    assert!(output.status.success(), "{}", stdout(&output));
     assert!(pushed(dir.path()));
     assert!(
         !paged.exists(),
@@ -533,7 +534,7 @@ fn pushed_parents(root: &Path) -> usize {
     stdout(&output).split_whitespace().count()
 }
 
-fn ship_on_a_terminal(root: &Path, message: &str, paged: &Path) {
+fn ship_on_a_terminal(root: &Path, message: &str, paged: &Path) -> Output {
     let mut path = vec![root.join("bin")];
     path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
     let mut command = Command::new(root.join("work/scripts/ship.sh"));
@@ -545,5 +546,5 @@ fn ship_on_a_terminal(root: &Path, message: &str, paged: &Path) {
     command.env("CALLS_LOG", root.join("calls.log"));
     command.env_remove("CONVEYOR_DENYLIST");
     command.env_remove("FAILING_CALL");
-    on_a_terminal(&command);
+    on_a_terminal(&command)
 }

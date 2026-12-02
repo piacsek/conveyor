@@ -2,39 +2,17 @@ holder() {
   readlink "$1" 2>/dev/null || true
 }
 
-started() {
-  local text
-  text="$(LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null)" || return 1
-  [ -n "$text" ] || return 1
-  printf '@%s' "${text//[[:space:]]/}"
-}
-
-stamp_of() {
-  local rest="${1#* }"
-  case "$rest" in
-    @*) echo "${rest%% *}" ;;
-  esac
-}
-
 worktree_of() {
-  local rest="${1#* }"
-  case "$rest" in
-    @*) echo "${rest#* }" ;;
-    *) echo "$rest" ;;
-  esac
+  echo "${1#* }"
 }
 
 running() {
-  local pid="${1%% *}" stamp command now
+  local pid="${1%% *}" command
   case "$pid" in
     '' | *[!0-9]*) return 1 ;;
   esac
   [ "$pid" != "$$" ] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  stamp="$(stamp_of "$1")"
-  if [ -n "$stamp" ] && now="$(started "$pid")" && [ "$now" != "$stamp" ]; then
-    return 1
-  fi
   command="$(ps -ww -p "$pid" -o command= 2>/dev/null)" || return 0
   case "$command" in
     *gates.sh* | *ship.sh*) return 0 ;;
@@ -122,8 +100,7 @@ lock_gates() {
   if inherited; then
     return 0
   fi
-  mine="$$ $(started "$$" || true) $(pwd -P)"
-  mine="${mine/  / }"
+  mine="$$ $(pwd -P)"
   trap release EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT

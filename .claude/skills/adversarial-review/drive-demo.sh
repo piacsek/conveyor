@@ -3,7 +3,10 @@
 # Usage: drive-demo.sh <binary> <width> <height> <config.toml> [tmux key ...]
 set -euo pipefail
 binary="${1:?binary}"
-binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
+case "$binary" in
+  */*) binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")" ;;
+  *) binary="$(command -v "$binary")" || { echo "drive-demo.sh: $1 is not on PATH" >&2; exit 1; } ;;
+esac
 width="${2:?width}"
 height="${3:?height}"
 config="${4:?config file (an empty file is the default config)}"

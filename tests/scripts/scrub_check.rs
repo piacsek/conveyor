@@ -561,8 +561,14 @@ fn the_scrub_on_a_terminal_never_opens_the_pager() {
     let list = denylist(dir.path(), "zz-secret-term\n");
     let paged = dir.path().join("paged");
 
-    scrub_on_a_terminal(&work, &list, &paged);
+    let output = scrub_on_a_terminal(&work, &list, &paged);
 
+    assert!(output.status.success(), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("scrub-check: clean"),
+        "{}",
+        stdout(&output)
+    );
     assert!(
         !paged.exists(),
         "{}",
@@ -646,11 +652,11 @@ fn running_as_root() -> bool {
     stdout(&output).trim() == "0"
 }
 
-fn scrub_on_a_terminal(work: &Path, list: &Path, paged: &Path) {
+fn scrub_on_a_terminal(work: &Path, list: &Path, paged: &Path) -> Output {
     let mut command = Command::new(work.join("scripts/scrub-check.sh"));
     command.current_dir(work);
     command.env("GIT_PAGER", recording_pager(work.parent().unwrap(), paged));
     command.env("HOME", work.parent().unwrap().join("home"));
     command.env("CONVEYOR_DENYLIST", list);
-    on_a_terminal(&command);
+    on_a_terminal(&command)
 }

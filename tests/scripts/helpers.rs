@@ -187,7 +187,7 @@ pub fn recording_pager(root: &Path, paged: &Path) -> PathBuf {
     pager
 }
 
-pub fn on_a_terminal(command: &Command) {
+pub fn on_a_terminal(command: &Command) -> Output {
     let mut words = vec![command.get_program().to_os_string()];
     words.extend(command.get_args().map(|arg| arg.to_os_string()));
     let mut script = Command::new("script");
@@ -214,5 +214,5 @@ pub fn on_a_terminal(command: &Command) {
     script.env_remove("GIT_DIR");
     script.env_remove("GIT_WORK_TREE");
     script.env_remove("GIT_INDEX_FILE");
-    script.stdin(std::process::Stdio::null()).output().unwrap();
+    script.stdin(std::process::Stdio::null()).output().unwrap()
 }

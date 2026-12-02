@@ -5,7 +5,7 @@ use std::process::Stdio;
 
 use super::{
     Gates, appeared, canonical, gates, hold_by_hand, holder, locked, locking_repository, pretender,
-    running_script, said, started,
+    running_script, said,
 };
 use crate::helpers::{calls, git, link_script, recorder, stderr};
 
@@ -25,10 +25,7 @@ fn a_ship_holds_the_lock_its_gates_run_under_without_taking_it_twice() {
     let pid = first.id();
     appeared(&held);
 
-    assert_eq!(
-        holder(&work),
-        format!("{pid} @{} {}", started(pid), canonical(&work))
-    );
+    assert_eq!(holder(&work), format!("{pid} {}", canonical(&work)));
     let output = first.finish();
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!locked(&work));

@@ -24,6 +24,9 @@ still report one as must when it shows new impact.
 - **`check` builds and tests on Linux only**: the tests never run on macOS, and a macOS-only
   break of the release build itself fails in the release run; the flake's macOS leg catches a
   plain macOS build break (`.github/AGENTS.md`).
+- **A reused pid can hold up the gates lock**: a dead holder's pid reused by an unrelated
+  `gates.sh` or `ship.sh` run makes a waiter wait for it, up to `CONVEYOR_GATES_WAIT`
+  (`scripts/AGENTS.md`, the gates lock).
 - **No tag ruleset guards `v*` tags**: the owner can still push or delete one by hand
   (`.github/AGENTS.md`).
 - **A Nix outage blocks merges that touch the flake's inputs while the ruleset requires
