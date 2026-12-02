@@ -1,6 +1,6 @@
 ---
 name: adversarial-review
-description: Adversarial review of the conveyor repository — attack the code, the running binary, the release pipeline and the process, report what is bad ranked by impact, and on request file each fix as a GitHub issue labelled `adversarial-review-finding`. Use when asked for an adversarial analysis, "what's bad about this repo", "tear it apart", "don't take it easy", or to turn such findings into issues.
+description: Adversarial review of the conveyor repository: attack the code, the running binary, the release pipeline and the process, report what is bad ranked by impact, and on request file each fix as a GitHub issue labelled `adversarial-review-finding`. Use when asked for an adversarial analysis, "what's bad about this repo", "tear it apart", "don't take it easy", or to turn such findings into issues.
 ---
 
 # Adversarial review
@@ -27,10 +27,11 @@ asks for it, as its own step.
 ## Phase 1: attack
 
 1. **Survey.** `git log --oneline | head -20`, line counts of `src/`, `tests/`, `scripts/`, the
-   `AGENTS.md` files and `PLAN.md`; the releases and the open issues (GitHub MCP `list_releases`,
-   `list_issues`). A finding already tracked cites its issue instead of being re-reported as new.
+   `AGENTS.md` files, `docs/process.md` and `PLAN.md`; the releases and the open issues
+   (`gh release list`, `gh issue list`). A finding already tracked cites its issue instead of being re-reported as new.
 2. **Build and test everything.** `cargo build --all-targets` and `cargo build --release`, then
-   `cargo test --no-fail-fast -- --include-ignored`. A shallow clone or one without tags fails
+   `cargo nextest run --config-file .github/nextest.toml --no-fail-fast --run-ignored all`
+   and `cargo test --doc`. A shallow clone or one without tags fails
    `every_released_tag_keeps_its_entry` and the fragments test: `git fetch --unshallow --tags
    origin`, rerun, and count it as a contributor-experience note, not a code bug.
 3. **Read the paths where bugs hide**, in this order:
@@ -46,16 +47,22 @@ asks for it, as its own step.
    - `scripts/` and `.github/workflows/`: `pull_request_target`, tokens, what runs from a pull
      request's head, guards that fail open, parsers of tool output.
 4. **Attack the running binary** with [`drive-demo.sh`](drive-demo.sh), which runs `--demo` in a
-   detached tmux pane of any size, sends keys and captures the screen:
+   scratch tmux server (its own socket, no tmux config) at any size, sends the keys, prints `quit`
+   when conveyor exits 0 after the last key (`quit early` before it), `died: exit <code>` with
+   stderr when it exits otherwise, or `alive`, and leaves the screen in `screen.txt`. Run it under
+   bash: zsh does not split `$size`.
 
-   ```sh
+   ```bash
    SCRATCH="$(mktemp -d)"
    : > "$SCRATCH/empty.toml"
    for size in "1 1" "2 2" "3 3" "30 1" "200 3" "300 80"; do
      .claude/skills/adversarial-review/drive-demo.sh target/debug/conveyor $size "$SCRATCH/empty.toml" \
-       d S Escape z '?' x c x l l l d L Tab 2 G g
+       d S Escape z '?' x c x l l l d L Tab 2 G g Escape q
    done
    ```
+
+   Every size should print `quit`; `alive` means a key left a view that `q` does not close, and a
+   panic in stderr is a bug.
 
    - Run both `target/debug` and `target/release`. Debug panics on overflow that release wraps
      silently, so a debug panic points at a release bug.
@@ -82,8 +89,8 @@ asks for it, as its own step.
 
 In chat, not a file. Offer a shareable page in one line. Sections, most severe first:
 
-1. **The worst:** anything that can leak private data, write to the wrong pull request, or block
-   releases.
+1. **The worst:** anything that can leak private data, write to the wrong pull request, publish a
+   wrong release, or block releases.
 2. **Bugs reproduced:** each with how it was reproduced, `file:line`, and its impact.
 3. **Design limits that will bite real users.**
 4. **Process and repository hygiene.**
@@ -96,11 +103,12 @@ In chat, not a file. Offer a shareable page in one line. Sections, most severe f
   with the same root cause into its issue. Say which in the final reply.
 - **Labels.**
   - Every issue gets `adversarial-review-finding`, plus the existing labels that fit.
-  - Check a label with `get_label`. As of 2026-11-17 the labels in use are `bug`, `enhancement`,
-    `documentation`, `good first issue`, `help wanted`, `development-cycle-improvement` and
-    `Type: Maintenance`.
-  - When `adversarial-review-finding` is missing, the first `issue_write` that names it creates it.
-    Confirm with `issue_read` `get_labels`, then create the rest in parallel.
+  - List the labels with `gh label list`. As of 2026-11-17 the labels in use are `bug`,
+    `enhancement`, `documentation`, `good first issue`, `help wanted`,
+    `development-cycle-improvement` and `Type: Maintenance`.
+  - When `adversarial-review-finding` is missing, create it with `gh label create` first.
+  - An issue that cannot be built before another one lands gets a blocked-by link at once (the
+    command is under "Issue dependencies are linked on GitHub" in `docs/process.md`).
 - **Body**, following the issue forms (`.github/ISSUE_TEMPLATE/`):
   - `## What happens` for a bug, or `## What you are trying to do` / `## What gets in the way` for
     an enhancement: the repro, pinned to the commit sha.
@@ -109,8 +117,7 @@ In chat, not a file. Offer a shareable page in one line. Sections, most severe f
   - `## Tests to start from`.
   - The fragment the fix needs (`kind: fix`, `feat`, `internal`, or none when nothing feeds the
     binary, per `scripts/feeds-binary.sh`).
-  - Then `Found during an adversarial review of the repository at <sha>.` and the
-    Claude Code footer.
+  - Then `Found during an adversarial review of the repository at <sha>.`
 - **No `@name` outside backticks** (write `` `@me` ``): GitHub notifies real logins.
 - **Final reply:** a table of number, title and labels, then:
   - the label calls a maintainer may want to undo

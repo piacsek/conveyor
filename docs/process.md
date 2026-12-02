@@ -381,5 +381,6 @@ Semver: `feat` for a new column, key or config key (minor), `fix` for a fix (pat
 
 ```
 .claude/skills/sweep/          the `sweep` skill: runs `scripts/sweep-report.sh`, finds repeats and trends, proposes what each becomes, writes `### Sweep` on the user's yes
+.claude/skills/orchestrate-issue-execution-autonomously/ the `orchestrate-issue-execution-autonomously` skill: prints the owner's open issues as a tree in execution order, asks every question up front, then builds, reviews and merges each with a sub-agent in its own worktree while the owner is away
 .claude/skills/adversarial-review/ the `adversarial-review` skill: attack the repository, report what is bad, file the fixes as labelled issues on request; `drive-demo.sh` drives `conveyor --demo` under tmux
 ```
