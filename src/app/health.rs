@@ -73,6 +73,9 @@ impl App {
     }
 
     fn read_health(&mut self, key: HealthKey) -> Action {
+        self.health.retain(|kept, _| {
+            kept.repo != key.repo || kept.period != key.period || kept.since == key.since
+        });
         self.health
             .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
         Action::Health(key)

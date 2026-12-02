@@ -2,8 +2,8 @@ use conveyor::app::{Request, Stage};
 use conveyor::config::{Config, Repo};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{asked, failed, opened, progress, read, read_today, today};
-use crate::support::{Harness, key, no_queue_in, queue};
+use crate::helpers::{DAY, asked, failed, opened, progress, read, read_today, today};
+use crate::support::{Harness, NOW, key, no_queue_in, queue, tick_at};
 
 #[test]
 fn capital_h_on_the_merge_queue_asks_for_today_of_its_repository() {
@@ -170,4 +170,18 @@ fn the_reading_of_another_tab_lands_under_its_own_repository() {
         h.screen()
     );
     assert_eq!(h.app.focus, Stage::Queue);
+}
+
+#[test]
+fn reading_a_new_day_drops_the_reading_of_the_day_before() {
+    let mut h = read_today();
+
+    h.run(vec![
+        key(KeyCode::Esc),
+        tick_at(NOW + DAY),
+        key(KeyCode::Char('H')),
+    ])
+    .unwrap();
+
+    assert!(!h.app.health.contains_key(&today()));
 }

@@ -3,15 +3,16 @@
 use std::cell::RefCell;
 use std::io;
 use std::path::PathBuf;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::{
-    App, CheckoutTarget, Input, K9sTarget, MergeTarget, Request, Rows, Stage, StatusTarget,
-    UpdateTarget, run,
+    App, CheckoutTarget, HealthKey, Input, K9sTarget, MergeTarget, Request, Rows, Stage,
+    StatusTarget, UpdateTarget, run,
 };
 use conveyor::config::{Config, MergeMethod, UpdateMethod};
 use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
 use conveyor::model::deployed::{Condition, Deployed, Deployment, Waiting};
+use conveyor::model::health::{Event, EventKind, Period};
 use conveyor::model::jobs::Job;
 use conveyor::model::prs::{CheckState, PullRequest, StatusChange};
 use conveyor::model::queue::{Queue, QueueEntry, QueueState};
@@ -289,6 +290,18 @@ pub fn tick_at_ms(millis: u64) -> io::Result<Input> {
 
 pub fn tick_at(secs: u64) -> io::Result<Input> {
     Ok(Input::Tick(UNIX_EPOCH + Duration::from_secs(secs)))
+}
+
+pub fn health_key(period: Period, since: SystemTime) -> HealthKey {
+    HealthKey {
+        repo: "acme/webapp".to_string(),
+        period,
+        since,
+    }
+}
+
+pub fn health_event(at: SystemTime, kind: EventKind) -> Event {
+    Event { at, kind }
 }
 
 pub struct Harness {

@@ -1,9 +1,9 @@
 use conveyor::app::{HealthKey, Input, News};
-use conveyor::model::health::{Event, EventKind, Period, Pull};
+use conveyor::model::health::{EventKind, Period, Pull};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{DAY, midnight, opened, progress, read, read_today, today};
-use crate::support::{Harness, entry, key, queue_in, tick_at_ms};
+use crate::support::{Harness, entry, health_event, key, queue_in, tick_at, tick_at_ms};
 
 #[test]
 fn the_y_axis_has_round_ticks_up_to_the_most_kicks_in_a_bar() {
@@ -104,6 +104,30 @@ fn a_month_whose_tick_labels_leave_too_few_columns_for_its_days_says_so() {
 }
 
 #[test]
+fn a_february_draws_no_label_past_its_last_day() {
+    let february = HealthKey {
+        period: Period::Month,
+        since: std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_801_440_000),
+        ..today()
+    };
+    let mut h = Harness::with_size(120, 34);
+    h.run(vec![
+        tick_at(1_801_440_000 + 9 * DAY),
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        key(KeyCode::Right),
+        key(KeyCode::Right),
+        Ok(Input::Health(february, News::Read(Ok(Vec::new())))),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("Feb 22"), "{screen}");
+    assert!(!screen.contains("Mar 1"), "{screen}");
+}
+
+#[test]
 fn a_month_too_wide_for_the_popup_says_so_and_keeps_the_totals() {
     let mut h = Harness::with_size(36, 40);
     h.run(vec![
@@ -179,13 +203,13 @@ fn this_month() -> HealthKey {
 }
 
 fn nine_kicks() -> Vec<Pull> {
-    let kick = Event {
-        at: midnight() - std::time::Duration::from_secs(5 * DAY),
-        kind: EventKind::Kicked,
-    };
+    let kick = health_event(
+        midnight() - std::time::Duration::from_secs(5 * DAY),
+        EventKind::Kicked,
+    );
     vec![Pull {
         number: 9,
-        url: "https://github.com/acme/webapp/pull/9".to_string(),
         events: vec![kick; 9],
+        ..Default::default()
     }]
 }

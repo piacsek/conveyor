@@ -5,20 +5,6 @@ use conveyor::model::health::{Period, last_kick, parse_page, totals};
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
 
-fn at(secs: u64) -> SystemTime {
-    UNIX_EPOCH + Duration::from_secs(secs)
-}
-
-fn page() -> conveyor::model::health::Page {
-    let value: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/health.json")).unwrap();
-    parse_page(&value).unwrap()
-}
-
-fn midnight() -> u64 {
-    NOW - NOW % DAY
-}
-
 #[test]
 fn a_page_reads_the_count_the_cursor_and_every_pull_request() {
     let page = page();
@@ -156,4 +142,18 @@ fn the_periods_are_named_as_the_popup_reads_them() {
     assert_eq!(Period::Today.label(), "today");
     assert_eq!(Period::Week.label(), "this week");
     assert_eq!(Period::Month.label(), "this month");
+}
+
+fn at(secs: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(secs)
+}
+
+fn page() -> conveyor::model::health::Page {
+    let value: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/health.json")).unwrap();
+    parse_page(&value).unwrap()
+}
+
+fn midnight() -> u64 {
+    NOW - NOW % DAY
 }

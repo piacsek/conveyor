@@ -178,8 +178,18 @@ Taken by the builder (the owner asked for the smallest reversible choice, writte
   refuses a `pub` item only tests call, so a parser with no caller could not land on its own.
 - The title is clipped by the popup's border, not cut with `…`: ratatui clips a block title to
   its width, so the planned test for a wide or CJK name could not fail and was dropped.
-- The plot width is worked out in the draw before the bars and written to `App::health_plot`,
-  which `h/l` read to clamp the bar, as `details_page` is for the details.
+- The plot width is worked out in the draw before the bars by one loop that widens the tick
+  labels until the tallest bar at the step the rest of the width allows fits them; it is written
+  to `App::health_plot`, through which `App::health_bar` clamps the selected bar.
+- Review: three `/code-review` rounds, the third clean. Round 1 reserved `H` in `[ui.keys]`
+  (a fragment bullet says so), clamped the bar to the chart, held `h/l` until a reading and
+  split `too short` from `too narrow`; round 2 replaced the two-pass plot width with the loop,
+  bucketed kicks in one pass and let `Esc` skip a hidden bar; the minors after it dropped date
+  labels past the period's end (a February's `Mar 1`) and the readings of a past period start.
+- Dropped in round 2: commit times carrying an offset; GitHub's GraphQL answers them in UTC.
+- Accepted limits went to `docs/known-limits.md`: the last 100 events per pull request, 1,000
+  pull requests a minute, a pull request missed while it moves between windows, the offset
+  across DST.
 
 ## Hurdles
 

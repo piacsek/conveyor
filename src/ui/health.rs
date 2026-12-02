@@ -192,6 +192,7 @@ fn chart(
             .unwrap_or(Duration::from_secs(3600));
         lines.push(Line::raw(dates(
             view,
+            view.key.since + app.health_length(&view.key),
             offset,
             step,
             slot,
@@ -336,6 +337,7 @@ fn bar_name(view: &HealthView, app: &App, from: SystemTime, to: SystemTime) -> S
 
 fn dates(
     view: &HealthView,
+    end: SystemTime,
     offset: i32,
     step: Duration,
     slot: usize,
@@ -350,6 +352,9 @@ fn dates(
     let mut text = String::new();
     for i in 0..count {
         let at = view.key.since + every * i;
+        if at >= end {
+            continue;
+        }
         let bar = at
             .duration_since(view.key.since)
             .unwrap_or_default()

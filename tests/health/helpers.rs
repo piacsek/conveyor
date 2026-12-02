@@ -4,7 +4,7 @@ use conveyor::app::{HealthKey, Input, News, Request};
 use conveyor::model::health::{Period, Pull, parse_page};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::support::{Harness, NOW, entry, key, queue};
+use crate::support::{Harness, NOW, entry, health_key, key, queue};
 
 pub const DAY: u64 = 86_400;
 
@@ -17,11 +17,7 @@ pub fn monday() -> SystemTime {
 }
 
 pub fn today() -> HealthKey {
-    HealthKey {
-        repo: "acme/webapp".to_string(),
-        period: Period::Today,
-        since: midnight(),
-    }
+    health_key(Period::Today, midnight())
 }
 
 pub fn this_week() -> HealthKey {
