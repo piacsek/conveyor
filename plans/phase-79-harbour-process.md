@@ -73,3 +73,7 @@ One ship per task.
 ## Outcome
 
 ## Hurdles
+
+- `process` The owner switched this phase from `scripts/ship.sh` to plain git after task 4, to
+  iterate faster with CI catching gate failures; `scripts/scrub-check.sh` and its `--outgoing`
+  mode still ran by hand before every push, since CI does not run them → none
