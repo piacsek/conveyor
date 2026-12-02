@@ -82,7 +82,7 @@ refresh_secs = 60             # 5 or more, like every refresh_secs
 merge_method = "squash"
 update_method = "merge"
 background_tabs = true        # every My PRs tab refreshes on the interval, not only the one shown
-watch_retries = 5             # how often a watched pull request's failed checks are rerun per push
+watch_retries = 5             # how often a watched pull request's failed checks are rerun before the watch gives up
 
 # [[prs.tab]]                 # optional, instead of query; one My PRs tab each
 # name = "review"

@@ -62,6 +62,12 @@ Decided by the builder (smallest option, reversible by a later pull request):
   rerun failing ends it.
 - A rerun answered while its tab is not on screen refreshes that tab once (`RefreshOnce`), so the
   fetcher stays on the tab on screen.
+- Review round 2, by design rather than another special case: a letter in the `S` popup and a
+  `y` in the confirm dialog are refused with the busy footer line while any write runs on their
+  row (unwatch excepted), so no background writer can put a user's write beside its own; and
+  the watch starts no write while the popup or the dialog is open on its row.
+- `w` is dimmed on conflicts (`#N has conflicts with its base`) and on changes requested
+  (`changes were requested on #N`), which would end the watch at once.
 - While a write runs on a watched row, `S` opens the popup with `w  unwatch` alone, so a watch
   can always be stopped; every other letter stays refused until the write answers.
 - A rerun that timed out (`may be rerunning`) does not end the watch: it may have happened, as
@@ -71,7 +77,7 @@ Decided by the builder (smallest option, reversible by a later pull request):
   mark the card (`! watch failed: <reason>`).
 - All green says so through the card's own `✓` beside the eye; no extra line (#165 will act on
   it).
-- `watch_retries = 0` is allowed: the watch then reruns nothing and ends at the first failure.
+- `watch_retries = 0` is allowed: the watch then reruns nothing and ends at the first failure with `reruns are off (prs.watch_retries = 0)`.
   Nothing named breaks with any `u32`, so `src/config/values.rs` refuses nothing for it; TOML
   refuses a negative value or one past `u32` itself.
 - `state` is added to the pull request query, so a merged or closed pull request a query
@@ -112,6 +118,7 @@ Decided by the builder (smallest option, reversible by a later pull request):
 | All finished, a failure with rerunnable runs, budget left | sends the rerun, one retry | eye; spinner and `rerunning…`; footer `rerunning #N…` |
 | A rerun of the watch in flight, or any write on the row | waits | eye; spinner |
 | Within 10 s after its rerun answered | waits | eye |
+| All finished, failures rerunnable, `watch_retries = 0` | ends | `! watch failed: reruns are off (prs.watch_retries = 0)` |
 | All finished, failures rerunnable, budget used up | ends | no eye; `! watch failed: still failing after N reruns`; footer `stopped watching #N: still failing after N reruns` |
 | All finished, a failure with nothing rerunnable (a status, another app) | ends | no eye; `! watch failed: a failing check cannot be rerun`; footer the same reason |
 | All green, or no checks | keeps watching | eye; `✓` |
@@ -120,6 +127,9 @@ Decided by the builder (smallest option, reversible by a later pull request):
 | `reviewDecision` `CHANGES_REQUESTED` | ends | `! watch failed: changes were requested`; footer the same |
 | `reviewDecision` `REVIEW_REQUIRED` | keeps going | eye |
 | `state` `MERGED` / `CLOSED` | ends | footer `stopped watching #N: it was merged` / `it was closed` |
+| Turned into a draft | ends | footer `stopped watching #N: it is a draft` |
+| Joined the merge queue (#165 revisits it) | ends | footer `stopped watching #N: it joined the merge queue` |
+| `S` popup or confirm dialog open on its row | waits; judged again on the next result | eye |
 | Not in the tab's rows any more | ends | footer `stopped watching #N: it left My PRs` |
 | The rerun the watch sent failed (any run) | ends | the rerun's own mark (`! rerun failed: …`); footer `stopped watching #N: its rerun failed` |
 | The rerun timed out | keeps watching (quiet 10 s) | `! may be rerunning` |

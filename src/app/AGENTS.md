@@ -231,7 +231,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   concluded, or under a newer run still running, counts as running. It waits while any write on
   the row is in flight and for `FOLLOW_UP` after any rerun on the row answered (one sent by hand
   too), since the first refresh after a rerun often still lacks its checks. While a write runs
-  on a watched row, `S` offers `w  unwatch` alone, so a watch can always be stopped. A push, a merge, a close or leaving the tab ends it with a
+  on a watched row, `S` offers `w  unwatch` alone, so a watch can always be stopped. A popup letter and a confirm `y` are refused with the busy line while any write runs on their row (unwatch excepted), and the watch starts no write while the popup or the dialog is open on its row, so a background write never runs beside the user's. A push, a merge, a close or leaving the tab ends it with a
   footer line; conflicts, changes requested, a spent budget and a failure with nothing to
   rerun also mark the card (`action` `watch`); a failed rerun keeps its own mark. Requests the
   app makes on its own go through `App::outbox`, which `run()` drains after every input. With

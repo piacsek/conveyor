@@ -76,3 +76,27 @@ pub fn still_watching(h: &mut Harness) -> bool {
     h.run(vec![key(KeyCode::Esc)]).unwrap();
     watching
 }
+
+pub fn fetched_once(h: &Harness) -> Vec<usize> {
+    h.requests
+        .iter()
+        .filter_map(|request| match request {
+            conveyor::app::Request::RefreshOnce(conveyor::app::Stage::Prs, tab) => Some(*tab),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn two_tabs(background: bool) -> conveyor::config::Config {
+    let mut config = conveyor::config::Config::default();
+    config.prs.background_tabs = background;
+    config.prs.tab = ["mine", "review"]
+        .into_iter()
+        .map(|name| conveyor::config::PrsTab {
+            name: name.to_string(),
+            query: format!("is:pr {name}"),
+            limit: None,
+        })
+        .collect();
+    config
+}

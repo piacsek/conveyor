@@ -187,3 +187,37 @@ fn a_watched_pull_request_offers_unwatch_which_acts_on_the_letter() {
 
     assert!(!h.screen().contains("unwatch"), "{}", h.screen());
 }
+
+#[test]
+fn watching_a_pull_request_with_conflicts_is_refused_in_the_popup() {
+    let mut dirty = watchable(4821, "Retry hooks");
+    dirty.merge_state = conveyor::model::prs::MergeState::Dirty;
+    let mut h = tall();
+
+    h.run(vec![prs(vec![dirty]), key(KeyCode::Char('S'))])
+        .unwrap();
+
+    assert!(
+        h.screen()
+            .contains("w  watch · #4821 has conflicts with its base"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn watching_a_pull_request_with_changes_requested_is_refused_in_the_popup() {
+    let mut blocked = watchable(4821, "Retry hooks");
+    blocked.review = conveyor::model::prs::ReviewDecision::ChangesRequested;
+    let mut h = tall();
+
+    h.run(vec![prs(vec![blocked]), key(KeyCode::Char('S'))])
+        .unwrap();
+
+    assert!(
+        h.screen()
+            .contains("w  watch · changes were requested on #4821"),
+        "{}",
+        h.screen()
+    );
+}

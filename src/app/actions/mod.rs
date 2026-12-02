@@ -79,6 +79,11 @@ impl App {
         let Mode::Confirm(pending) = std::mem::take(&mut self.mode) else {
             return Action::Continue;
         };
+        let (repo, number) = pending.pull();
+        if let Some(busy) = self.busy_with(pull_key(repo, number)) {
+            self.notice = Some(busy);
+            return Action::Continue;
+        }
         match pending {
             Pending::Merge(target) => self.confirm_merge(key, target),
             Pending::UpdateBranch(target) => self.confirm_update(key, target),
@@ -105,7 +110,10 @@ impl App {
     }
 
     fn write_in_flight(&self) -> Option<String> {
-        let key = self.selected_key()?;
+        self.busy_with(self.selected_key()?)
+    }
+
+    fn busy_with(&self, key: u64) -> Option<String> {
         self.writes
             .iter()
             .find(|write| write.subject == key && self.focus.pull_group().contains(&write.stage))
@@ -136,6 +144,12 @@ impl App {
             self.mode = Mode::Manage(menu);
             return Action::Continue;
         };
+        if !matches!(choice, Choice::Unwatch(_))
+            && let Some(busy) = self.busy_with(menu.subject)
+        {
+            self.notice = Some(busy);
+            return Action::Continue;
+        }
         match self.menu() {
             Err(message) => {
                 self.notice = Some(message);

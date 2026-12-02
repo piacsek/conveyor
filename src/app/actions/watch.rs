@@ -2,7 +2,7 @@ use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use crate::app::{Action, App, FOLLOW_UP, Request, Row, Stage, pull_key};
+use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
 use crate::model::prs::{
     CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision,
 };
@@ -52,6 +52,10 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         PrState::Open if pr.head_oid != watch.target.head_oid => {
             Verdict::End("new commits were pushed".to_string(), false)
         }
+        PrState::Open if pr.is_draft => Verdict::End("it is a draft".to_string(), false),
+        PrState::Open if pr.queue_position.is_some() => {
+            Verdict::End("it joined the merge queue".to_string(), false)
+        }
         PrState::Open if pr.merge_state == MergeState::Dirty => {
             Verdict::End("has conflicts with its base".to_string(), true)
         }
@@ -74,6 +78,8 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
             let runs = pr.rerunnable_runs();
             if runs.is_empty() {
                 Verdict::End("a failing check cannot be rerun".to_string(), true)
+            } else if budget == 0 {
+                Verdict::End("reruns are off (prs.watch_retries = 0)".to_string(), true)
             } else if watch.retries >= budget {
                 Verdict::End(format!("still failing after {budget} reruns"), true)
             } else {
@@ -101,6 +107,12 @@ pub(in crate::app) fn watch_offer(pr: &PullRequest, watched: bool) -> Offer {
         PrState::Open if pr.is_draft => Some(format!("#{number} is a draft")),
         PrState::Open if pr.queue_position.is_some() => {
             Some(format!("#{number} is in the merge queue"))
+        }
+        PrState::Open if pr.merge_state == MergeState::Dirty => {
+            Some(format!("#{number} has conflicts with its base"))
+        }
+        PrState::Open if pr.review == ReviewDecision::ChangesRequested => {
+            Some(format!("changes were requested on #{number}"))
         }
         PrState::Open => None,
     };
@@ -176,8 +188,18 @@ impl App {
                     .tab(tab)
                     .and_then(|column| column.all().iter().find(|pr| pr.key() == key));
                 let quiet = watch.quiet_until.is_some_and(|until| self.now < until);
-                let busy =
-                    quiet || watch.rerun.is_some() || self.write_on(Stage::Prs, key).is_some();
+                let asking = match &self.mode {
+                    Mode::Manage(menu) => menu.subject == key,
+                    Mode::Confirm(pending) => {
+                        let (repo, number) = pending.pull();
+                        pull_key(repo, number) == key
+                    }
+                    _ => false,
+                };
+                let busy = quiet
+                    || asking
+                    || watch.rerun.is_some()
+                    || self.write_on(Stage::Prs, key).is_some();
                 (key, verdict(watch, pr, busy, budget))
             })
             .collect();

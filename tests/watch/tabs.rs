@@ -1,8 +1,9 @@
 use conveyor::app::{Request, Stage};
-use conveyor::config::{Config, PrsTab};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{failing_pr, reruns, still_watching, watchable, watched};
+use crate::helpers::{
+    failing_pr, fetched_once, reruns, still_watching, two_tabs, watchable, watched,
+};
 use crate::support::{Harness, NOW, key, prs_in, tick_at};
 
 #[test]
@@ -99,30 +100,6 @@ fn another_tab_without_the_pull_request_does_not_end_its_watch() {
         .unwrap();
 
     assert!(still_watching(&mut h));
-}
-
-fn fetched_once(h: &Harness) -> Vec<usize> {
-    h.requests
-        .iter()
-        .filter_map(|request| match request {
-            Request::RefreshOnce(Stage::Prs, tab) => Some(*tab),
-            _ => None,
-        })
-        .collect()
-}
-
-fn two_tabs(background: bool) -> Config {
-    let mut config = Config::default();
-    config.prs.background_tabs = background;
-    config.prs.tab = ["mine", "review"]
-        .into_iter()
-        .map(|name| PrsTab {
-            name: name.to_string(),
-            query: format!("is:pr {name}"),
-            limit: None,
-        })
-        .collect();
-    config
 }
 
 #[test]
