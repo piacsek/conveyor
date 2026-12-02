@@ -79,12 +79,14 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 72 | [approve a pull request from the `S` popup (#113)](plans/phase-72-approve.md) | v0.38.0 |
 | 73 | [the README shows conveyor moving: a recording below the screenshot (#97)](plans/phase-73-readme-demo.md) | none |
 | 74 | [the Deployed column has tabs, one per deployed system](plans/phase-74-deployed-tabs.md) | v0.39.0 |
+| 75 | no phase: swept by phase 80, which read 70 to 82 | none |
 | 76 | [take a pull request out of the merge queue, or move it to the front, from the Merge queue column](plans/phase-76-queue-actions.md) | v0.40.0 |
 | 77 | [the focused column's border has the colour of the selected card's bar](plans/phase-77-focused-border.md) | v0.41.0 |
 | 78 | [open k9s on an environment's pods from the Deployed column (#152)](plans/phase-78-k9s.md) | v0.42.0 |
 | 79 | [the development process of harbour, brought back](plans/phase-79-harbour-process.md) | v0.41.1 |
+| 80 | [the sweep of phases 70 to 82 (#154)](plans/phase-80-sweep.md) | none |
 | 81 | [how often failing builds kick pull requests out of the merge queue (#157)](plans/phase-81-queue-health.md) | v0.43.0 |
-| 82 | [merge queue health over this quarter, this year and last year (#160)](plans/phase-82-longer-health.md) | |
+| 82 | [merge queue health over this quarter, this year and last year (#160)](plans/phase-82-longer-health.md) | v0.44.0 |
 
 ## Backlog (discussed at the sweeps and retros)
 
