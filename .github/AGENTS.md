@@ -282,7 +282,12 @@ pipeline went from ~3 min 20 s to 37 s:
   version below the formula's. Concurrency alone
   could not keep the formula from going back (a rerun of an old `tap` after a newer release),
   nor repair a run cancelled between `publish` and `tap`. It still runs one at a time
-  (`concurrency: tap`, `cancel-in-progress: false`), so two writes never race.
+  (`concurrency: tap`, `cancel-in-progress: false`), so two writes never race. It pushes with
+  the `TAP_TOKEN` secret of the `homebrew-tap` environment, whose deployment branches are limited
+  to `main`: that branch policy is the guard, refusing the job to a run on any other branch
+  before a step runs (a dispatched run takes its YAML from its own branch, so a pin in the YAML
+  could not be one). Both its checkouts pin `ref: main`, which keeps the job on `main`'s current
+  scripts, a rerun of an old run included. `tests/workflows.rs` pins both.
 - **The `stable-build` and `stable` jobs of `release.yml` reconcile too.** They move the
   `stable` branch, which `nix profile install github:piacsek/conveyor/stable` reads, to the
   commit of the newest release, in two jobs so the one that runs the tag's code holds no write
@@ -440,7 +445,8 @@ request, naming the file and what to do instead, when:
   entry behind a decoy the check reads, pass, and then fail the release's
   `cargo build --locked`; the refusal says to regenerate it with cargo
   (`cargo update --workspace`);
-- it changes `CHANGELOG.md` at all;
+- it changes `CHANGELOG.md`, unless it trims it to its `# Changelog` heading alone (the step
+  issue #118 asks for, which then needs a fragment like any change that feeds the binary);
 - it edits, deletes or renames a file under `changes/`, or renames a file into it;
 - a fragment it adds is not a direct child `changes/<name>.md`, its name is already on the tip
   of `main` (a branch behind `main` re-adding a fragment `main` gained later; it does not count
@@ -466,7 +472,7 @@ request, naming the file and what to do instead, when:
   copy that judges is the one on `main`, so the rule applies to pull requests whose check runs
   after phase 52 merged, not to one checked before;
 - a path it changes feeds the binary (`scripts/feeds-binary.sh`, a rename counting both of its
-  paths, `CHANGELOG.md` left out since it is refused anyway) and it adds no fragment.
+  paths, `CHANGELOG.md` left out unless it is the trim to the heading) and it adds no fragment.
 
 Past the control character check it reports every refusal, not only the first. Every line it
 writes to stderr starts with `version check: `, the lines of the `scripts/fragments.sh`
@@ -554,8 +560,8 @@ or resumed an older tag records a `main` commit that can be further from what wa
 `Formula/conveyor.rb` in `github.com/piacsek/homebrew-tap` (local clone
 `~/projects/homebrew-tap`) names an older version (or the file is missing) does the job
 regenerate it with `scripts/homebrew-formula.sh <version>` and push it with the `TAP_TOKEN`
-repo secret (fine-grained PAT, contents:write on homebrew-tap; set with
-`gh secret set TAP_TOKEN --repo piacsek/conveyor`). `tap` runs only in `piacsek/conveyor` and
+secret of the `homebrew-tap` environment (fine-grained PAT, contents:write on homebrew-tap; see
+Owner steps). `tap` runs only in `piacsek/conveyor` and
 the attestation only in a public repository, so the same file can be proven in a private
 throwaway one. The formula never goes backwards: a run cancelled between `publish` and `tap`
 is repaired by the next run, and an old `tap` job run again finds a formula already at or past
@@ -617,3 +623,39 @@ Installed copies: Homebrew puts the release binary in `$(brew --prefix)/bin/conv
 dev builds are only reachable as `conveyor-dev`. `rustsec/audit-check` v2.0.0 (latest as of
 2026-09-10) still targets Node 20 and CI prints a deprecation annotation; bump the pin when a
 newer release exists.
+
+## Owner steps
+
+Steps only the owner takes, by hand, outside this repository:
+
+- Move `TAP_TOKEN` into the `homebrew-tap` environment, limited to `main`. Until then the `tap`
+  job, which now names that environment, still reads the repository-level secret, and GitHub
+  creates the environment with no branch policy on the first run. Create the environment with
+  deployment limited to chosen branches:
+
+  ```bash
+  gh api -X PUT repos/<owner>/<repo>/environments/homebrew-tap -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+  ```
+
+  Allow `main` only:
+
+  ```bash
+  gh api -X POST repos/<owner>/<repo>/environments/homebrew-tap/deployment-branch-policies -f name=main -f type=branch
+  ```
+
+  Then set the secret in it, pasting the token when asked:
+
+  ```bash
+  gh secret set TAP_TOKEN --env homebrew-tap --repo <owner>/<repo>
+  ```
+
+  Delete the repository-level `TAP_TOKEN` once one release run has updated the tap through the
+  environment; deleting it earlier fails the `tap` job of a release in between.
+- For Codecov Test Analytics: install the Codecov GitHub app on this repository and set the
+  `CODECOV_TOKEN` secret to its upload token. Until then the upload step logs an error and
+  `check` stays green.
+- For the test speed chart: under Settings, Pages, set Source to GitHub Actions; that creates the
+  `github-pages` environment `test-speed-deploy` deploys to. Until then that job fails, without
+  failing the run, on every push to `main`.
+- For the local gates: install cargo-nextest (`cargo install cargo-nextest --locked`, or
+  `brew install cargo-nextest`); `scripts/gates.sh` refuses to run without it.

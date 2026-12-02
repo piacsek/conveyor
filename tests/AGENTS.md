@@ -14,6 +14,7 @@ tests/plans.rs     the plan files, their index and their metrics rows
 tests/layout.rs    every path the Layout block of a guide names exists
 tests/agents_size.rs the root AGENTS.md under its cap, its Layout lines short, a CLAUDE.md beside every guide
 tests/toolchain.rs one Rust version everywhere
+tests/workflows.rs the `tap` job: the one reader of `TAP_TOKEN`, in the `homebrew-tap` environment, its checkouts on `main`
 tests/source_size.rs no Rust file over 700 lines
 tests/stage_dispatch.rs no match on a Stage in src/app/ outside src/app/stages/mod.rs
 tests/dead_code.rs no unused `pub` item

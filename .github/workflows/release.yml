@@ -141,12 +141,14 @@ jobs:
     needs: [tag, publish]
     if: ${{ !cancelled() && github.repository == 'piacsek/conveyor' }}
     runs-on: ubuntu-latest
+    environment: homebrew-tap
     concurrency:
       group: tap
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: main
           sparse-checkout: scripts
       - name: Pick the version the formula should name
         id: formula
@@ -157,6 +159,7 @@ jobs:
         if: steps.formula.outputs.version != ''
         with:
           repository: piacsek/homebrew-tap
+          ref: main
           token: ${{ secrets.TAP_TOKEN }}
           path: tap
       - name: Update formula
@@ -164,6 +167,7 @@ jobs:
         env:
           VERSION: ${{ steps.formula.outputs.version }}
         run: |
+          mkdir -p tap/Formula
           scripts/homebrew-formula.sh "$VERSION" > tap/Formula/conveyor.rb
           cd tap
           git config user.name "github-actions[bot]"

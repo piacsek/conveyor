@@ -154,6 +154,36 @@ fn an_edited_changelog_is_refused_by_file() {
 }
 
 #[test]
+fn a_changelog_trimmed_to_its_heading_passes() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = main_with_a_release(dir.path());
+    committed(&work, "CHANGELOG.md", "# Changelog\n");
+    fragment(&work, "topic", "kind: internal\n");
+
+    let output = version_check(&work);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+}
+
+#[test]
+fn a_deleted_changelog_is_refused_by_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = main_with_a_release(dir.path());
+    git(&work, &["rm", "-q", "CHANGELOG.md"]);
+    git(&work, &["commit", "-qm", "rm"]);
+    fragment(&work, "topic", "kind: internal\n");
+
+    let output = version_check(&work);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "version check: CHANGELOG.md is changed: leave it as main has it, the release workflow writes it from the fragments in changes/ (add one there instead)\n"
+    );
+}
+
+#[test]
 fn a_changelog_main_changed_after_the_branch_was_cut_is_not_the_pull_requests_change() {
     let dir = tempfile::tempdir().unwrap();
     let work = main_with_a_release(dir.path());
@@ -439,7 +469,7 @@ fn every_refusal_is_reported_not_only_the_first() {
         "[package]\nname = \"conveyor\"\nversion = \"0.4.0\"\n\n[dependencies]\nserde = { version = \"1\" }\n",
     );
     fragment(&work, "merged", "kind: feat\n\n- A new key.\n");
-    committed(&work, "CHANGELOG.md", "# Changelog\n");
+    committed(&work, "CHANGELOG.md", "# Changelog\n\n- Edited.\n");
 
     let output = version_check(&work);
 
