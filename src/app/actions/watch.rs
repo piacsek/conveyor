@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -31,6 +31,7 @@ pub struct Watch {
     retries: u32,
     rerun: Option<Vec<u64>>,
     quiet_until: Option<SystemTime>,
+    ask_at: SystemTime,
 }
 
 enum Verdict {
@@ -125,6 +126,7 @@ impl App {
             retries: 0,
             rerun: None,
             quiet_until: None,
+            ask_at: self.now + self.refresh_interval(),
         });
         Action::Refresh(Stage::Prs)
     }
@@ -133,6 +135,25 @@ impl App {
         self.watches
             .retain(|watch| watch.target.key() != target.key());
         self.notice = Some(format!("stopped watching #{}", target.number));
+    }
+
+    pub(in crate::app) fn ask_for_hidden_watches(&mut self) {
+        let shown = self.stage(Stage::Prs).active_tab();
+        let next = self.now + self.refresh_interval();
+        let background = self.config.prs.background_tabs;
+        for watch in &mut self.watches {
+            if background || watch.tab == shown {
+                watch.ask_at = next;
+            } else if self.now >= watch.ask_at {
+                watch.ask_at = next;
+                self.outbox
+                    .push(Request::RefreshOnce(Stage::Prs, watch.tab));
+            }
+        }
+    }
+
+    fn refresh_interval(&self) -> Duration {
+        Duration::from_secs(self.config.prs.refresh_secs)
     }
 
     pub(in crate::app) fn judge_watches(&mut self, tab: usize) {

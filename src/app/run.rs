@@ -40,6 +40,7 @@ where
         match input? {
             Input::Tick(now) => {
                 app.now = now;
+                app.ask_for_hidden_watches();
                 if app.follow_up_due() {
                     request(app.refresh_request(Stage::Prs));
                 }
