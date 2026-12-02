@@ -2,7 +2,18 @@
 
 The CI workflows and the branch protection around them, the issue forms, and the release
 internals (Releasing internals, below). What a pull request author needs to release is in Releasing in the root
-`AGENTS.md`.
+`AGENTS.md`, in full under "Releasing, in full" in `docs/process.md`.
+
+## Layout
+
+```
+.github/AGENTS.md             this guide: CI, the ruleset, the issue forms and Discussions, the release internals
+.github/CLAUDE.md             a symlink to this file, so it loads when work touches .github/
+.github/pull_request_template.md  `## Summary` and `## Changes`: the body scripts/ship.sh opens a draft PR with
+.github/ISSUE_TEMPLATE/       the bug report and feature request forms, and a config sending questions to Discussions
+.github/workflows/            ci, version, release, sweep and delete-closed-branch, each a bullet below
+.github/CONTRIBUTING.md       where a newcomer starts: points here, to the gates, ship and the fragment rule, restates none of them
+```
 
 ## CI
 
@@ -41,7 +52,7 @@ pipeline went from ~3 min 20 s to 37 s:
   (`needs: [paths, flake]`, `if: always()`) runs `scripts/flake-ok.sh` and passes only when the
   build succeeded, or was skipped because `paths` succeeded and said `false`. A failed or
   cancelled leg fails it, and so does a run cancelled before the build. The inputs are the one
-  list in `scripts/flake-inputs.sh`: `src/`, `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`,
+  list in `scripts/flake-inputs.sh`: `src/` (but its `AGENTS.md` and `CLAUDE.md` guides, which the flake's fileset leaves out too), `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`,
   `rust-toolchain.toml`, `flake.nix`, `flake.lock`, `ci.yml` and the three flake scripts;
   `tests/scripts/flake_inputs.rs` fails while a path `flake.nix` names is missing from it, or
   while `flake.nix` names `./.` anywhere but the fileset's `root` or builds a path with

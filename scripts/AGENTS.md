@@ -1,0 +1,145 @@
+# scripts
+
+What each script does, and how the scrub check, the gates, the dev install and `scripts/ship.sh` behave.
+The root `AGENTS.md` keeps only the gates list and the rules; the detail lives here.
+
+## Layout
+
+```
+scripts/gates.sh              the quality gates; fails loudly, never pipe it through tail
+scripts/scrub-check.sh        denylist grep over what a commit would take (see "The scrub check")
+scripts/dev-install.sh        release build symlinked as `conveyor-dev` in the user's bin directory
+scripts/ship.sh               gates, dev install (unless skippable), stage, scrub, commit, scrub of the outgoing commits and branch name, push; the first push opens the draft PR
+scripts/dev-install-skippable.sh  exit 0 with the reason when `scripts/ship.sh` may leave `conveyor-dev` alone, else 1 with what needs the install
+scripts/script-tests-skippable.sh exit 0 with the reason when `scripts/gates.sh` may leave out the `scripts` test target, else 1 with the first path that needs it
+scripts/feeds-binary.sh       reads paths on stdin, prints the ones that feed the binary; the one list of what does not
+scripts/flake-inputs.sh       reads NUL-separated paths on stdin, prints the ones the flake build reads; the one list of what the `flake` job builds for
+scripts/flake-build-needed.sh `<base>`: the `paths` job of `.github/workflows/ci.yml`; `build=true` when a flake input changed or nothing can be decided
+scripts/flake-ok.sh           `<paths result> <build> <flake result>`: the `flake-ok` gate of `.github/workflows/ci.yml`
+scripts/fragments.sh          sourced, not run: reads the pending fragments and refuses a malformed or repeated one
+scripts/version-check.sh      `<base> <head>`: the `version` job of `.github/workflows/version.yml`; reads the head as git objects, runs nothing from it
+scripts/next-version.sh       prints the version the pending fragments ask for, nothing when none is pending
+scripts/release-commit.sh     `<version>`: writes the release into `Cargo.toml`, `Cargo.lock` and `CHANGELOG.md`; commits nothing
+scripts/release-rewrite.sh    sourced, not run: the release rewrite both `scripts/release-commit.sh` and `scripts/version-check.sh` use
+scripts/releases.sh           sourced, not run: the state of a tag's release, and the newest complete release above a version
+scripts/release-unfinished.sh `<tag>`: whether `build` and `publish` still have work, so a rerun never rebuilds a published release
+scripts/previous-tag.sh       `<tag>`: the highest `vX.Y.Z` tag below it, which `publish` names for the generated notes
+scripts/release-tag.sh        the `tag` job of `.github/workflows/release.yml`: resume an unfinished tag, else tag what is pending, else nothing
+scripts/homebrew-formula.sh   prints the tap formula for a released version
+scripts/formula-version.sh    the `tap` job's decision; never a version below the formula's
+scripts/stable-version.sh     the `stable-build` and `stable` jobs' decision: the release the `stable` branch moves to
+scripts/sweep-report.sh       `[<first phase>]`: the sweep's data from `plans/`, as Markdown; counts and groups, judges nothing
+scripts/sweep-issue.sh        the `issue` job of `.github/workflows/sweep.yml`: opens "Sweep due before phase N" once the next phase is a multiple of 5
+scripts/screenshots.sh        renders docs/details.png and one `shoot` per extra view from `conveyor --demo`; how: src/ui/AGENTS.md
+scripts/truecolor.py          converts the ANSI colours of a capture for scripts/screenshots.sh
+scripts/demo.sh               records docs/demo.gif from scripts/demo.tape
+```
+
+## The root files outside `src/`
+
+```
+CHANGELOG.md                  the changelog the binary bundles (`include_str!`); frozen at v0.24.1 on `main`, each release commit writes its sections
+CLAUDE.md                     a symlink to `AGENTS.md`, for tools that read only that name
+rust-toolchain.toml           the one Rust version (rustfmt and clippy with it) that local gates and CI run; see Gates, ship and install
+flake.nix, flake.lock         the Nix flake: the binary built from `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` and `src/` with the Rust `rust-toolchain.toml` names, through the locked `rust-overlay`; feeds the binary
+```
+
+## The scrub check
+
+`scripts/ship.sh` runs `scripts/scrub-check.sh` against the local denylist at
+`~/.config/conveyor-dev/denylist` (or the file `CONVEYOR_DENYLIST` names) three times: as the
+first gate and again between `git add -A` and `git commit`, over the contents and the paths of
+the index and of the working tree's files that are not ignored; and between `git commit` and
+`git push` (`--outgoing`), over the branch name and, for every commit no remote has yet, its
+message, the paths it adds or keeps and the lines it adds (a symlink's target and a merge's
+conflict resolution included), never a removed line or a deleted path, so a branch can remove a
+term `main` still holds. Each match says which of the four (message, path, added line, branch
+name) it was in and names its commit. `tests/scripts/scrub_check.rs` pins each case.
+
+- A refused push leaves the commit local: `git reset --soft HEAD~1`, fix what is named
+  (`git branch -m` for the branch name), ship again; an earlier commit is rewritten by hand.
+- A refused merge is kept and fixed with `git commit --amend`: with nothing staged and commits
+  no remote has, `ship.sh` pushes them without a new commit.
+- The list is kept outside the repo on purpose, so CI does not enforce it. The check is skipped
+  only where the default path is confirmed absent (the nearest existing path above it is a
+  directory it can search). It fails instead, in both modes, when the path is there but is not
+  a readable file, when its absence cannot be confirmed, when `CONVEYOR_DENYLIST` names one that
+  is not, when the list is empty, or when `git grep` or `git log` cannot run.
+- It does not read the contents of binary files, the author and committer of a commit, the PR
+  body, or anything pushed without `ship.sh`.
+
+## Gates, ship and install
+
+Gates, all required before a task is done, wrapped by `scripts/gates.sh`:
+
+```
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test -- --include-ignored   # one pass; the ignored ones are e2e: real binary, `gh` shim first on PATH
+```
+
+Without tmux the last gate is a plain `cargo test` and a notice that the e2e tests were skipped.
+
+The gates and CI run the same Rust: `rust-toolchain.toml` pins it for every `cargo` that
+rustup provides, and the workflows install the same version. A toolchain bump is one pull
+request that changes the channel there, the `toolchain:` of `ci.yml` and `release.yml` (and, for new components, their `components:`),
+`rust-version` in `Cargo.toml` (its `major.minor`), and the locked `rust-overlay` in
+`flake.lock`, updated without Nix on the host by:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src nixos/nix sh -c "git config --global --add safe.directory /src; nix --extra-experimental-features 'nix-command flakes' flake update rust-overlay"
+```
+
+`tests/toolchain.rs` fails while any of the first four differs, and the `version` check refuses
+a channel change that keeps the locked `rust-overlay` revision, so the update must actually move
+it: on a day the overlay has not moved since the lock, the check refuses the bump until it does
+(the overlay commits about daily).
+The `tag` job of `release.yml` stays on the runner image's `stable` on purpose (why: `.github/AGENTS.md`).
+The Nix flake reads the same file: `fromRustupToolchainFile ./rust-toolchain.toml` from its
+locked `rust-overlay`, so `flake.nix` names no version and a bump needs no hash, but the overlay
+only knows the Rust releases up to its locked commit, hence the lock update in every bump.
+`tests/toolchain.rs` fails while `flake.nix` stops reading the file or names any Rust version
+itself, or the file loses `profile = "minimal"` (the default profile's `rust-docs` slows the
+macOS `flake` job).
+
+Outside CI (`CI` unset), `gates.sh` leaves out the slow `scripts` test target (`tests/scripts/`)
+when `scripts/script-tests-skippable.sh` finds nothing between the merge base with
+`origin/main` and the working tree, untracked files included, on the paths those tests read
+from this repository (the list is in the script); it prints
+`==> skipping the script tests: <reason>; CI runs them`. No repository, no `origin/main` or no
+merge base runs everything. The skip is safe only because the `check` job of `ci.yml` calls
+`cargo test --locked -- --include-ignored` itself, not `gates.sh`, and `check` is required to
+merge into `main`. A script test that starts reading another path of this repository puts that
+path on the list in the script. The script tests need `jq` on `PATH`, as `version-check.sh` and
+`release-commit.sh` do (recent macOS ships it as `/usr/bin/jq`, the GitHub runners carry it).
+How they stand in for `cargo` and `gh` is in `tests/AGENTS.md`.
+
+Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, gates, `dev-install.sh` (unless skipped, see Install), commit, push, all under
+`set -e`, refusing to run on `main`, opening the draft PR on the first push of a branch (title: the first line of `<message>`; body: `.github/pull_request_template.md`, or empty when that file is missing).
+
+- Do not hand-roll the chain: the interactive shell here is zsh, where `PIPESTATUS` is
+  undefined and `test "" -eq 0` is true, so a `gates.sh | grep` guard passes a failure.
+- Run the wrapper, not the commands, and never pipe `gates.sh` or `ship.sh` (through `tail`,
+  `grep` or anything else): the pipe hides a failing gate. To keep the output, redirect it to a
+  log file named for the branch. Chaining the gates with `&&` and then `;` before
+  `git commit` lets a failure through the same way.
+- Do not touch the worktree while a ship runs: `ship.sh` stages with `git add -A` after its
+  gates, so an edit made meanwhile is committed without having passed them.
+
+Install: `scripts/dev-install.sh` builds the release binary and symlinks it as
+`~/.local/bin/conveyor-dev`; `conveyor` on PATH is always the Homebrew release. Never
+`cargo install` the crate into a PATH dir. A milestone is done only after the gates pass
+**and** `ship.sh` has either run `dev-install.sh` or said why it skipped it, so `conveyor-dev`
+is the committed code of every branch that changed what the binary is built from.
+
+`ship.sh` skips the install, printing `skipping dev-install: <reason>`, only when both hold
+(`scripts/dev-install-skippable.sh`): `conveyor-dev` resolves to another worktree's build, and
+nothing between the merge base with `origin/main` and the working tree, untracked files
+included, feeds the binary. `scripts/feeds-binary.sh` is the one definition of "feeds the
+binary": a path it does not list as outside (docs, tests, plans, scripts, CI, guidelines and the
+like) feeds it, and a missing or dangling `conveyor-dev`, or no `origin/main`, installs too. So
+a branch of docs, tests, scripts or CI never takes `conveyor-dev` over. Once `conveyor-dev` is
+this worktree's build every ship runs `dev-install.sh`: cargo's freshness check makes it cheap
+when nothing changed, and it rebuilds after a merge of `main` that no diff of the commit would
+show. Embedding a file from a directory `scripts/feeds-binary.sh` lists into the binary means taking
+that directory off the list in the script.

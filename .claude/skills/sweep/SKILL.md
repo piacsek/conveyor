@@ -7,7 +7,7 @@ description: Run the periodic sweep of conveyor's phase hurdles and time-and-tok
 
 The sweep reads what the phases since the last sweep wrote down (`## Hurdles` in each
 `plans/phase-N-*.md`, the rows of `plans/metrics.md`) and turns what keeps going wrong into a
-change. "The sweep" and "Hurdles" in the root `AGENTS.md` are the rules; read them first. The
+change. "The sweep" and "Hurdles" in `docs/process.md` are the rules; read them first. The
 script counts; the judgment below is yours, and every decision is the user's.
 
 ## 1. Gather
@@ -21,7 +21,7 @@ script counts; the judgment below is yours, and every decision is the user's.
 3. Read the sweep before this one (the newest `### Sweep`), if any: what it decided and
    which rules it added.
 4. For every metrics row the report lists under "Empty cells" with Ready, Merged or Released
-   empty, read them from GitHub with the commands under "Time and tokens" in `AGENTS.md`.
+   empty, read them from GitHub with the commands under "Time and tokens" in `docs/process.md`.
    What cannot be read stays `unknown`; never estimate a time.
 
 ## 2. Analyse
@@ -55,7 +55,7 @@ A proposal is one of:
 - **Backlog**: one line for the `PLAN.md` backlog.
 - **Issue**: title and body for a GitHub issue (public repository: no employer data, see
   "This repository is public").
-- **Decline**: why it is accepted as is; a lasting decline may belong in "Known limits".
+- **Decline**: why it is accepted as is; a lasting decline may belong in `docs/known-limits.md`.
 
 Then ask the user which proposals to take (AskUserQuestion, multi-select, at most four per
 question). Never apply a proposal the user did not take.

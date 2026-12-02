@@ -6,7 +6,7 @@ not backfilled. Times are UTC. Each token figure says where it came from: `measu
 counts like fresh input is not known), `estimated` names its source, and what nobody can read is
 `unknown`. The builder writes its row before `gh pr ready`; the ready, merged and released cells
 cannot be known on the branch, so the next phase's first ship fills them in from GitHub (see
-"Time and tokens" in `AGENTS.md`). `End` is the release, or the merge with "no release" for a
+"Time and tokens" in `docs/process.md`). `End` is the release, or the merge with "no release" for a
 branch that feeds nothing into the binary.
 
 | Phase | PR | Start | Draft PR | Clean review | Ready | Merged | Released | Start → end | Rounds | Builder | Claude reviewer | Codex reviewer | Orchestrator | Notes |

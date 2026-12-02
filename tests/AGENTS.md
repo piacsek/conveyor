@@ -2,6 +2,23 @@
 
 What has gone wrong in the tests before, and how the suites are set up to avoid it. Rules and working agreements are in the root `AGENTS.md`.
 
+## Layout
+
+```
+tests/cli.rs       runs the real binary; TUI tests drive run() with a TestBackend
+tests/e2e/         the `#[ignore]` end-to-end tests: the real binary under tmux, a `gh` shim first on PATH
+tests/scripts/     runs the scripts themselves in scratch repositories (below)
+tests/support/     the shared builders and helpers; the one place `#[allow(dead_code)]` may sit
+tests/readme.rs    the README's shape and its key table
+tests/plans.rs     the plan files, their index and their metrics rows
+tests/layout.rs    every path the Layout block of a guide names exists
+tests/agents_size.rs the root AGENTS.md under its cap, its Layout lines short, a CLAUDE.md beside every guide
+tests/toolchain.rs one Rust version everywhere
+tests/source_size.rs no Rust file over 700 lines
+tests/stage_dispatch.rs no match on a Stage in src/app/ outside src/app/stages/mod.rs
+tests/dead_code.rs no unused `pub` item
+```
+
 ## Testing traps hit so far
 
 - **A test must be able to fail for the bug it names.** Pick data where the wrong behaviour
