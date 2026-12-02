@@ -29,9 +29,11 @@ was built first and the sweep written once it merged.
   alternating runs of `first: 10` took 4.80 s without it and 4.92 s with it on average.
 - A merge-group check runs on the merge group's commit, not the head, so a kicked pull request's
   own checks stay green in `statusCheckRollup`.
-- Unverified (no merge queue to write to): which `mergeStateStatus` GitHub reports for a pull
-  request ready to join a queue, and whether `autoMergeRequest` survives a kick. The watch
-  re-adds after a kick whatever auto-merge reads, so the second does not matter.
+- Read by the orchestrator on a live merge queue (no names kept): on a merge-queue base,
+  approved and green pull requests read `mergeStateStatus` `CLEAN` or `BEHIND`; `BLOCKED`
+  appeared only with `reviewDecision` `REVIEW_REQUIRED`; a queued entry read `CLEAN`.
+- Unverified (no merge queue to write to): whether `autoMergeRequest` survives a kick. The
+  watch re-adds after a kick whatever auto-merge reads, so it does not matter.
 
 ## Decided
 
