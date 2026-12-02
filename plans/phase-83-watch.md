@@ -1,0 +1,145 @@
+# Phase 83: watch a pull request, conveyor reruns its flaky checks until they pass (#164)
+
+## Context
+
+Issue #164, the owner's. Babysitting a flaky check means coming back to press `S f` after every
+failed run. This phase adds `w` to the My PRs `S` popup: a watched pull request gets its failed
+runs rerun on each refresh, within a budget, and the watch ends on its own when rerunning no
+longer makes sense. The follow-up #165 (merge on green, re-add to the merge queue) is not built
+here; the watch keeps what it needs for it (the pull request's repo, number, head and tab).
+
+## Verified facts (2026-12-02, at `e953ef2`)
+
+- `w` is no Normal-mode key (`src/app/keymap.rs`: `q Esc 1-9 / ? c p b y Y r R d L S H z l h j
+  k G g` and the configurable tab keys); `config::Key::parse` refuses only Normal-mode keys, so
+  a user may bind `next_tab = "w"`, which still never reaches the popup (it has its own arm).
+- `PullRequest::rerunnable_runs` gives the runs `f` reruns; `rerun_offer`/`send_rerun` start a
+  `WriteKind::Rerun` write, `receive_rerun` marks the card on a failure, refreshes the column and
+  `follow_up_prs` reloads My PRs 10 s later.
+- The My PRs query has no `state`: a merged or closed pull request is only seen by leaving an
+  `is:open` query. `[[prs.tab]]` queries are the user's, so one without `is:open` keeps it.
+- `refresh::spawn` for My PRs sweeps every tab while `background_tabs` is on (the default); off,
+  only the tab last asked for (`Ask::Watch`) is fetched on the interval, and `Ask::Once(tab)`
+  fetches a tab once without moving the watched one.
+- `Write`, `Failure` and the busy spinner are per row key (`column::pull_key`), across tabs.
+- Under `--demo`, `Demo` refuses every write, so a rerun from a watch would fail and end it.
+
+## Decided
+
+Given by the orchestrator:
+
+1. `w` in the My PRs `S` popup toggles `watch` / `unwatch`. Watch asks `y` in the confirm
+   dialog (`watch #N <title>?`), rechecked through `App::reconfirm` like `m`; unwatch acts on the
+   letter. Offered in My PRs only. Dim with a reason on a draft (`#N is a draft`), a queued
+   pull request (`#N is in the merge queue`) and a merged or closed one (`#N is merged`, `#N is
+   closed`).
+2. In memory only (quitting ends it), keyed by the row key and pinned to the head it started on.
+3. On each My PRs result for the watched pull request: checks still running → wait; failed
+   with rerunnable runs and budget left → send the rerun `f` sends, one retry per rerun sent
+   however many runs; all green → keep watching (merging is #165).
+4. `prs.watch_retries`, default 5.
+5. The watch ends with a footer line, and a failure mark where it is a failure, on the states
+   in the table below.
+6. The card: a cyan (`style::ACCENT`) eye after the pull request icon, U+F441 under `icons =
+   "nerd"`, `◉` otherwise.
+7. The watched pull request's tab keeps refreshing while another tab is on screen.
+8. The eye shows in `docs/details.png` and `docs/plain.png`.
+
+Decided by the builder (smallest option, reversible by a later pull request):
+
+- The popup labels are `watch` and `unwatch`, like the other one-word labels; the footer says
+  `watching #N` and `stopped watching #N` (`stopped watching #N: <reason>` when it ends itself).
+- While anything still runs, the watch waits even when another run already failed: the failed
+  runs are rerun together once the rest settle, so one retry covers them all.
+- A rerun the watch sent quiets the watch for `FOLLOW_UP` (10 s) after its answer: the first
+  refresh after a rerun often still lacks the rerun's checks (`src/app/AGENTS.md`, `u` bullet).
+  It also waits while any write on the pull request is in flight (its own rerun or a key).
+- A rerun that timed out (`may be rerunning`) does not end the watch: it may have happened, as
+  for every write. A rerun where any run failed ends it; the rerun's own mark stays on the card.
+- Ending on a push, on leaving the query and on a merge or close is not a failure: footer only.
+  Conflicts, changes requested, an exhausted budget and a failing check with nothing to rerun
+  mark the card (`! watch failed: <reason>`).
+- All green says so through the card's own `✓` beside the eye; no extra line (#165 will act on
+  it).
+- `watch_retries = 0` is allowed: the watch then reruns nothing and ends at the first failure.
+  Nothing named breaks with any `u32`, so `src/config/values.rs` refuses nothing for it; TOML
+  refuses a negative value or one past `u32` itself.
+- `state` is added to the pull request query, so a merged or closed pull request a query
+  without `is:open` still lists ends the watch and dims `w`.
+- A watch belongs to the tab it was started in: only that tab's results judge it, so another
+  tab whose query does not hold the pull request does not end it. The eye shows on every tab
+  that lists the row, like the busy spinner.
+- Keeping the tab fresh: with `background_tabs` on, every tab is already swept on the interval,
+  so nothing is added. With it off, a watch whose tab is not on screen asks `Ask::Once` for it
+  every `refresh_secs` from the tick (`Request::RefreshOnce`), so `src/refresh.rs` does not
+  change.
+- Starting a watch asks a refresh of its tab, so the first judgement uses fresh rows.
+- The help's `S` line and the README key table gain `watch`.
+- Screenshots: `scripts/screenshots.sh` presses `S w y` on the first demo card (its `e2e` check
+  runs forever in the demo, so the watch waits and never writes) before the `details` and
+  `plain` shots.
+
+## Design
+
+- `src/app/actions/watch.rs`: `WatchTarget { number, repo, title, head_oid }`, `Choice::Watch`,
+  `Choice::Unwatch`, `Pending::Watch`, and `Watch { target, tab, retries, rerun, quiet_until,
+  ask_at }` in `App::watches`. `Context` carries the watched keys so `PrsStage::offers` builds
+  the toggle.
+- `App::receive` judges the watches of `(Stage::Prs, tab)` after the rows land (`Ok` only) and
+  queues what to send in an outbox `run()` drains after every input; the tick does the same for
+  the hidden-tab refresh.
+- The rerun goes through the same `start_write`/`Action::Rerun` path as `f`, with the stage and
+  tab of the watch, not of the focus; `receive_rerun` tells the watch how its rerun went.
+- `pr_row` takes `watched`; `card()` takes a list of icons instead of one.
+
+### States
+
+| External state on a result of the watch's tab | What conveyor does | Card and footer |
+| --- | --- | --- |
+| A check still running (rollup or any check pending) | waits | eye; check glyph `●` |
+| All finished, a failure with rerunnable runs, budget left | sends the rerun, one retry | eye; spinner and `rerunning…`; footer `rerunning #N…` |
+| A rerun of the watch in flight, or any write on the row | waits | eye; spinner |
+| Within 10 s after its rerun answered | waits | eye |
+| All finished, failures rerunnable, budget used up | ends | no eye; `! watch failed: still failing after N reruns`; footer `stopped watching #N: still failing after N reruns` |
+| All finished, a failure with nothing rerunnable (a status, another app) | ends | no eye; `! watch failed: a failing check cannot be rerun`; footer the same reason |
+| All green, or no checks | keeps watching | eye; `✓` |
+| Head sha differs from the pinned one | ends | no eye; footer `stopped watching #N: new commits were pushed` |
+| `mergeStateStatus` `DIRTY` | ends | `! watch failed: has conflicts with its base`; footer the same |
+| `reviewDecision` `CHANGES_REQUESTED` | ends | `! watch failed: changes were requested`; footer the same |
+| `reviewDecision` `REVIEW_REQUIRED` | keeps going | eye |
+| `state` `MERGED` / `CLOSED` | ends | footer `stopped watching #N: it was merged` / `it was closed` |
+| Not in the tab's rows any more | ends | footer `stopped watching #N: it left My PRs` |
+| The rerun the watch sent failed (any run) | ends | the rerun's own mark (`! rerun failed: …`); footer `stopped watching #N: its rerun failed` |
+| The rerun timed out | keeps watching (quiet 10 s) | `! may be rerunning` |
+| `w` (unwatch) | ends | footer `stopped watching #N` |
+
+### What it reads from outside conveyor
+
+| Read | Missing | Changed in between | Shared |
+| --- | --- | --- | --- |
+| The watched tab's results while another tab is on screen | with `background_tabs` off, asked once per `refresh_secs` from the tick | judged on each result | the same fetcher; a one-off waits behind the one running |
+| The pull request leaving the query | the watch ends, footer only | — | other tabs keep their own rows |
+| A refresh failing | nothing judged; the watch keeps waiting | the next result judges it | the column's own error shows as today |
+| `gh run rerun` | the rerun's failure ends the watch | — | the `rerun worker`, one rerun after another |
+
+### Drawn text
+
+| Case | The title line |
+| --- | --- |
+| Narrowest column | the eye takes two cells (glyph and space) like the pull request icon; the title is cut one cell earlier with `…`, measured in cells |
+| CJK title | measured in display width; the eye is one cell, so the right-aligned age stays in place |
+
+## Tasks
+
+1. The plan, the metrics backfill and this phase's rows.
+2. `prs.watch_retries` in the config and `conveyor config`.
+3. `state` on the pull request.
+4. `w` in the popup: offers, confirm, unwatch, footer.
+5. The judgement on each result, the rerun, its answer, the end states and marks.
+6. The hidden tab's refresh.
+7. The eye on the card.
+8. Help, README, `src/app/AGENTS.md`, `src/ui/AGENTS.md`, screenshots, the fragment.
+
+## Outcome
+
+## Hurdles
