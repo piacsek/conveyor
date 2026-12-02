@@ -142,4 +142,20 @@ Decided by the builder (smallest option, reversible by a later pull request):
 
 ## Outcome
 
+- `w` in the My PRs `S` popup watches and unwatches; the watch reruns failed runs through the
+  `f` write, judged on each result of its own tab, and ends on every state of the table above.
+  `prs.watch_retries` (default 5) is in `conveyor config` and the README's config block.
+- The pull request query reads `state`, so a merged or closed pull request a query without
+  `is:open` still lists ends the watch and dims `w`.
+- `card()` takes a list of icons; the eye is `style::eye`. The help's `S` line and the README
+  key table gain `watch`.
+- `scripts/screenshots.sh` watches `#4821` (`j S w y`) before the `details` and `plain` shots;
+  the first demo card is the queued `#4827`, which `w` refuses. `docs/demo.gif` was recorded
+  again, since its `S` popup gained the `w` line.
+- Tests: `tests/watch/` (popup, judgement, tabs, card), `tests/cli.rs` (the key in `conveyor
+  config`), `tests/parse_prs.rs` (`state`), the help and two snapshots.
+
 ## Hurdles
+
+- `process` The worktree was created before the sweep (#166) merged; nothing was pushed yet, so it was fast-forwarded to `origin/main` before the first push → none
+- `tooling` The first screenshot run watched the queued first demo card, which `w` refuses, so no eye showed; the keys now select `#4821` first → code
