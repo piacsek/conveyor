@@ -246,12 +246,16 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   with the row's `context` and `namespace`, copied from `[[repo.deploy.env]]` by the fetch, so a
   row whose kubectl failed still offers it. `run()` hands it to `Opener::k9s`, not a worker,
   because it owns the terminal, then clears the terminal so the next draw repaints everything.
-  `SystemOpener::k9s` takes `events::TERMINAL`, leaves raw mode and the alternate screen, runs
+  `SystemOpener::k9s` pauses `events::TERMINAL`, leaves raw mode and the alternate screen, saves
+  the cooked mode with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
-  kubeconfig) with the terminal inherited, then enters both again through crossterm, not
+  kubeconfig) with the terminal inherited, spawned under `sources::spawning()`, puts the saved
+  mode back (a k9s killed in raw mode left the shell raw after conveyor quit), then enters raw
+  mode and the alternate screen again through crossterm, every step tried, not
   `ratatui::init()`, which would stack a panic hook that restores the terminal on a worker's
-  caught panic. The events thread reads through `events::Gated`, which holds the same lock
-  around each poll and its read, so it never reads k9s's keys (a `q` meant for k9s once quit
+  caught panic. The events thread reads through `events::Gated`, which waits while the gate is
+  paused and marks each poll and its read, so a pause waits only for the poll in flight (a plain
+  mutex is not fair: the events thread took it back for seconds) and k9s's keys are never read (a `q` meant for k9s once quit
   conveyor in the e2e test without it). Fetches keep running and are drawn on return. The
   footer says `k9s not found on PATH`, `k9s exited with <code>` or `k9s stopped by a signal`;
   `DemoOpener` refuses with `demo: k9s is not run`.

@@ -2,12 +2,13 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io;
 use std::rc::Rc;
-use std::sync::{Mutex, mpsc};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::Input;
-use conveyor::events::{Clock, EventSource, Gated, forward};
+use conveyor::events::{Clock, EventSource, Gate, Gated, forward};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 #[test]
@@ -106,12 +107,12 @@ fn a_crash_in_the_events_loop_is_forwarded_as_an_error_that_ends_the_app() {
 
 #[test]
 fn a_held_gate_keeps_the_events_thread_from_reading_until_it_is_released() {
-    static GATE: Mutex<()> = Mutex::new(());
-    let held = GATE.lock().unwrap();
+    static GATE: Gate = Gate::new();
+    let held = GATE.pause();
     let (tx, rx) = mpsc::channel();
 
     thread::spawn(move || {
-        let mut gated = Gated::new(Ready::default(), &GATE);
+        let mut gated = Gated::new(Ready, &GATE);
         let ready = gated.poll(Duration::from_millis(250)).unwrap();
         let _ = tx.send((ready, gated.read().unwrap()));
     });
@@ -124,15 +125,35 @@ fn a_held_gate_keeps_the_events_thread_from_reading_until_it_is_released() {
 }
 
 #[test]
-fn the_event_a_poll_finds_is_read_while_the_gate_is_still_held() {
-    static GATE: Mutex<()> = Mutex::new(());
-    let mut gated = Gated::new(Ready { gate: Some(&GATE) }, &GATE);
+fn a_pause_takes_the_terminal_within_one_poll_and_no_poll_starts_while_paused() {
+    static GATE: Gate = Gate::new();
+    let polls = Arc::new(AtomicUsize::new(0));
+    thread::spawn({
+        let polls = polls.clone();
+        move || {
+            let mut gated = Gated::new(Slow { polls }, &GATE);
+            loop {
+                let _ = gated.poll(Duration::from_millis(250));
+            }
+        }
+    });
+    thread::sleep(Duration::from_millis(50));
+    let mut slowest = Duration::ZERO;
+    let mut polled_while_paused = 0;
 
-    gated.poll(Duration::from_millis(250)).unwrap();
-    let event = gated.read().unwrap();
+    for _ in 0..5 {
+        let asked = Instant::now();
+        let paused = GATE.pause();
+        slowest = slowest.max(asked.elapsed());
+        let before = polls.load(Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(200));
+        polled_while_paused += polls.load(Ordering::SeqCst) - before;
+        drop(paused);
+        thread::sleep(Duration::from_millis(20));
+    }
 
-    assert_eq!(event, press('k'));
-    assert!(GATE.try_lock().is_ok());
+    assert!(slowest < Duration::from_millis(600), "{slowest:?}");
+    assert_eq!(polled_while_paused, 0);
 }
 
 fn forwarded(script: Vec<(u64, Event)>) -> Vec<io::Result<Input>> {
@@ -230,10 +251,7 @@ thread_local! {
     static START: Instant = Instant::now();
 }
 
-#[derive(Default)]
-struct Ready {
-    gate: Option<&'static Mutex<()>>,
-}
+struct Ready;
 
 impl EventSource for Ready {
     fn poll(&mut self, _: Duration) -> io::Result<bool> {
@@ -241,9 +259,22 @@ impl EventSource for Ready {
     }
 
     fn read(&mut self) -> io::Result<Event> {
-        if self.gate.is_some_and(|gate| gate.try_lock().is_ok()) {
-            return Err(io::Error::other("read while the gate was free"));
-        }
+        Ok(press('k'))
+    }
+}
+
+struct Slow {
+    polls: Arc<AtomicUsize>,
+}
+
+impl EventSource for Slow {
+    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+        self.polls.fetch_add(1, Ordering::SeqCst);
+        thread::sleep(timeout);
+        Ok(false)
+    }
+
+    fn read(&mut self) -> io::Result<Event> {
         Ok(press('k'))
     }
 }

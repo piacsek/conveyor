@@ -2,13 +2,13 @@ use std::io;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::PoisonError;
 
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{EnterAlternateScreen, enable_raw_mode};
 
 use crate::app::K9sTarget;
 use crate::events::TERMINAL;
+use crate::sources::spawning;
 
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
@@ -100,8 +100,40 @@ pub fn k9s_command(target: &K9sTarget) -> Command {
     command
 }
 
+fn terminal_mode() -> io::Result<String> {
+    let output = {
+        let _alone = spawning();
+        Command::new("stty")
+            .arg("-g")
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?
+    }
+    .wait_with_output()?;
+    check("stty", output.status)?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+fn set_terminal_mode(mode: &str) -> io::Result<()> {
+    if mode.is_empty() {
+        return Ok(());
+    }
+    let status = Command::new("stty")
+        .arg(mode)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    check("stty", status)
+}
+
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
-    let status = command.status().map_err(|err| not_found("k9s", err))?;
+    let mut child = {
+        let _alone = spawning();
+        command.spawn().map_err(|err| not_found("k9s", err))?
+    };
+    let status = child.wait()?;
     match status.code() {
         Some(0) => Ok(()),
         Some(code) => Err(io::Error::other(format!("k9s exited with {code}"))),
@@ -137,12 +169,16 @@ impl Opener for SystemOpener {
     }
 
     fn k9s(&self, target: &K9sTarget) -> io::Result<()> {
-        let _held = TERMINAL.lock().unwrap_or_else(PoisonError::into_inner);
-        ratatui::try_restore()?;
-        let ran = run_k9s(&mut k9s_command(target));
-        enable_raw_mode()?;
-        execute!(io::stdout(), EnterAlternateScreen)?;
-        ran
+        let _paused = TERMINAL.pause();
+        let left = ratatui::try_restore();
+        let (cooked, ran) = match &left {
+            Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
+            Err(_) => (Ok(String::new()), Ok(())),
+        };
+        let restored = cooked.and_then(|mode| set_terminal_mode(&mode));
+        let raw = enable_raw_mode();
+        let screen = execute!(io::stdout(), EnterAlternateScreen);
+        left.and(ran).and(restored).and(raw).and(screen)
     }
 }
 

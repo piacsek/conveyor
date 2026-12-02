@@ -50,16 +50,23 @@ k9s on that environment's pods and takes it back when k9s quits.
    same OS seam, already passed to `run()`, so no new parameter. `run()` calls it, puts an error
    in the footer, then `terminal.clear()` so the next draw repaints everything. Tests use
    `FakeOpener`, which records the target; `DemoOpener` refuses.
-4. `SystemOpener::k9s`: take the events gate, `ratatui::try_restore()`, run k9s with the
-   terminal inherited, then enable raw mode and enter the alternate screen again through
+4. `SystemOpener::k9s`: pause the events gate, `ratatui::try_restore()`, save the cooked
+   terminal mode (`stty -g`), run k9s with the terminal inherited (spawned under
+   `sources::spawning()`, like every long-lived child), put the saved mode back (k9s killed in
+   raw mode would otherwise become the "original" mode that conveyor's last restore returns to),
+   then enable raw mode and enter the alternate screen again through
    crossterm (not `ratatui::init()`: it stacks a panic hook that restores the terminal, which
    would undo `crash.rs` leaving the terminal alone on a worker's caught panic), release the gate.
+   Every step back is attempted and the first error is reported.
    Spawning and judging the exit status is `open::run_k9s(program, target)`, testable without a
    terminal; the handover itself is proved by an e2e test under tmux.
-5. The events gate: `events::TERMINAL`, a static mutex, and `events::Gated`, an `EventSource`
-   that holds it around each `poll` and the `read` that follows (a ready event is read under the
-   same lock and kept for `read`). `main` wraps `Crossterm` in it. `SystemOpener::k9s` takes the gate
-   before leaving the terminal, so the events thread stops at its next poll (at most 250 ms)
+5. The events gate: `events::TERMINAL`, a `Gate` (a pause flag and a reading flag under one
+   mutex and condvar), and `events::Gated`, an `EventSource` that marks each `poll` and the
+   `read` that follows as reading and waits while paused. `main` wraps `Crossterm` in it.
+   `SystemOpener::k9s` pauses the gate before leaving the terminal: no new poll starts and the
+   pause waits only for the poll in flight. A plain mutex was the first cut; it is not fair, and
+   the events thread took it back within microseconds of each poll, so the handover waited
+   seconds while keys were still read (review round 1). The events thread stops at its next poll (at most 250 ms)
    and never reads k9s's keys. Ticks pause too; the first tick after k9s exits catches the
    clock up.
 6. Fetches keep running while k9s is open. Their inputs queue on the channel and are drawn on
@@ -80,6 +87,7 @@ k9s on that environment's pods and takes it back when k9s quits.
 | k9s not on `PATH` | the screen flashes once (the terminal was already handed over); footer: `k9s not found on PATH` |
 | k9s exits non-zero (bad context, k9s's own error) | conveyor comes back; footer: `k9s exited with <code>`; the reason is in k9s's own log |
 | k9s killed by a signal | conveyor comes back; footer: `k9s stopped by a signal` |
+| k9s dies with the terminal raw (`kill -9`, a crash) | the saved cooked mode is put back before conveyor re-enters raw mode, so quitting conveyor leaves the shell cooked |
 | `--demo` | footer: `demo: k9s is not run`; the terminal is never left |
 | A fetch lands while k9s is open | drawn when conveyor comes back |
 | The terminal is resized while k9s is open | the first draw after k9s reads the new size |
@@ -108,7 +116,7 @@ k9s on that environment's pods and takes it back when k9s quits.
    message go.
 3. Choosing it calls `Opener::k9s` from `run()` with the right target and clears the terminal;
    a failure lands in the footer; `--demo` refuses.
-4. The events gate: `Gated` stops reading while `TERMINAL` is held.
+4. The events gate: `Gated` stops reading while `TERMINAL` is paused, and a pause is prompt.
 5. `run_k9s`: the arguments, `not found`, the exit code, the signal; `SystemOpener::k9s` leaves
    the terminal, runs it, comes back (e2e under tmux with a `k9s` shim).
 6. Docs: `src/app/AGENTS.md` (the action and the `k` exception), `README.md` (k9s under

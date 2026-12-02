@@ -1,4 +1,4 @@
-use conveyor::app::{K9sTarget, Stage};
+use conveyor::app::Stage;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::tall;
@@ -82,13 +82,10 @@ fn k_in_the_popup_hands_the_environment_to_k9s() {
     ]))
     .unwrap();
 
-    assert_eq!(
-        h.opener.k9s_targets(),
-        vec![K9sTarget {
-            context: "ctx-prod".to_string(),
-            namespace: "web".to_string(),
-        }]
-    );
+    let targets = h.opener.k9s_targets();
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].context, "ctx-prod");
+    assert_eq!(targets[0].namespace, "web");
     assert!(!h.screen().contains("Manage prod"), "{}", h.screen());
 }
 

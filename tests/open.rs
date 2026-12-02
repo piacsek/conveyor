@@ -66,28 +66,25 @@ fn the_demo_never_runs_k9s() {
 fn k9s_opens_on_the_pods_of_the_context_and_namespace() {
     let command = k9s_command(&target("ctx-prod", "web"));
 
+    let args: Vec<_> = command.get_args().collect();
     assert_eq!(command.get_program(), "k9s");
-    assert_eq!(
-        command.get_args().collect::<Vec<_>>(),
-        [
-            "--context",
-            "ctx-prod",
-            "--namespace",
-            "web",
-            "--command",
-            "pods"
-        ]
-    );
+    assert_eq!(args.len(), 6);
+    assert_eq!(args[0], "--context");
+    assert_eq!(args[1], "ctx-prod");
+    assert_eq!(args[2], "--namespace");
+    assert_eq!(args[3], "web");
+    assert_eq!(args[4], "--command");
+    assert_eq!(args[5], "pods");
 }
 
 #[test]
 fn an_empty_context_or_namespace_leaves_its_flag_to_the_kubeconfig() {
     let command = k9s_command(&target("", ""));
 
-    assert_eq!(
-        command.get_args().collect::<Vec<_>>(),
-        ["--command", "pods"]
-    );
+    let args: Vec<_> = command.get_args().collect();
+    assert_eq!(args.len(), 2);
+    assert_eq!(args[0], "--command");
+    assert_eq!(args[1], "pods");
 }
 
 #[test]

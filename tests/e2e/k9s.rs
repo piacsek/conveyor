@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use super::{Server, deploy_config, dispatching_shim, kubectl_shim};
+use super::{Server, deploy_config, dispatching_shim, kubectl_shim, wait_for_file_line};
 
 #[test]
 #[ignore]
@@ -10,7 +10,13 @@ fn s_then_k_hands_the_terminal_to_k9s_and_takes_it_back_when_k9s_quits() {
     let home = tempfile::tempdir().unwrap();
     let path = dispatching_shim(home.path());
     kubectl_shim(home.path());
-    k9s_shim(home.path());
+    let dir = home.path().display();
+    k9s_shim(
+        home.path(),
+        &format!(
+            "echo \"$*\" > '{dir}/k9s.args'\necho 'K9S IS RUNNING'\nsleep 1\nread line\necho \"$line\" > '{dir}/k9s.read'"
+        ),
+    );
     let config = deploy_config(home.path());
     let server = Server::sized("k9s", "26");
     server.respawn(
@@ -41,15 +47,43 @@ fn s_then_k_hands_the_terminal_to_k9s_and_takes_it_back_when_k9s_quits() {
     server.wait_for_screen("focus column");
 }
 
-fn k9s_shim(home: &Path) {
+#[test]
+#[ignore]
+fn a_k9s_killed_in_raw_mode_leaves_the_shell_cooked_after_conveyor_quits() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    k9s_shim(home.path(), "stty raw -echo\nkill -9 $$");
+    let config = deploy_config(home.path());
+    let stty = home.path().join("stty.txt");
+    let server = Server::sized("k9s-raw", "26");
+    server.respawn_with_args(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        "/bin/sh",
+        &[
+            "-c",
+            &format!("\"$0\"; stty -a > {}", stty.display()),
+            env!("CARGO_BIN_EXE_conveyor"),
+        ],
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    server.wait_for_screen("k9s stopped by a signal");
+    server.send_keys(&["q"]);
+    let modes = wait_for_file_line(&stty, "icanon");
+    let words: Vec<&str> = modes.split_whitespace().collect();
+
+    assert!(words.contains(&"icanon"), "{modes}");
+    assert!(words.contains(&"echo"), "{modes}");
+}
+
+fn k9s_shim(home: &Path, script: &str) {
     let k9s = home.join("bin").join("k9s");
-    let dir = home.display();
-    fs::write(
-        &k9s,
-        format!(
-            "#!/bin/sh\necho \"$*\" > '{dir}/k9s.args'\necho 'K9S IS RUNNING'\nsleep 1\nread line\necho \"$line\" > '{dir}/k9s.read'\n"
-        ),
-    )
-    .unwrap();
+    fs::write(&k9s, format!("#!/bin/sh\n{script}\n")).unwrap();
     fs::set_permissions(&k9s, fs::Permissions::from_mode(0o755)).unwrap();
 }
