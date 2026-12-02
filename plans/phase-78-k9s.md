@@ -52,14 +52,16 @@ k9s on that environment's pods and takes it back when k9s quits.
    does it call `terminal.clear()` and drop every key until `Input::Resumed`. Tests use
    `FakeOpener`, which records the target; `DemoOpener` refuses without leaving.
 4. `SystemOpener::k9s`, in order: stop the events thread (`events::suspend`: a stop flag the loop
-   checks before each poll, the thread joined, then crossterm's pending events drained), leave
-   raw mode and the alternate screen, save the mode of `/dev/tty` (`stty -g` with it as stdin;
-   skipped when there is no `/dev/tty`), ignore SIGINT and SIGQUIT as system(3) does (through
-   `signal-hook`, already in the tree under crossterm, since `unsafe` is forbidden), run k9s
-   under `sources::spawning()`, put the signals and the saved mode back, enter raw mode and the
-   alternate screen through crossterm (not `ratatui::init()`: it stacks a panic hook that
-   restores the terminal, undoing `crash.rs` leaving it alone on a worker's caught panic), and
-   start a fresh events thread, which sends `Input::Resumed` first. Every step back is attempted
+   checks before each poll, the thread joined, then crossterm's pending events drained), ignore
+   SIGINT and SIGQUIT as system(3) does (through `signal-hook`, already in the tree under
+   crossterm, since `unsafe` is forbidden) for as long as the terminal is cooked, leave raw mode
+   and the alternate screen, save the mode of `/dev/tty` (`stty -g` with it as stdin; skipped
+   when there is no `/dev/tty`), run k9s, put the saved mode back (both `stty` calls and k9s
+   spawned under `sources::spawning()`), enter raw mode and the alternate screen through
+   crossterm (not `ratatui::init()`: it stacks a panic hook that restores the terminal, undoing
+   `crash.rs` leaving it alone on a worker's caught panic), put the signals back, drain
+   crossterm's pending events again, and start a fresh events thread, which sends
+   `Input::Resumed` first. Every step back is attempted
    and the first error is reported. `open::run_k9s` spawns and judges the exit status without a
    terminal; the handover itself is proved by e2e tests under tmux.
 5. History of the handover. Round 1 replaced a plain mutex around each poll (not fair: the
@@ -68,7 +70,9 @@ k9s on that environment's pods and takes it back when k9s quits.
    mechanism (keys read before the pause, Ctrl-C during k9s's start killing conveyor, `stty` on
    the wrong terminal, a clear after a refusal), so by "two strikes, then redesign" the gate went
    and the events thread is stopped and restarted instead: nothing on the poll path is shared
-   with the handover any more. Ticks stop too; the first tick after k9s catches the clock up.
+   with the handover any more. Round 3 closed the window's two edges: keys left in the tty as k9s
+   quits are drained, and the signals are ignored for the whole cooked span, `stty` included.
+   Ticks stop too; the first tick after k9s catches the clock up.
 6. Fetches keep running while k9s is open. Their inputs queue on the channel and are drawn on
    return. `gh` and `kubectl` never inherit the terminal (`src/sources/AGENTS.md`), so they do
    not write over k9s.
@@ -90,6 +94,8 @@ k9s on that environment's pods and takes it back when k9s quits.
 | k9s dies with the terminal raw (`kill -9`, a crash) | the saved cooked mode is put back before conveyor re-enters raw mode, so quitting conveyor leaves the shell cooked |
 | Ctrl-C or Ctrl-\ before k9s takes the terminal (a slow start) | k9s gets the signal, conveyor ignores it and comes back; footer: `k9s stopped by a signal` |
 | Keys typed between `k` and the handover | dropped: they were meant for k9s |
+| Keys left in the tty as k9s quits (a second `q` or Ctrl-C) | drained before the fresh events thread starts: they were meant for k9s |
+| Ctrl-C while the shell mode is saved or put back | ignored like during k9s; a `stty` it kills shows `stty exited with …` in the footer |
 | No `/dev/tty` | the mode is neither saved nor put back |
 | `--demo` | footer: `demo: k9s is not run`; the terminal is never left, nothing is cleared and no key is dropped |
 | A fetch lands while k9s is open | drawn when conveyor comes back |

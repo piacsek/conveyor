@@ -46,17 +46,22 @@ pub fn suspend() -> Suspended {
     };
     events.stop.store(true, Ordering::SeqCst);
     let _ = events.thread.join();
+    drain();
+    Suspended(Some(events.tx))
+}
+
+fn drain() {
     while event::poll(Duration::ZERO).unwrap_or(false) {
         if event::read().is_err() {
             break;
         }
     }
-    Suspended(Some(events.tx))
 }
 
 impl Drop for Suspended {
     fn drop(&mut self) {
         if let Some(tx) = self.0.take() {
+            drain();
             let _ = tx.send(Ok(Input::Resumed));
             start(tx);
         }

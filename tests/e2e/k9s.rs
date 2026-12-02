@@ -109,6 +109,77 @@ fn ctrl_c_while_k9s_starts_stops_k9s_and_leaves_conveyor_running() {
     assert!(screen.contains("Deployed api (2)"), "{screen}");
 }
 
+#[test]
+#[ignore]
+fn a_key_left_over_when_k9s_quits_does_not_reach_conveyor() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    k9s_shim(home.path(), "echo 'K9S IS RUNNING'\nread line");
+    let config = deploy_config(home.path());
+    let server = Server::sized("k9s-left-over", "26");
+    server.respawn(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        env!("CARGO_BIN_EXE_conveyor"),
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    server.wait_for_screen("K9S IS RUNNING");
+    let sent = server
+        .tmux(&["send-keys", "x", "Enter", "q"])
+        .status()
+        .unwrap();
+    server.wait_for_screen("Deployed api (2)");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    server.send_keys(&["?"]);
+
+    assert!(sent.success());
+    server.wait_for_screen("focus column");
+}
+
+#[test]
+#[ignore]
+fn ctrl_c_while_the_shell_mode_is_put_back_leaves_conveyor_running() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    k9s_shim(home.path(), "exit 0");
+    let restoring = home.path().join("stty.restoring");
+    let stty = home.path().join("bin").join("stty");
+    fs::write(
+        &stty,
+        format!(
+            "#!/bin/sh\n/bin/stty \"$@\"\n[ \"$1\" = -g ] && exit 0\necho restoring > '{}'\nsleep 3\n",
+            restoring.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&stty, fs::Permissions::from_mode(0o755)).unwrap();
+    let config = deploy_config(home.path());
+    let server = Server::sized("k9s-stty-ctrl-c", "26");
+    server.respawn(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        env!("CARGO_BIN_EXE_conveyor"),
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    wait_for_file_line(&restoring, "restoring");
+    server.send_keys(&["C-c"]);
+    let screen = server.wait_for_screen("stty exited with");
+
+    assert!(screen.contains("Deployed api (2)"), "{screen}");
+}
+
 fn k9s_shim(home: &Path, script: &str) {
     let k9s = home.join("bin").join("k9s");
     fs::write(&k9s, format!("#!/bin/sh\n{script}\n")).unwrap();

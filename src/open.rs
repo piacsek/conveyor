@@ -136,13 +136,16 @@ fn set_terminal_mode(mode: &str) -> io::Result<()> {
     let Some(tty) = terminal() else {
         return Ok(());
     };
-    let status = Command::new("stty")
-        .arg(mode)
-        .stdin(tty)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    check("stty", status)
+    let mut child = {
+        let _alone = spawning();
+        Command::new("stty")
+            .arg(mode)
+            .stdin(tty)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?
+    };
+    check("stty", child.wait()?)
 }
 
 static INTERRUPTS_KILL: OnceLock<Arc<AtomicBool>> = OnceLock::new();
@@ -209,18 +212,16 @@ impl Opener for SystemOpener {
 
     fn k9s(&self, target: &K9sTarget) -> Handover {
         let suspended = events::suspend();
+        let ignored = ignore_interrupts();
         let left = ratatui::try_restore();
         let (cooked, ran) = match &left {
-            Ok(()) => {
-                let cooked = terminal_mode();
-                let _ignored = ignore_interrupts();
-                (cooked, run_k9s(&mut k9s_command(target)))
-            }
+            Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
             Err(_) => (Ok(None), Ok(())),
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
         let screen = execute!(io::stdout(), EnterAlternateScreen);
+        drop(ignored);
         drop(suspended);
         Handover {
             left: true,
