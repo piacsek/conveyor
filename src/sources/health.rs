@@ -21,12 +21,15 @@ struct Window {
 }
 
 impl Window {
-    fn query(&self, repo: &str) -> String {
+    fn query(&self, repo: &str, until: Option<SystemTime>) -> String {
         let updated = match self.to {
             None => format!(">={}", stamp(self.from)),
             Some(to) => format!("{}..{}", stamp(self.from), stamp(to)),
         };
-        format!("repo:{repo} is:pr updated:{updated}")
+        let created = until
+            .map(|until| format!(" created:<={}", stamp(until)))
+            .unwrap_or_default();
+        format!("repo:{repo} is:pr updated:{updated}{created}")
     }
 
     fn split(&self, now: SystemTime) -> Option<(Window, Window)> {
@@ -59,9 +62,11 @@ pub fn fetch_health(
     gh: &impl Github,
     repo: &str,
     since: SystemTime,
+    until: Option<SystemTime>,
     now: SystemTime,
+    still_latest: &dyn Fn() -> bool,
     progress: &mut dyn FnMut(usize, usize),
-) -> Result<Vec<Pull>, Failure> {
+) -> Result<Option<Vec<Pull>>, Failure> {
     let mut unread = vec![Window {
         from: since,
         to: None,
@@ -69,10 +74,13 @@ pub fn fetch_health(
     let mut pulls = BTreeMap::new();
     let mut done = 0;
     while let Some(window) = unread.pop() {
-        let query = window.query(repo);
+        let query = window.query(repo, until);
         let mut after: Option<String> = None;
         let mut pages = 0;
         loop {
+            if !still_latest() {
+                return Ok(None);
+            }
             let mut vars = vec![("q", Variable::from(query.as_str()))];
             if let Some(cursor) = &after {
                 vars.push(("after", Variable::from(cursor.as_str())));
@@ -106,5 +114,5 @@ pub fn fetch_health(
             }
         }
     }
-    Ok(pulls.into_values().collect())
+    Ok(Some(pulls.into_values().collect()))
 }

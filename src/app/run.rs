@@ -78,7 +78,11 @@ where
                 }
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
-            Input::Health(key, news) => app.receive_health(key, news),
+            Input::Health(key, news) => {
+                if let Some(key) = app.receive_health(key, news) {
+                    request(Request::Health(key));
+                }
+            }
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
                     request(Request::Refresh(stage, tab));

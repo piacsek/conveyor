@@ -10,37 +10,60 @@ pub enum Period {
     Today,
     Week,
     Month,
+    Quarter,
+    Year,
+    LastYear,
 }
 
 impl Period {
-    pub const ALL: [Period; 3] = [Period::Today, Period::Week, Period::Month];
+    pub const ALL: [Period; 6] = [
+        Period::Today,
+        Period::Week,
+        Period::Month,
+        Period::Quarter,
+        Period::Year,
+        Period::LastYear,
+    ];
+
+    pub fn closed(self) -> bool {
+        self == Period::LastYear
+    }
 
     pub fn label(self) -> &'static str {
         match self {
             Period::Today => "today",
             Period::Week => "this week",
             Period::Month => "this month",
+            Period::Quarter => "this quarter",
+            Period::Year => "this year",
+            Period::LastYear => "last year",
         }
     }
 
     pub fn start(self, now: SystemTime, offset_secs: i32) -> SystemTime {
         let today = local_date(now, offset_secs);
+        let january = NaiveDate::from_ymd_opt(today.year(), 1, 1).unwrap_or(today);
         let first = match self {
             Period::Today => today,
             Period::Week => {
                 today - chrono::Days::new(u64::from(today.weekday().num_days_from_monday()))
             }
             Period::Month => today.with_day(1).unwrap_or(today),
+            Period::Quarter => january + Months::new(today.month0() / 3 * 3),
+            Period::Year => january,
+            Period::LastYear => january - Months::new(12),
         };
         instant(first, offset_secs)
     }
 
-    pub fn end(self, now: SystemTime, offset_secs: i32) -> SystemTime {
-        let first = local_date(self.start(now, offset_secs), offset_secs);
+    pub fn end(self, start: SystemTime, offset_secs: i32) -> SystemTime {
+        let first = local_date(start, offset_secs);
         let next = match self {
             Period::Today => first + chrono::Days::new(1),
             Period::Week => first + chrono::Days::new(7),
             Period::Month => first + Months::new(1),
+            Period::Quarter => first + Months::new(3),
+            Period::Year | Period::LastYear => first + Months::new(12),
         };
         instant(next, offset_secs)
     }
@@ -224,7 +247,7 @@ pub fn last_kick(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Option<&Pu
         .map(|(_, pull)| pull)
 }
 
-const STEP_HOURS: [u64; 5] = [1, 3, 6, 12, 24];
+const STEP_HOURS: [u64; 9] = [1, 3, 6, 12, 24, 48, 168, 336, 672];
 
 pub fn step(span: Duration, columns: usize) -> Option<Duration> {
     STEP_HOURS

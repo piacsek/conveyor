@@ -197,6 +197,15 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   windows unread)` after every call. Accepted: a pull request with more than 100 such events
   keeps its last 100; one updated while the windows are read can move between them and be
   missed; a window still over 1,000 at a minute is read to 1,000. Each call is a read (30 s).
+  A closed period (last year) adds ` created:<=<period end>` to every window (`until`), since a
+  pull request with an event in it may have been updated after it ended: the windows still split
+  on `updated` from the period start to now, so they cover every pull request with an event in
+  the period, and the bound only lowers each window's count. The calls run one after another, so
+  a year on a busy queue takes minutes (the numbers: `plans/phase-82-longer-health.md`).
+  `worker::read_health` reads a key only while it is `App::health_latest`, the latest read asked
+  for, checked between calls, so a call already running finishes first (up to its 30 s
+  deadline): a read queued or in flight behind a newer request ends as `News::Abandoned`, never
+  as a partial reading, so the newer one is not stuck behind minutes of calls.
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)
@@ -225,9 +234,13 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
-- **The health query** answers invented history for `acme/webapp` (`demo/health.rs`: about
-  750 pull requests over the 35 days before the call, about 12% kicked, 40% in two flaky
-  spells), in one page under the search cap, and no pull request for any other repository.
+- **The health query** answers invented history for `acme/webapp` (`demo/health.rs`: up to
+  two pull requests an hour over the two years before the call, so last year is always whole;
+  about 12% kicked, 40% in flaky spells fixed to UTC days), and no pull request for any other
+  repository. It honours the query as GitHub does: only the pull requests updated in the
+  `updated:` window and created by the `created:<=` bound, 100 a page, the cursor being the
+  offset, so `fetch_health` splits and pages it as it would a real queue. Every pull request,
+  its number and its events come from its UTC hour alone, so two calls of one reading agree.
 - **`demo::config` keeps the user's config and replaces `[prs]` and `[[repo]]`** with
   `demo/config.toml`; `[ui]` and `[keys]` still apply. The demo runs with `Log::default()`: no
   log file is opened, rotated or written.

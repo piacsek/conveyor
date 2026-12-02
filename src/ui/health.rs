@@ -1,15 +1,16 @@
 use std::time::{Duration, SystemTime};
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, FixedOffset, Months, Utc};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
 use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
 use crate::text::{clock, display_width, truncate, wrap};
+use crate::ui::columns::tab_line;
 use crate::ui::style::{ACCENT, dim};
 
 const MAX_WIDTH: u16 = 80;
@@ -20,7 +21,6 @@ const READING: &str = "reading pull requests…";
 const SWEEP_CELLS: usize = 24;
 const SWEEP_STEP_MS: u128 = 250;
 const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-const SEPARATOR: &str = " │ ";
 const GAP: &str = "   ";
 
 pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &HealthView) {
@@ -54,7 +54,7 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
             .collect(),
         Some(Reading::Ready { pulls, at }) => chart(app, view, pulls, &plot, *at, width, room),
     };
-    let mut lines = vec![periods(view.key.period), Line::default()];
+    let mut lines = vec![periods(view.key.period, width), Line::default()];
     lines.extend(body);
     lines.resize(height.saturating_sub(hint.len()), Line::default());
     lines.extend(hint);
@@ -62,20 +62,16 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
     frame.render_widget(Paragraph::new(lines).block(block), popup);
 }
 
-fn periods(active: Period) -> Line<'static> {
-    let mut spans = Vec::new();
-    for (i, period) in Period::ALL.into_iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::raw(SEPARATOR));
-        }
-        let style = if period == active {
-            Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
-        } else {
-            dim()
-        };
-        spans.push(Span::styled(period.label(), style));
-    }
-    Line::from(spans)
+fn periods(active: Period, width: usize) -> Line<'static> {
+    let names: Vec<String> = Period::ALL
+        .iter()
+        .map(|period| period.label().to_string())
+        .collect();
+    let at = Period::ALL
+        .iter()
+        .position(|period| *period == active)
+        .unwrap_or_default();
+    tab_line(&names, at, width, |_| false)
 }
 
 fn loading(
@@ -130,11 +126,7 @@ fn chart(
     let numbers = flow(&figures(&shown), width);
     let scope = match app.health_bar(view) {
         Some(_) => bar_name(view, app, from, to),
-        None => format!(
-            "{} · read at {}",
-            view.key.period.label(),
-            clock(at, offset)
-        ),
+        None => format!("{} · read at {}", view.key.period.label(), read_at(app, at)),
     };
     let mut tail = vec![
         Line::default(),
@@ -314,6 +306,15 @@ fn height_in_eighths(count: u64, top: u64, rows: usize) -> usize {
     usize::try_from(eighths.max(1)).unwrap_or(rows * 8)
 }
 
+fn read_at(app: &App, at: SystemTime) -> String {
+    let offset = app.utc_offset_secs;
+    let read = local(at, offset);
+    if read.date_naive() == local(app.now, offset).date_naive() {
+        return clock(at, offset);
+    }
+    read.format("%a %b %-d %H:%M").to_string()
+}
+
 fn local(at: SystemTime, offset: i32) -> DateTime<FixedOffset> {
     let utc = DateTime::<Utc>::from(at);
     match FixedOffset::east_opt(offset) {
@@ -325,14 +326,22 @@ fn local(at: SystemTime, offset: i32) -> DateTime<FixedOffset> {
 fn bar_name(view: &HealthView, app: &App, from: SystemTime, to: SystemTime) -> String {
     let offset = app.utc_offset_secs;
     let day = Duration::from_secs(86_400);
-    if app.health_step(&view.key).is_some_and(|step| step >= day) {
-        return local(from, offset).format("%a %b %-d").to_string();
+    let Some(step) = app.health_step(&view.key) else {
+        return String::new();
+    };
+    if step < day {
+        return format!(
+            "{}–{}",
+            local(from, offset).format("%b %-d %H:%M"),
+            local(to, offset).format("%H:%M")
+        );
     }
-    format!(
-        "{}–{}",
-        local(from, offset).format("%b %-d %H:%M"),
-        local(to, offset).format("%H:%M")
-    )
+    let first = local(from, offset).date_naive();
+    let last = local(to - Duration::from_secs(1), offset).date_naive();
+    if first == last {
+        return first.format("%a %b %-d").to_string();
+    }
+    format!("{}–{}", first.format("%b %-d"), last.format("%b %-d"))
 }
 
 fn dates(
@@ -344,14 +353,25 @@ fn dates(
     lead: usize,
     width: usize,
 ) -> String {
-    let (every, count, format) = match view.key.period {
-        Period::Today => (Duration::from_secs(6 * 3600), 4, "%H:%M"),
-        Period::Week => (Duration::from_secs(2 * 86_400), 4, "%a %-d"),
-        Period::Month => (Duration::from_secs(7 * 86_400), 5, "%b %-d"),
+    let since = local(view.key.since, offset);
+    let months = |every: u32, count: u32| -> Vec<SystemTime> {
+        (0..count)
+            .filter_map(|i| since.checked_add_months(Months::new(every * i)))
+            .map(SystemTime::from)
+            .collect()
+    };
+    let every = |gap: Duration, count: u32| -> Vec<SystemTime> {
+        (0..count).map(|i| view.key.since + gap * i).collect()
+    };
+    let (marks, format) = match view.key.period {
+        Period::Today => (every(Duration::from_secs(6 * 3600), 4), "%H:%M"),
+        Period::Week => (every(Duration::from_secs(2 * 86_400), 4), "%a %-d"),
+        Period::Month => (every(Duration::from_secs(7 * 86_400), 5), "%b %-d"),
+        Period::Quarter => (months(1, 3), "%b %-d"),
+        Period::Year | Period::LastYear => (months(3, 4), "%b"),
     };
     let mut text = String::new();
-    for i in 0..count {
-        let at = view.key.since + every * i;
+    for at in marks {
         if at >= end {
             continue;
         }

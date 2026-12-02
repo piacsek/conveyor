@@ -4,11 +4,11 @@ use std::io;
 use std::panic;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, HealthKey, Input, MergeTarget, News, Request, Rows, Stage, StatusTarget,
+    App, CheckoutTarget, HealthKey, Input, MergeTarget, Request, Rows, Stage, StatusTarget,
     UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
@@ -23,7 +23,6 @@ use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue, repos, rerun_failed,
 };
 use conveyor::sources::github::{CliGh, Github};
-use conveyor::sources::health::fetch_health;
 use conveyor::sources::kube::{CliKubectl, Kube};
 use conveyor::worker;
 
@@ -197,22 +196,26 @@ where
         let result = checkouts_gh.checkout(&target.repo, target.number, dir.as_deref());
         Input::CheckedOut(target, result)
     });
+    let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
+    let health_latest = Arc::new(Mutex::new(None));
+    let latest = Arc::clone(&health_latest);
     let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
-        let result = fetch_health(
+        worker::read_health(
             &health_gh,
-            &key.repo,
-            key.since,
+            key,
+            utc_offset_secs,
             SystemTime::now(),
-            &mut |done, total| report(Input::Health(key.clone(), News::Progress(done, total))),
-        );
-        Input::Health(key, News::Read(result))
+            &latest,
+            report,
+        )
     });
     events::start(tx);
     let mut app = App::new(config);
     app.notice = config_error;
     app.demo = demo;
-    app.utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
+    app.utc_offset_secs = utc_offset_secs;
+    app.health_latest = health_latest;
     let result = run(
         &mut terminal,
         &mut app,

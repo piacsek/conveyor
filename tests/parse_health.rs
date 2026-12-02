@@ -132,9 +132,83 @@ fn a_period_starts_by_the_local_clock() {
 fn a_period_ends_a_day_a_week_or_a_month_after_it_starts() {
     let now = at(NOW);
 
-    assert_eq!(Period::Today.end(now, 0), at(midnight() + DAY));
-    assert_eq!(Period::Week.end(now, 0), at(midnight() + 3 * DAY));
-    assert_eq!(Period::Month.end(now, 0), at(midnight() + 17 * DAY));
+    assert_eq!(
+        Period::Today.end(Period::Today.start(now, 0), 0),
+        at(midnight() + DAY)
+    );
+    assert_eq!(
+        Period::Week.end(Period::Week.start(now, 0), 0),
+        at(midnight() + 3 * DAY)
+    );
+    assert_eq!(
+        Period::Month.end(Period::Month.start(now, 0), 0),
+        at(midnight() + 17 * DAY)
+    );
+}
+
+#[test]
+fn a_quarter_starts_on_the_first_of_january_april_july_or_october() {
+    assert_eq!(Period::Quarter.start(utc(2027, 1, 15), 0), utc(2027, 1, 1));
+    assert_eq!(Period::Quarter.start(utc(2027, 3, 31), 0), utc(2027, 1, 1));
+    assert_eq!(Period::Quarter.start(utc(2027, 5, 20), 0), utc(2027, 4, 1));
+    assert_eq!(Period::Quarter.start(utc(2027, 9, 30), 0), utc(2027, 7, 1));
+    assert_eq!(
+        Period::Quarter.start(utc(2027, 12, 31), 0),
+        utc(2027, 10, 1)
+    );
+}
+
+#[test]
+fn a_quarter_ends_three_months_after_it_starts() {
+    assert_eq!(Period::Quarter.end(utc(2027, 10, 1), 0), utc(2028, 1, 1));
+}
+
+#[test]
+fn this_year_runs_from_the_first_of_january_to_the_next() {
+    assert_eq!(Period::Year.start(utc(2027, 5, 20), 0), utc(2027, 1, 1));
+    assert_eq!(Period::Year.end(utc(2027, 1, 1), 0), utc(2028, 1, 1));
+}
+
+#[test]
+fn last_year_is_the_whole_previous_calendar_year() {
+    let start = Period::LastYear.start(utc(2027, 5, 20), 0);
+
+    assert_eq!(start, utc(2026, 1, 1));
+    assert_eq!(Period::LastYear.end(start, 0), utc(2027, 1, 1));
+}
+
+#[test]
+fn a_leap_last_year_is_366_days_long() {
+    let start = Period::LastYear.start(utc(2025, 3, 1), 0);
+
+    assert_eq!(start, utc(2024, 1, 1));
+    assert_eq!(
+        Period::LastYear
+            .end(start, 0)
+            .duration_since(start)
+            .unwrap(),
+        Duration::from_secs(366 * DAY)
+    );
+}
+
+#[test]
+fn a_year_starts_by_the_local_clock() {
+    assert_eq!(
+        Period::Year.start(utc(2027, 1, 1), -5 * 3600),
+        at(secs(2026, 1, 1) + 5 * 3600)
+    );
+    assert_eq!(
+        Period::LastYear.start(utc(2027, 1, 1), -5 * 3600),
+        at(secs(2025, 1, 1) + 5 * 3600)
+    );
+}
+
+#[test]
+fn only_last_year_is_closed() {
+    assert!(Period::LastYear.closed());
+    assert!(!Period::Year.closed());
+    assert!(!Period::Quarter.closed());
+    assert!(!Period::Today.closed());
 }
 
 #[test]
@@ -142,6 +216,9 @@ fn the_periods_are_named_as_the_popup_reads_them() {
     assert_eq!(Period::Today.label(), "today");
     assert_eq!(Period::Week.label(), "this week");
     assert_eq!(Period::Month.label(), "this month");
+    assert_eq!(Period::Quarter.label(), "this quarter");
+    assert_eq!(Period::Year.label(), "this year");
+    assert_eq!(Period::LastYear.label(), "last year");
 }
 
 fn at(secs: u64) -> SystemTime {
@@ -156,4 +233,13 @@ fn page() -> conveyor::model::health::Page {
 
 fn midnight() -> u64 {
     NOW - NOW % DAY
+}
+
+fn secs(year: i32, month: u32, day: u32) -> u64 {
+    let date = chrono::NaiveDate::from_ymd_opt(year, month, day).unwrap();
+    u64::try_from(date.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp()).unwrap()
+}
+
+fn utc(year: i32, month: u32, day: u32) -> SystemTime {
+    at(secs(year, month, day))
 }

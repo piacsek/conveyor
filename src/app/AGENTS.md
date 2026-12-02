@@ -93,17 +93,25 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   Merge queue column (elsewhere the footer says `H opens from the Merge queue column`), for the
   shown tab's repository: the queue's answer, else the configured `[[repo]]` name, else `the
   merge queue has not loaded yet`; a struck tab says `<repo> has no merge queue`. It opens
-  `Mode::Health(HealthView)` on today; `←/→` move between today, this week and this month and
-  stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
+  `Mode::Health(HealthView)` on today; `←/→` move between today, this week, this month, this
+  quarter, this year and last year and stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
   never passes it), `b` opens the pull request kicked last in the bar or the period (`no pull request
   was kicked then`), `r` reads the period again (nothing while it is reading), `Esc` clears the
   bar while one shows and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
   `HealthKey` (repository, period, period start) in `App::health` and kept until that period
   starts again, so reopening or coming back to a period sends nothing; a new day is a new key,
-  and reading it drops the older readings of that repository and period. One `health
-  worker` (`worker::spawn_reporting`) reads one key at a time and sends
-  `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each lands
-  under its own key, so a period left while it reads still fills. `App::health_bar` clamps the
+  and reading it drops the older readings of that repository and period. Last year's start moves
+  only on 1 January, so it is read once per session unless `r`; its worker search is bounded by
+  `HealthKey::until`. Only the latest read asked for runs: every request writes its key to
+  `App::health_latest` before it is sent, so moving through several unread periods reads only
+  the last, while glancing at a period already read, closing the popup or reopening it asks
+  nothing and leaves the read in flight to finish; coming back to a period still reading makes
+  it the latest again, so the newer request queued behind it is skipped. A reading the worker abandons
+  (`News::Abandoned`) is dropped, or asked again when its period is the one on screen, so coming
+  back reads it again. One `health worker` (`worker::spawn_reporting`) reads one key at a time
+  and sends `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each
+  lands under its own key, so a period left while it reads still fills unless a newer read was
+  asked for. A reading made on an earlier local day says the day (`read at Mon Nov 30 09:14`). `App::health_bar` clamps the
   bar to the one holding now at the step of `App::health_plot`, the plot width the last draw
   wrote (as `details_page` is), so a popup that narrows keeps its bar on the chart.
 - **`L` is read-only, and the log has a pane of its own.** It asks `gh run view <run> --job

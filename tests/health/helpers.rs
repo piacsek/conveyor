@@ -7,6 +7,7 @@ use ratatui::crossterm::event::KeyCode;
 use crate::support::{Harness, NOW, entry, health_key, key, queue};
 
 pub const DAY: u64 = 86_400;
+pub const JAN_1_2027: u64 = 1_798_761_600;
 
 pub fn midnight() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(NOW - NOW % DAY)
@@ -69,4 +70,26 @@ pub fn read_today() -> Harness {
 
 pub fn asked(key: HealthKey) -> Request {
     Request::Health(key)
+}
+
+pub fn rights(count: usize) -> Vec<std::io::Result<conveyor::app::Input>> {
+    (0..count).map(|_| key(KeyCode::Right)).collect()
+}
+
+pub fn this_quarter() -> HealthKey {
+    health_key(
+        Period::Quarter,
+        UNIX_EPOCH + Duration::from_secs(JAN_1_2027),
+    )
+}
+
+pub fn this_year() -> HealthKey {
+    health_key(Period::Year, UNIX_EPOCH + Duration::from_secs(JAN_1_2027))
+}
+
+pub fn last_year() -> HealthKey {
+    health_key(
+        Period::LastYear,
+        UNIX_EPOCH + Duration::from_secs(JAN_1_2027 - 365 * DAY),
+    )
 }

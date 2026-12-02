@@ -14,10 +14,19 @@ pub struct HealthKey {
     pub since: SystemTime,
 }
 
+impl HealthKey {
+    pub fn until(&self, offset_secs: i32) -> Option<SystemTime> {
+        self.period
+            .closed()
+            .then(|| self.period.end(self.since, offset_secs))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum News {
     Progress(usize, usize),
     Read(Result<Vec<Pull>, Failure>),
+    Abandoned,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,10 +75,14 @@ impl App {
             key: key.clone(),
             bar: None,
         });
-        if self.health.contains_key(&key) {
-            return Action::Continue;
+        match self.health.get(&key) {
+            Some(Reading::Loading { .. }) => {
+                self.mark_latest(&key);
+                Action::Continue
+            }
+            Some(_) => Action::Continue,
+            None => self.read_health(key),
         }
-        self.read_health(key)
     }
 
     fn read_health(&mut self, key: HealthKey) -> Action {
@@ -78,10 +91,17 @@ impl App {
         });
         self.health
             .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+        self.mark_latest(&key);
         Action::Health(key)
     }
 
-    pub fn receive_health(&mut self, key: HealthKey, news: News) {
+    fn mark_latest(&self, key: &HealthKey) {
+        if let Ok(mut latest) = self.health_latest.lock() {
+            *latest = Some(key.clone());
+        }
+    }
+
+    pub fn receive_health(&mut self, key: HealthKey, news: News) -> Option<HealthKey> {
         match news {
             News::Progress(done, total) => {
                 if let Some(Reading::Loading { .. }) = self.health.get(&key) {
@@ -100,7 +120,20 @@ impl App {
             News::Read(Err(failure)) => {
                 self.health.insert(key, Reading::Failed(failure));
             }
+            News::Abandoned => {
+                if !matches!(self.health.get(&key), Some(Reading::Loading { .. })) {
+                    return None;
+                }
+                if matches!(&self.mode, Mode::Health(view) if view.key == key) {
+                    self.health
+                        .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+                    self.mark_latest(&key);
+                    return Some(key);
+                }
+                self.health.remove(&key);
+            }
         }
+        None
     }
 
     pub(super) fn health_key(&mut self, key: KeyEvent) -> Action {

@@ -4,5 +4,7 @@ mod support;
 mod chart;
 mod helpers;
 mod keys;
+mod latest;
 mod open;
+mod periods;
 mod worker;

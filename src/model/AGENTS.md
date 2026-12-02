@@ -116,9 +116,14 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   the events inside `[from, to)`: queued (added), merged (`MergedEvent`), kicked, removed
   otherwise, and kicked then merged unchanged, per pull request: one kicked in the span whose
   next merge-or-change after that kick is a merge, wherever that merge falls. The kick rate is
-  kicked ÷ queued to a tenth, `–` with nothing queued. `Period::start` is local midnight, Monday
-  or the 1st by the offset conveyor started with; `step` is the finest of 1h, 3h, 6h, 12h, 1d
-  whose bar count fits the plot. An unknown event type, or one without a time, is skipped.
+  kicked ÷ queued to a tenth, `–` with nothing queued. `Period::start` is local midnight, Monday,
+  the 1st, the 1st of January, April, July or October, 1 January, or 1 January of the year before
+  (`LastYear`, the one `closed` period), by the offset conveyor started with; `Period::end` takes
+  that start, not a time inside the period, since last year's start is a year before now. `step`
+  is the finest of 1h, 3h, 6h, 12h, 1d, 2d, 1w, 2w, 4w whose bar count fits the plot, for every
+  period: a bar is a fixed length from the period start (a calendar month would make bars of
+  different lengths), so a week bar starts on 1 January's weekday and a year's last 4w bar is a
+  day or two long. An unknown event type, or one without a time, is skipped.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.
