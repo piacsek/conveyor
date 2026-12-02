@@ -243,6 +243,34 @@ fn a_popup_just_wide_enough_for_the_six_periods_shows_them_all() {
 }
 
 #[test]
+fn periods_up_to_the_active_one_filling_the_popup_leave_room_for_the_ones_after() {
+    let mut h = sized(61);
+
+    h.run(rights(4)).unwrap();
+
+    assert!(
+        h.screen()
+            .contains("│ … │ this week │ this month │ this quarter │ this year │ … │"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn last_year_exactly_filling_the_popup_after_the_drop_keeps_the_periods_before() {
+    let mut h = sized(44);
+
+    h.run(rights(5)).unwrap();
+
+    assert!(
+        h.screen()
+            .contains("│ … │ this quarter │ this year │ last year │"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
 fn a_narrow_popup_cuts_the_periods_after_the_active_one() {
     let h = narrow();
 
@@ -257,7 +285,11 @@ fn a_narrow_popup_cuts_the_periods_after_the_active_one() {
 const JAN_1_2028: u64 = JAN_1_2027 + 365 * DAY;
 
 fn narrow() -> Harness {
-    let mut h = Harness::with_size(40, 34);
+    sized(40)
+}
+
+fn sized(width: u16) -> Harness {
+    let mut h = Harness::with_size(width, 34);
     h.run(vec![
         queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
         key(KeyCode::Char('l')),

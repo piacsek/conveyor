@@ -103,7 +103,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   and reading it drops the older readings of that repository and period. Last year's start moves
   only on 1 January, so it is read once per session unless `r`; its worker search is bounded by
   `HealthKey::until`. Only the period on screen is read: `run` writes the popup's key to
-  `App::health_wanted` after every input (`None` once it closes), and a reading the worker
+  `App::health_wanted` after every key and every reading it receives, before the request that
+  follows, so the worker never sees a fresh key as unwanted (`None` once it closes), and a reading the worker
   abandons (`News::Abandoned`) is dropped, or asked again when its period is the one on screen,
   so coming back reads it again. One `health
   worker` (`worker::spawn_reporting`) reads one key at a time and sends

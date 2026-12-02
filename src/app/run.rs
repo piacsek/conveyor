@@ -79,7 +79,9 @@ where
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
             Input::Health(key, news) => {
-                if let Some(key) = app.receive_health(key, news) {
+                let again = app.receive_health(key, news);
+                app.want_health();
+                if let Some(key) = again {
                     request(Request::Health(key));
                 }
             }
@@ -91,43 +93,46 @@ where
                     }
                 }
             }
-            Input::Key(key) => match app.handle_key(key) {
-                Action::Quit => return Ok(()),
-                Action::Open(url) => attempt(app, opener.open(&url)),
-                Action::Copy(text) => attempt(app, opener.copy(&text)),
-                Action::K9s(target) => {
-                    let handover = opener.k9s(&target);
-                    attempt(app, handover.result);
-                    if handover.left {
-                        terminal.clear().map_err(io::Error::other)?;
-                        resuming = true;
+            Input::Key(key) => {
+                let action = app.handle_key(key);
+                app.want_health();
+                match action {
+                    Action::Quit => return Ok(()),
+                    Action::Open(url) => attempt(app, opener.open(&url)),
+                    Action::Copy(text) => attempt(app, opener.copy(&text)),
+                    Action::K9s(target) => {
+                        let handover = opener.k9s(&target);
+                        attempt(app, handover.result);
+                        if handover.left {
+                            terminal.clear().map_err(io::Error::other)?;
+                            resuming = true;
+                        }
                     }
-                }
-                Action::Refresh(stage) => request(app.refresh_request(stage)),
-                Action::RefreshEach(stages) => {
-                    for stage in stages {
-                        request(app.refresh_request(*stage));
+                    Action::Refresh(stage) => request(app.refresh_request(stage)),
+                    Action::RefreshEach(stages) => {
+                        for stage in stages {
+                            request(app.refresh_request(*stage));
+                        }
                     }
+                    Action::Log {
+                        repo,
+                        run_id,
+                        job_id,
+                    } => request(Request::Log {
+                        repo,
+                        run_id,
+                        job_id,
+                    }),
+                    Action::Merge(target) => request(Request::Merge(target)),
+                    Action::UpdateBranch(target) => request(Request::UpdateBranch(target)),
+                    Action::Rerun { repo, run_ids } => request(Request::Rerun { repo, run_ids }),
+                    Action::ChangeStatus(target) => request(Request::ChangeStatus(target)),
+                    Action::Checkout(target) => request(Request::Checkout(target)),
+                    Action::Health(key) => request(Request::Health(key)),
+                    Action::Continue => {}
                 }
-                Action::Log {
-                    repo,
-                    run_id,
-                    job_id,
-                } => request(Request::Log {
-                    repo,
-                    run_id,
-                    job_id,
-                }),
-                Action::Merge(target) => request(Request::Merge(target)),
-                Action::UpdateBranch(target) => request(Request::UpdateBranch(target)),
-                Action::Rerun { repo, run_ids } => request(Request::Rerun { repo, run_ids }),
-                Action::ChangeStatus(target) => request(Request::ChangeStatus(target)),
-                Action::Checkout(target) => request(Request::Checkout(target)),
-                Action::Health(key) => request(Request::Health(key)),
-                Action::Continue => {}
-            },
+            }
         }
-        app.want_health();
         if let Some((repo, run_id)) = app.jobs_needed() {
             request(Request::Jobs { repo, run_id });
         }

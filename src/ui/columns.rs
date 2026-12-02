@@ -293,21 +293,33 @@ pub(crate) fn tab_line(
     struck: impl Fn(usize) -> bool,
 ) -> Line<'static> {
     const SEPARATOR: &str = " │ ";
+    const MORE: &str = "…";
     let gap = display_width(SEPARATOR);
-    let shown = |start: usize| {
-        let lead = if start > 0 { 1 + gap } else { 0 };
-        lead + names[start..=active]
-            .iter()
-            .map(|name| display_width(name))
-            .sum::<usize>()
-            + (active - start) * gap
+    let last = names.len().saturating_sub(1);
+    let widths: Vec<usize> = names.iter().map(|name| display_width(name)).collect();
+    let span = |from: usize, to: usize| widths[from..=to].iter().sum::<usize>() + (to - from) * gap;
+    let lead = |start: usize| {
+        if start > 0 {
+            display_width(MORE) + gap
+        } else {
+            0
+        }
     };
-    let start = (0..active)
-        .find(|&start| shown(start) <= width)
-        .unwrap_or(active);
+    let tail = if active < last {
+        gap + display_width(MORE)
+    } else {
+        0
+    };
+    let start = if span(0, last) <= width {
+        0
+    } else {
+        (0..active)
+            .find(|&start| lead(start) + span(start, active) + tail <= width)
+            .unwrap_or(active)
+    };
     let mut parts: Vec<(String, Style)> = Vec::new();
     if start > 0 {
-        parts.push(("…".to_string(), dim()));
+        parts.push((MORE.to_string(), dim()));
         parts.push((SEPARATOR.to_string(), Style::default()));
     }
     for (i, name) in names.iter().enumerate().skip(start) {
@@ -327,16 +339,21 @@ pub(crate) fn tab_line(
         parts.push((name.clone(), style));
     }
     let total: usize = parts.iter().map(|(text, _)| display_width(text)).sum();
+    let reserve = if total <= width {
+        0
+    } else {
+        display_width(MORE)
+    };
     let mut used = 0;
     let mut spans = Vec::new();
     for (text, style) in parts {
         let count = display_width(&text);
-        if total <= width || used + count < width {
+        if used + count + reserve <= width {
             used += count;
             spans.push(Span::styled(text, style));
         } else {
-            let cut = take_width(&text, width.saturating_sub(used + 1));
-            spans.push(Span::styled(format!("{cut}…"), style));
+            let cut = take_width(&text, width.saturating_sub(used + reserve));
+            spans.push(Span::styled(format!("{cut}{MORE}"), style));
             break;
         }
     }

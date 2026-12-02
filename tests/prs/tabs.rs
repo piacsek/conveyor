@@ -326,6 +326,36 @@ fn a_bar_that_exactly_fills_the_column_keeps_every_tab() {
 }
 
 #[test]
+fn tabs_up_to_the_active_one_filling_the_column_leave_room_for_the_ones_after() {
+    let mut h = Harness::with_config(160, 12, filling_tabs());
+
+    h.run(vec![prs_in(0, three()), key(KeyCode::Char('2'))])
+        .unwrap();
+
+    let screen = h.screen();
+    let bar = screen.lines().nth(1).unwrap();
+    assert!(
+        bar.starts_with("│… │ bravo-tab-name-xxx │ charlie-tab  │"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_last_active_tab_that_exactly_fills_the_column_after_the_drop_keeps_the_one_before() {
+    let mut h = Harness::with_config(160, 12, last_filling_tabs());
+
+    h.run(vec![prs_in(0, three()), key(KeyCode::Char('3'))])
+        .unwrap();
+
+    let screen = h.screen();
+    let bar = screen.lines().nth(1).unwrap();
+    assert!(
+        bar.starts_with("│… │ second-tab │ third-tab-name-is-lon│"),
+        "{screen}"
+    );
+}
+
+#[test]
 fn a_bar_of_wide_tab_names_too_wide_for_the_column_is_cut_with_an_ellipsis() {
     let mut h = Harness::with_config(160, 12, wide_tabs());
 
@@ -482,6 +512,26 @@ fn long_tabs() -> Config {
 fn fitting_tabs() -> Config {
     let mut config = Config::default();
     config.prs.tab = vec![tab("first-tab"), tab("second-tab-x"), tab("third-tab-x")];
+    config
+}
+
+fn filling_tabs() -> Config {
+    let mut config = Config::default();
+    config.prs.tab = vec![
+        tab("alpha-tab-name-xx"),
+        tab("bravo-tab-name-xxx"),
+        tab("charlie-tab"),
+    ];
+    config
+}
+
+fn last_filling_tabs() -> Config {
+    let mut config = Config::default();
+    config.prs.tab = vec![
+        tab("first-tab1"),
+        tab("second-tab"),
+        tab("third-tab-name-is-lon"),
+    ];
     config
 }
 

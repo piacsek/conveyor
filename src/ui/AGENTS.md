@@ -128,7 +128,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   `draw_column` draws the block, the bar on its first inner line, and the list below it in a
   block with no top border, so the cards, widths and links work as in any column. When the
   names do not fit, tabs before the active one are dropped behind a leading `… │ ` until it
-  fits, and the bar is cut after it with `…`. One tab draws no bar, so a config without
+  fits, keeping room for ` │ …` while tabs follow the active one, and the bar is cut after it
+  with `…`; a bar that fits whole drops and cuts nothing (`tab_line`, shared with the health
+  popup's period bar). One tab draws no bar, so a config without
   `[[prs.tab]]`, with at most one `[[repo]]` and at most one `[[repo.deploy]]` looks as it did. In the narrow layout the column bar (`draw_column_bar`, named
   so that "tab" means only this) stays on top and the tab bar sits inside the column below it.
 

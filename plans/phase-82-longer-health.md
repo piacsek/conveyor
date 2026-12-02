@@ -179,3 +179,9 @@ Taken by the builder (smallest reversible choice):
   screen → code
 - `review-loop` Round 1 also found the tab bar dropping the first tab when the tabs fit exactly,
   and demo spells still tied to the clock → code
+- `review-loop` Round 2 found the round 1 fix of the tab bar cut the active tab when the tabs up
+  to it filled the width and more followed; the second round on that code rewrote the choice of
+  the first tab as one computation (everything fits, else room for ` │ …` after the active one)
+  → code
+- `review-loop` Round 2 also found the wanted key written after the request it should precede,
+  so an idle worker could abandon a fresh read → code

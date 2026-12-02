@@ -1,4 +1,6 @@
-use conveyor::app::{HealthKey, Input, News};
+use std::sync::Arc;
+
+use conveyor::app::{HealthKey, Input, News, Request, run};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{asked, last_year, read_today, rights, this_year, today};
@@ -59,6 +61,32 @@ fn an_abandoned_reading_of_today_leaves_the_reading_of_today_alone() {
     h.run(vec![abandoned(today()), key(KeyCode::Left)]).unwrap();
 
     assert!(h.screen().contains("queued 7"), "{}", h.screen());
+}
+
+#[test]
+fn a_period_is_wanted_before_its_reading_is_asked_for() {
+    let mut h = read_today();
+    let shown = Arc::clone(&h.app.health_wanted);
+    let mut asked = Vec::new();
+
+    run(
+        &mut h.terminal,
+        &mut h.app,
+        rights(4).into_iter(),
+        &h.opener,
+        |request| {
+            if let Request::Health(key) = request {
+                asked.push((key, shown.lock().unwrap().clone()));
+            }
+        },
+    )
+    .unwrap();
+
+    assert_eq!(asked.len(), 4);
+    assert_eq!(asked[0].1.as_ref(), Some(&asked[0].0));
+    assert_eq!(asked[1].1.as_ref(), Some(&asked[1].0));
+    assert_eq!(asked[2].1.as_ref(), Some(&asked[2].0));
+    assert_eq!(asked[3].1.as_ref(), Some(&asked[3].0));
 }
 
 fn wanted(h: &crate::support::Harness) -> Option<HealthKey> {
