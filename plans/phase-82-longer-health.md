@@ -74,13 +74,17 @@ Taken by the builder (smallest reversible choice):
     whole whenever the demo runs; each pull request's number comes from its hour, and the demo
     answers a search with only the pull requests updated in its window and created by its bound,
     100 a page, with a cursor. A busier spell every few weeks gives the long periods some shape.
-13. **Only the period on screen is read** (review round 1). `App::health_wanted`, a shared
-    `Arc<Mutex<Option<HealthKey>>>`, holds the open popup's key, written by `run` after every
-    input; the worker checks it before each call and gives up with `News::Abandoned` when the key
-    is no longer the one shown or the popup is closed. An abandoned reading is never Ready with
-    partial data: the app drops it, or asks again when its period is back on screen. The other
-    designs (a cancel message per key, one worker per period) need more machinery for the same
-    guarantee.
+13. **Only the latest read asked for runs** (review rounds 1 and 3). `App::health_latest`, a
+    shared `Arc<Mutex<Option<HealthKey>>>`, holds the key of the last read requested, written
+    by the app before the request is sent; the worker checks it between calls and gives up with
+    `News::Abandoned` when a newer request is waiting, and skips a queued read the same way.
+    Glancing at a period already read, closing the popup or reopening it sends nothing and so
+    abandons nothing: the read keeps filling in the background. An abandoned reading is never
+    Ready with partial data: the app drops it, or asks again when its period is on screen.
+    Round 1 abandoned any read whose period left the screen, which threw away minutes of calls
+    on a glance or an `Esc`.
+14. **A reading from an earlier local day says the day** (review round 3): `read at Mon Nov 30
+    09:14` instead of `read at 09:14:00`, since a quarter or a year is kept until `r`.
 
 ### States: what the popup shows
 
@@ -185,3 +189,5 @@ Taken by the builder (smallest reversible choice):
   → code
 - `review-loop` Round 2 also found the wanted key written after the request it should precede,
   so an idle worker could abandon a fresh read → code
+- `review-loop` Round 3, the second round on the abandon rule, redesigned it: a read is
+  abandoned only for a newer request, not when its period leaves the screen → code

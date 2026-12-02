@@ -8,7 +8,7 @@ use crate::helpers::{
     DAY, JAN_1_2027, asked, last_year, midnight, read, read_today, rights, this_quarter, this_year,
     today,
 };
-use crate::support::{Harness, entry, health_event, health_key, key, queue_in, tick_at};
+use crate::support::{Harness, NOW, entry, health_event, health_key, key, queue_in, tick_at};
 
 #[test]
 fn right_after_this_month_reaches_this_quarter() {
@@ -265,6 +265,20 @@ fn last_year_exactly_filling_the_popup_after_the_drop_keeps_the_periods_before()
     assert!(
         h.screen()
             .contains("│ … │ this quarter │ this year │ last year │"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_reading_made_on_an_earlier_day_says_which_day() {
+    let mut h = read_today();
+    h.run(rights(4)).unwrap();
+
+    h.run(vec![read(this_year()), tick_at(NOW + DAY)]).unwrap();
+
+    assert!(
+        h.screen().contains("this year · read at Fri Jan 15 08:00 "),
         "{}",
         h.screen()
     );

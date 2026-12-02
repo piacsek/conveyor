@@ -198,15 +198,15 @@ where
     });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
-    let health_wanted = Arc::new(Mutex::new(None));
-    let wanted = Arc::clone(&health_wanted);
+    let health_latest = Arc::new(Mutex::new(None));
+    let latest = Arc::clone(&health_latest);
     let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
         worker::read_health(
             &health_gh,
             key,
             utc_offset_secs,
             SystemTime::now(),
-            &wanted,
+            &latest,
             report,
         )
     });
@@ -215,7 +215,7 @@ where
     app.notice = config_error;
     app.demo = demo;
     app.utc_offset_secs = utc_offset_secs;
-    app.health_wanted = health_wanted;
+    app.health_latest = health_latest;
     let result = run(
         &mut terminal,
         &mut app,

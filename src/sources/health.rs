@@ -64,7 +64,7 @@ pub fn fetch_health(
     since: SystemTime,
     until: Option<SystemTime>,
     now: SystemTime,
-    wanted: &dyn Fn() -> bool,
+    still_latest: &dyn Fn() -> bool,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Option<Vec<Pull>>, Failure> {
     let mut unread = vec![Window {
@@ -78,7 +78,7 @@ pub fn fetch_health(
         let mut after: Option<String> = None;
         let mut pages = 0;
         loop {
-            if !wanted() {
+            if !still_latest() {
                 return Ok(None);
             }
             let mut vars = vec![("q", Variable::from(query.as_str()))];

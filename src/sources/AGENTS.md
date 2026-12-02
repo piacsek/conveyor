@@ -202,10 +202,10 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   on `updated` from the period start to now, so they cover every pull request with an event in
   the period, and the bound only lowers each window's count. The calls run one after another, so
   a year on a busy queue takes minutes (the numbers: `plans/phase-82-longer-health.md`).
-  `worker::read_health` reads a key only while it is `App::health_wanted`, the key of the popup
-  on screen, checked before every call: a read queued or in flight for a period left or a popup
-  closed ends as `News::Abandoned`, never as a partial reading, so a later read is not stuck
-  behind it.
+  `worker::read_health` reads a key only while it is `App::health_latest`, the latest read asked
+  for, checked between calls, so a call already running finishes first (up to its 30 s
+  deadline): a read queued or in flight behind a newer request ends as `News::Abandoned`, never
+  as a partial reading, so the newer one is not stuck behind minutes of calls.
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)

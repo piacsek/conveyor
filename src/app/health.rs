@@ -87,16 +87,13 @@ impl App {
         });
         self.health
             .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+        self.mark_latest(&key);
         Action::Health(key)
     }
 
-    pub(super) fn want_health(&mut self) {
-        let shown = match &self.mode {
-            Mode::Health(view) => Some(view.key.clone()),
-            _ => None,
-        };
-        if let Ok(mut wanted) = self.health_wanted.lock() {
-            *wanted = shown;
+    fn mark_latest(&self, key: &HealthKey) {
+        if let Ok(mut latest) = self.health_latest.lock() {
+            *latest = Some(key.clone());
         }
     }
 
@@ -126,6 +123,7 @@ impl App {
                 if matches!(&self.mode, Mode::Health(view) if view.key == key) {
                     self.health
                         .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+                    self.mark_latest(&key);
                     return Some(key);
                 }
                 self.health.remove(&key);

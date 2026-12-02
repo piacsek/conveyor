@@ -126,11 +126,7 @@ fn chart(
     let numbers = flow(&figures(&shown), width);
     let scope = match app.health_bar(view) {
         Some(_) => bar_name(view, app, from, to),
-        None => format!(
-            "{} · read at {}",
-            view.key.period.label(),
-            clock(at, offset)
-        ),
+        None => format!("{} · read at {}", view.key.period.label(), read_at(app, at)),
     };
     let mut tail = vec![
         Line::default(),
@@ -308,6 +304,15 @@ fn height_in_eighths(count: u64, top: u64, rows: usize) -> usize {
     let full = u64::try_from(rows * 8).unwrap_or(u64::MAX);
     let eighths = (count * full + top / 2) / top.max(1);
     usize::try_from(eighths.max(1)).unwrap_or(rows * 8)
+}
+
+fn read_at(app: &App, at: SystemTime) -> String {
+    let offset = app.utc_offset_secs;
+    let read = local(at, offset);
+    if read.date_naive() == local(app.now, offset).date_naive() {
+        return clock(at, offset);
+    }
+    read.format("%a %b %-d %H:%M").to_string()
 }
 
 fn local(at: SystemTime, offset: i32) -> DateTime<FixedOffset> {

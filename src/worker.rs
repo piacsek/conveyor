@@ -122,7 +122,7 @@ pub fn read_health(
     key: HealthKey,
     offset_secs: i32,
     now: SystemTime,
-    wanted: &Mutex<Option<HealthKey>>,
+    latest: &Mutex<Option<HealthKey>>,
     report: &dyn Fn(Input),
 ) -> Input {
     let result = fetch_health(
@@ -132,9 +132,9 @@ pub fn read_health(
         key.until(offset_secs),
         now,
         &|| {
-            wanted
+            latest
                 .lock()
-                .is_ok_and(|shown| shown.as_ref() == Some(&key))
+                .is_ok_and(|newest| newest.as_ref() == Some(&key))
         },
         &mut |done, total| report(Input::Health(key.clone(), News::Progress(done, total))),
     );

@@ -102,14 +102,15 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   starts again, so reopening or coming back to a period sends nothing; a new day is a new key,
   and reading it drops the older readings of that repository and period. Last year's start moves
   only on 1 January, so it is read once per session unless `r`; its worker search is bounded by
-  `HealthKey::until`. Only the period on screen is read: `run` writes the popup's key to
-  `App::health_wanted` after every key and every reading it receives, before the request that
-  follows, so the worker never sees a fresh key as unwanted (`None` once it closes), and a reading the worker
-  abandons (`News::Abandoned`) is dropped, or asked again when its period is the one on screen,
-  so coming back reads it again. One `health
-  worker` (`worker::spawn_reporting`) reads one key at a time and sends
-  `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each lands
-  under its own key, so a period left while it reads still fills. `App::health_bar` clamps the
+  `HealthKey::until`. Only the latest read asked for runs: every request writes its key to
+  `App::health_latest` before it is sent, so moving through several unread periods reads only
+  the last, while glancing at a period already read, closing the popup or reopening it asks
+  nothing and leaves the read in flight to finish. A reading the worker abandons
+  (`News::Abandoned`) is dropped, or asked again when its period is the one on screen, so coming
+  back reads it again. One `health worker` (`worker::spawn_reporting`) reads one key at a time
+  and sends `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each
+  lands under its own key, so a period left while it reads still fills unless a newer read was
+  asked for. A reading made on an earlier local day says the day (`read at Mon Nov 30 09:14`). `App::health_bar` clamps the
   bar to the one holding now at the step of `App::health_plot`, the plot width the last draw
   wrote (as `details_page` is), so a popup that narrows keeps its bar on the chart.
 - **`L` is read-only, and the log has a pane of its own.** It asks `gh run view <run> --job

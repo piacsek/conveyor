@@ -7,22 +7,39 @@ use crate::helpers::{asked, last_year, read_today, rights, this_year, today};
 use crate::support::key;
 
 #[test]
-fn the_reading_wanted_is_the_period_on_screen() {
+fn the_latest_reading_asked_for_is_the_one_that_runs() {
     let mut h = read_today();
 
     h.run(rights(5)).unwrap();
 
-    assert_eq!(wanted(&h), Some(last_year()));
+    assert_eq!(latest(&h), Some(last_year()));
 }
 
 #[test]
-fn a_closed_popup_wants_no_reading() {
+fn closing_the_popup_keeps_its_reading_going() {
     let mut h = read_today();
     h.run(rights(4)).unwrap();
 
     h.run(vec![key(KeyCode::Esc)]).unwrap();
 
-    assert_eq!(wanted(&h), None);
+    assert_eq!(latest(&h), Some(this_year()));
+}
+
+#[test]
+fn glancing_at_a_period_already_read_keeps_the_reading_going() {
+    let mut h = read_today();
+    h.run(rights(4)).unwrap();
+
+    h.run(vec![
+        key(KeyCode::Left),
+        key(KeyCode::Left),
+        key(KeyCode::Left),
+        key(KeyCode::Left),
+    ])
+    .unwrap();
+
+    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(latest(&h), Some(this_year()));
 }
 
 #[test]
@@ -64,9 +81,9 @@ fn an_abandoned_reading_of_today_leaves_the_reading_of_today_alone() {
 }
 
 #[test]
-fn a_period_is_wanted_before_its_reading_is_asked_for() {
+fn a_reading_is_the_latest_before_it_is_asked_for() {
     let mut h = read_today();
-    let shown = Arc::clone(&h.app.health_wanted);
+    let shown = Arc::clone(&h.app.health_latest);
     let mut asked = Vec::new();
 
     run(
@@ -89,8 +106,8 @@ fn a_period_is_wanted_before_its_reading_is_asked_for() {
     assert_eq!(asked[3].1.as_ref(), Some(&asked[3].0));
 }
 
-fn wanted(h: &crate::support::Harness) -> Option<HealthKey> {
-    h.app.health_wanted.lock().unwrap().clone()
+fn latest(h: &crate::support::Harness) -> Option<HealthKey> {
+    h.app.health_latest.lock().unwrap().clone()
 }
 
 fn abandoned(key: HealthKey) -> std::io::Result<Input> {

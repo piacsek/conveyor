@@ -215,26 +215,26 @@ fn a_closed_period_searches_only_pull_requests_created_before_it_ended() {
 }
 
 #[test]
-fn a_reading_no_longer_wanted_is_skipped_before_its_first_call() {
+fn a_reading_with_a_newer_one_waiting_is_skipped_before_its_first_call() {
     let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
-    let wanted = Mutex::new(None);
+    let latest = Mutex::new(Some(health_key(Period::Week, midnight())));
 
-    let input = read_health(&gh, today(), 0, at(NOW), &wanted, &|_| {});
+    let input = read_health(&gh, today(), 0, at(NOW), &latest, &|_| {});
 
     assert_eq!(input, Input::Health(today(), News::Abandoned));
     assert!(gh.queries().is_empty());
 }
 
 #[test]
-fn a_reading_left_while_it_reads_is_abandoned_between_calls() {
-    let wanted = Arc::new(Mutex::new(Some(today())));
-    let left = Arc::clone(&wanted);
+fn a_reading_with_a_newer_one_asked_for_while_it_reads_is_abandoned_between_calls() {
+    let latest = Arc::new(Mutex::new(Some(today())));
+    let newer = Arc::clone(&latest);
     let gh = Searches::new(move |_, _| {
-        *left.lock().unwrap() = None;
+        *newer.lock().unwrap() = Some(health_key(Period::Week, midnight()));
         Ok(page(150, Some("c1"), &[1]))
     });
 
-    let input = read_health(&gh, today(), 0, at(NOW), &wanted, &|_| {});
+    let input = read_health(&gh, today(), 0, at(NOW), &latest, &|_| {});
 
     assert_eq!(input, Input::Health(today(), News::Abandoned));
     assert_eq!(gh.queries().len(), 1);
@@ -243,9 +243,9 @@ fn a_reading_left_while_it_reads_is_abandoned_between_calls() {
 #[test]
 fn the_reading_on_screen_is_read_whole() {
     let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
-    let wanted = Mutex::new(Some(today()));
+    let latest = Mutex::new(Some(today()));
 
-    let input = read_health(&gh, today(), 0, at(NOW), &wanted, &|_| {});
+    let input = read_health(&gh, today(), 0, at(NOW), &latest, &|_| {});
 
     let Input::Health(key, News::Read(Ok(pulls))) = input else {
         panic!("not a reading: {input:?}");
@@ -258,9 +258,9 @@ fn the_reading_on_screen_is_read_whole() {
 fn last_year_is_read_up_to_its_end() {
     let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
     let last_year = health_key(Period::LastYear, at(1_767_225_600));
-    let wanted = Mutex::new(Some(last_year.clone()));
+    let latest = Mutex::new(Some(last_year.clone()));
 
-    read_health(&gh, last_year, 0, at(NOW), &wanted, &|_| {});
+    read_health(&gh, last_year, 0, at(NOW), &latest, &|_| {});
 
     assert_eq!(
         gh.queries()[0],
