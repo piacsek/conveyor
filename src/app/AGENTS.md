@@ -253,7 +253,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
   `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches
-  conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code>`, `k9s stopped by a signal`;
+  conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
   `DemoOpener` refuses with `demo: k9s is not run` and never leaves the terminal. Why each step:
   `plans/phase-78-k9s.md`.
 - **`f` reruns failed jobs.** It reruns failed jobs with
@@ -333,7 +333,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `App::follow_up` to `now + FOLLOW_UP` (10 s); the first `Tick` at or after it sends one more
   refresh of My PRs' active tab (`App::refresh_request`) and clears it. A second action before then moves the due time.
   `UpToDate`, `Conflicts`, errors and a Main builds rerun schedule nothing. `app.now` moves
-  on a tick, and `events::forward` sends one every 250 ms from a deadline, keys or not.
+  on a tick, and `events::forward` sends one every 250 ms from a deadline, keys or not. Ticks
+  stop while k9s runs (the events thread is suspended) and resume after `Input::Resumed`.
 - **A failed write marks the card it was started from.** The footer shows only the latest
   notice, and since several writes can run at once a later result (or the key that answers a
   prompt) used to wipe a failure before anyone read it. So every `receive_*` hands the `Write`

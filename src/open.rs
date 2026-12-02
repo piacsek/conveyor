@@ -178,7 +178,9 @@ pub fn run_k9s(command: &mut Command) -> io::Result<()> {
     let status = child.wait()?;
     match status.code() {
         Some(0) => Ok(()),
-        Some(code) => Err(io::Error::other(format!("k9s exited with {code}"))),
+        Some(code) => Err(io::Error::other(format!(
+            "k9s exited with {code} (see its log: k9s info)"
+        ))),
         None => Err(io::Error::other("k9s stopped by a signal")),
     }
 }

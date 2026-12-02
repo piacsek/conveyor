@@ -89,7 +89,7 @@ k9s on that environment's pods and takes it back when k9s quits.
 | Nothing selected (no environments configured) | `S` refuses: `nothing selected` |
 | `context` or `namespace` empty in the config | that flag is left out; k9s uses the kubeconfig's current one |
 | k9s not on `PATH` | the screen flashes once (the terminal was already handed over); footer: `k9s not found on PATH` |
-| k9s exits non-zero (bad context, k9s's own error) | conveyor comes back; footer: `k9s exited with <code>`; the reason is in k9s's own log |
+| k9s exits non-zero (bad context, k9s's own error) | conveyor comes back; footer: `k9s exited with <code> (see its log: k9s info)` |
 | k9s killed by a signal | conveyor comes back; footer: `k9s stopped by a signal` |
 | k9s dies with the terminal raw (`kill -9`, a crash) | the saved cooked mode is put back before conveyor re-enters raw mode, so quitting conveyor leaves the shell cooked |
 | Ctrl-C or Ctrl-\ before k9s takes the terminal (a slow start) | k9s gets the signal, conveyor ignores it and comes back; footer: `k9s stopped by a signal` |
@@ -135,4 +135,34 @@ k9s on that environment's pods and takes it back when k9s quits.
 
 ## Outcome
 
+- Shipped in #156: `S` on a Deployed environment opens `Manage <env>` with `k  open in k9s`, which
+  runs `k9s [--context C] [--namespace NS] --command pods` full screen and returns to the same
+  column, tab and row when k9s quits. The `S manages My PRs, Merge queue and Main builds`
+  refusal is gone; every column now has a `menu`.
+- The handover went through three designs: a mutex around each poll (unfair, round 1), a pause
+  flag and condvar (round 2 found more holes), then the events thread stopped, joined and
+  restarted around k9s, with keys dropped until `Input::Resumed` and crossterm's queue drained on
+  both sides. Round 3 closed its two edges (left-over keys, Ctrl-C during `stty`); round 4 was
+  clean.
+- While the terminal is cooked conveyor ignores SIGINT and SIGQUIT, through `signal-hook`, now a
+  direct dependency (already in the tree under crossterm; `unsafe` is forbidden). The shell's
+  `/dev/tty` mode is saved before k9s and put back after, so a k9s killed in raw mode leaves the
+  shell cooked.
+- A non-zero exit says where to read why: `k9s exited with <code> (see its log: k9s info)`.
+- Five e2e tests under tmux prove the handover with a `k9s` shim: argv and return, a `q` meant
+  for k9s, a k9s killed in raw mode, Ctrl-C during a slow start, a key left over as k9s quits,
+  and Ctrl-C while the mode is put back.
+- Two known limits added after the clean round: a Ctrl-C during k9s also fails a checkout in
+  flight, and after the first `k` the signals take their default action even when conveyor was
+  started with them ignored.
+- `docs/k9s.png` shows the popup (`shoot k9s`); `docs/demo.gif` needed no new recording, since
+  it opens `S` only on My PRs.
+
 ## Hurdles
+
+- `process` an earlier session wrote the plan and stopped before any commit; this builder took over its uncommitted worktree, committed the plan and merged `main` (#153 had reorganised the guides) before building → none
+- `design` the plan lacked the outside-reads and drawn-text tables `docs/process.md` asks for, and named a `Launcher` that `Opener` already covered; both fixed before code → none
+- `review-loop` rounds 1 and 2 each found holes in the same terminal handover (an unfair mutex, then keys read before the pause, Ctrl-C during k9s's start, `stty` on the wrong terminal); by "two strikes, then redesign" the gate was replaced by stopping and restarting the events thread, and round 3 only closed its edges → code
+- `test-seam` the first key-theft e2e test passed with the gate removed, because the shim's `read` won the race for the tty; a `sleep 1` before it made the test fail without the gate → code
+- `test-seam` a race test for spawning k9s outside `sources::spawning()` never went red in 180 rounds and cost 19 s, so it was dropped and the lock is covered by the spawn-lock rule only → none
+- `tooling` pushes went through plain git with both scrub checks instead of `scripts/ship.sh`, by owner override for this run → none

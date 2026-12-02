@@ -104,7 +104,7 @@ fn a_k9s_that_exits_non_zero_names_its_code() {
 
     let err = run_k9s(&mut command).unwrap_err().to_string();
 
-    assert_eq!(err, "k9s exited with 3");
+    assert_eq!(err, "k9s exited with 3 (see its log: k9s info)");
 }
 
 #[test]
