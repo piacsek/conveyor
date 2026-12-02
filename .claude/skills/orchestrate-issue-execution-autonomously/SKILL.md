@@ -138,6 +138,10 @@ in full, then the tree of what is still open.
 
 ## What goes wrong
 
+- **A conflicted pull request waits forever.** GitHub runs no checks on a pull request that
+  conflicts with `main`, and nothing says so but the PR page. After each merge to `main`, and
+  before waiting on any CI, the orchestrator reads `mergeable` on every open pull request of the
+  run and sends a conflicted one back to its builder to merge `origin/main`.
 - **The shell drifts into a worktree.** Use absolute paths, or `cd` to the main checkout at
   the start of every command.
 - **A cleanup chained after a merge runs even when the merge failed.** One command, read its
