@@ -1,11 +1,11 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use conveyor::app::{HealthKey, Request};
-use conveyor::model::health::Period;
+use conveyor::app::{HealthKey, Input, News, Request};
+use conveyor::model::health::{EventKind, Period, Pull};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{DAY, asked, read, read_today};
-use crate::support::{health_key, key, tick_at};
+use crate::helpers::{DAY, asked, midnight, read, read_today, today};
+use crate::support::{Harness, entry, health_event, health_key, key, queue_in, tick_at};
 
 #[test]
 fn right_after_this_month_reaches_this_quarter() {
@@ -93,6 +93,118 @@ fn only_last_year_is_searched_up_to_its_end() {
     assert_eq!(this_year().until(0), None);
 }
 
+#[test]
+fn this_year_draws_a_bar_a_week_from_the_first_of_january() {
+    let mut h = read_today();
+    h.run(rights(4)).unwrap();
+
+    h.run(vec![read(this_year()), key(KeyCode::Char('h'))])
+        .unwrap();
+
+    assert!(h.screen().contains("Jan 15–Jan 21"), "{}", h.screen());
+    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+}
+
+#[test]
+fn this_year_labels_the_start_of_each_quarter() {
+    let mut h = read_today();
+    h.run(rights(4)).unwrap();
+
+    h.run(vec![read(this_year())]).unwrap();
+
+    let labels = line_with(&h.screen(), "Jan ");
+    assert!(labels.contains("Apr"), "{}", h.screen());
+    assert!(labels.contains("Jul"), "{}", h.screen());
+    assert!(labels.contains("Oct"), "{}", h.screen());
+}
+
+#[test]
+fn this_quarter_draws_a_bar_every_two_days_and_labels_each_month() {
+    let mut h = read_today();
+    h.run(rights(3)).unwrap();
+
+    h.run(vec![read(this_quarter()), key(KeyCode::Char('h'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("Jan 15–Jan 16"), "{screen}");
+    let labels = line_with(&screen, "Jan 1 ");
+    assert!(labels.contains("Feb 1"), "{screen}");
+    assert!(labels.contains("Mar 1"), "{screen}");
+}
+
+#[test]
+fn h_on_last_year_first_selects_its_last_bar() {
+    let mut h = read_today();
+    h.run(rights(5)).unwrap();
+
+    h.run(vec![read(last_year()), key(KeyCode::Char('h'))])
+        .unwrap();
+
+    assert!(h.screen().contains("Thu Dec 31"), "{}", h.screen());
+}
+
+#[test]
+fn this_month_too_narrow_for_its_days_draws_a_bar_every_two_days() {
+    let mut h = Harness::with_size(36, 40);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+        key(KeyCode::Right),
+        key(KeyCode::Right),
+        read(this_month()),
+        key(KeyCode::Char('h')),
+    ])
+    .unwrap();
+
+    assert!(h.screen().contains("Jan 15–Jan 16"), "{}", h.screen());
+}
+
+#[test]
+fn a_year_whose_tick_labels_leave_too_few_columns_for_its_bars_says_so() {
+    let mut h = Harness::with_size(21, 40);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
+    h.run(rights(4)).unwrap();
+
+    h.run(vec![Ok(Input::Health(
+        this_year(),
+        News::Read(Ok(nine_kicks())),
+    ))])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("too narrow"), "{screen}");
+    assert!(screen.contains("kicked 9"), "{screen}");
+}
+
+#[test]
+fn a_year_too_wide_for_the_popup_says_so_and_keeps_the_totals() {
+    let mut h = Harness::with_size(20, 40);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
+    h.run(rights(4)).unwrap();
+
+    h.run(vec![read(this_year())]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("too narrow"), "{screen}");
+    assert!(screen.contains("queued 8"), "{screen}");
+    assert!(screen.contains("kicked 3  37.5%"), "{screen}");
+}
+
 const JAN_1_2027: u64 = 1_798_761_600;
 const JAN_1_2028: u64 = JAN_1_2027 + 365 * DAY;
 
@@ -116,4 +228,29 @@ fn last_year() -> HealthKey {
         Period::LastYear,
         UNIX_EPOCH + Duration::from_secs(JAN_1_2027 - 365 * DAY),
     )
+}
+
+fn this_month() -> HealthKey {
+    HealthKey {
+        period: Period::Month,
+        since: midnight() - Duration::from_secs(14 * DAY),
+        ..today()
+    }
+}
+
+fn nine_kicks() -> Vec<Pull> {
+    let kick = health_event(midnight() - Duration::from_secs(5 * DAY), EventKind::Kicked);
+    vec![Pull {
+        number: 9,
+        events: vec![kick; 9],
+        ..Default::default()
+    }]
+}
+
+fn line_with(screen: &str, needle: &str) -> String {
+    screen
+        .lines()
+        .find(|line| line.contains(needle))
+        .unwrap_or_default()
+        .to_string()
 }

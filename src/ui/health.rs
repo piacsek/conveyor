@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime};
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, FixedOffset, Months, Utc};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -325,14 +325,22 @@ fn local(at: SystemTime, offset: i32) -> DateTime<FixedOffset> {
 fn bar_name(view: &HealthView, app: &App, from: SystemTime, to: SystemTime) -> String {
     let offset = app.utc_offset_secs;
     let day = Duration::from_secs(86_400);
-    if app.health_step(&view.key).is_some_and(|step| step >= day) {
-        return local(from, offset).format("%a %b %-d").to_string();
+    let Some(step) = app.health_step(&view.key) else {
+        return String::new();
+    };
+    if step < day {
+        return format!(
+            "{}–{}",
+            local(from, offset).format("%b %-d %H:%M"),
+            local(to, offset).format("%H:%M")
+        );
     }
-    format!(
-        "{}–{}",
-        local(from, offset).format("%b %-d %H:%M"),
-        local(to, offset).format("%H:%M")
-    )
+    let first = local(from, offset).date_naive();
+    let last = local(to - Duration::from_secs(1), offset).date_naive();
+    if first == last {
+        return first.format("%a %b %-d").to_string();
+    }
+    format!("{}–{}", first.format("%b %-d"), last.format("%b %-d"))
 }
 
 fn dates(
@@ -344,16 +352,25 @@ fn dates(
     lead: usize,
     width: usize,
 ) -> String {
-    let (every, count, format) = match view.key.period {
-        Period::Today => (Duration::from_secs(6 * 3600), 4, "%H:%M"),
-        Period::Week => (Duration::from_secs(2 * 86_400), 4, "%a %-d"),
-        Period::Month | Period::Quarter | Period::Year | Period::LastYear => {
-            (Duration::from_secs(7 * 86_400), 5, "%b %-d")
-        }
+    let since = local(view.key.since, offset);
+    let months = |every: u32, count: u32| -> Vec<SystemTime> {
+        (0..count)
+            .filter_map(|i| since.checked_add_months(Months::new(every * i)))
+            .map(SystemTime::from)
+            .collect()
+    };
+    let every = |gap: Duration, count: u32| -> Vec<SystemTime> {
+        (0..count).map(|i| view.key.since + gap * i).collect()
+    };
+    let (marks, format) = match view.key.period {
+        Period::Today => (every(Duration::from_secs(6 * 3600), 4), "%H:%M"),
+        Period::Week => (every(Duration::from_secs(2 * 86_400), 4), "%a %-d"),
+        Period::Month => (every(Duration::from_secs(7 * 86_400), 5), "%b %-d"),
+        Period::Quarter => (months(1, 3), "%b %-d"),
+        Period::Year | Period::LastYear => (months(3, 4), "%b"),
     };
     let mut text = String::new();
-    for i in 0..count {
-        let at = view.key.since + every * i;
+    for at in marks {
         if at >= end {
             continue;
         }

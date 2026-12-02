@@ -247,7 +247,7 @@ pub fn last_kick(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Option<&Pu
         .map(|(_, pull)| pull)
 }
 
-const STEP_HOURS: [u64; 5] = [1, 3, 6, 12, 24];
+const STEP_HOURS: [u64; 9] = [1, 3, 6, 12, 24, 48, 168, 336, 672];
 
 pub fn step(span: Duration, columns: usize) -> Option<Duration> {
     STEP_HOURS
