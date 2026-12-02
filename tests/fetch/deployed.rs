@@ -161,6 +161,35 @@ fn deploy_source_reads_the_pods_behind_the_deployment_and_judges_its_health() {
 }
 
 #[test]
+fn a_row_whose_kubectl_failed_still_names_its_context_and_namespace() {
+    use conveyor::config::{Deploy, DeployEnv};
+    use conveyor::sources::fetch::DeploySource;
+    let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    let kube = FakeKube::with(vec![(
+        "prod".to_string(),
+        Err(io::Error::other("ERROR: Active profile expired.")),
+    )]);
+    let deploy = Deploy {
+        env: vec![DeployEnv {
+            name: "prod".to_string(),
+            context: "ctx-prod".to_string(),
+            namespace: "web".to_string(),
+            deployment: "api".to_string(),
+            ..DeployEnv::default()
+        }],
+        ..Deploy::default()
+    };
+    let mut source = DeploySource::new("acme/webapp".to_string(), deploy);
+
+    let deployed = source.fetch(&gh, &kube, NOW);
+
+    let row = &deployed.rows[0];
+    assert!(row.error.is_some());
+    assert_eq!(row.context, "ctx-prod");
+    assert_eq!(row.namespace, "web");
+}
+
+#[test]
 fn pods_that_cannot_be_read_leave_the_row_unread_instead_of_failing_it() {
     use conveyor::model::deployed::Health;
     let (gh, mut kube, mut source) = deploy_source_for(SHA, Vec::new());

@@ -13,6 +13,8 @@ pub struct Deployment {
     pub error: Option<Failure>,
     pub fetched_at: Option<SystemTime>,
     pub target: String,
+    pub context: String,
+    pub namespace: String,
     pub health: Health,
     pub rollout: Option<Rollout>,
     pub pods: Vec<Pod>,
