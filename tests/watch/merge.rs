@@ -361,6 +361,69 @@ fn with_one_retry_the_watch_confirm_says_once() {
     assert!(screen.contains("│ once."), "{screen}");
 }
 
+#[test]
+fn a_merge_that_timed_out_is_sent_again_only_for_a_retry() {
+    let mut config = Config::default();
+    config.prs.watch_retries = 0;
+    let mut h = conveyor_harness(config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        merge_answer(Err(Failure::unanswered("may be merged", 60))),
+        Ok(Input::Fetching(Stage::Prs, 0)),
+        prs(vec![ready()]),
+    ])
+    .unwrap();
+
+    assert_eq!(merges(&h).len(), 1);
+    assert!(
+        footer(&h).contains("stopped watching #4821: retries are off (prs.watch_retries = 0)"),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn the_watch_confirm_goes_through_when_the_merge_state_moves_under_it() {
+    let mut clean = auto_mergeable();
+    clean.merge_state = MergeState::Clean;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![auto_mergeable()]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        prs(vec![clean]),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).contains("watching #4821"), "{}", footer(&h));
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn unwatching_a_watch_that_already_ended_does_not_claim_to_stop_it() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        key(KeyCode::Char('S')),
+        merge_answer(Err("Head branch was modified".to_string().into())),
+        key(KeyCode::Char('w')),
+    ])
+    .unwrap();
+
+    assert!(
+        !footer(&h).starts_with("stopped watching #4821 "),
+        "{}",
+        footer(&h)
+    );
+    assert!(h.screen().contains("! merge failed"), "{}", h.screen());
+}
+
 fn conveyor_harness(config: Config) -> Harness {
     Harness::with_config(160, 20, config)
 }

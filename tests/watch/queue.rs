@@ -67,12 +67,12 @@ fn a_kick_with_no_retries_left_ends_the_watch_with_a_mark() {
 
     assert_eq!(statuses(&h).len(), 1);
     assert!(
-        footer(&h).contains("stopped watching #4821: kicked from the merge queue, no retries left"),
+        footer(&h).contains("stopped watching #4821: no retries left after 1 try"),
         "{}",
         footer(&h)
     );
     assert!(
-        h.screen().contains("! watch failed: kicked from the m…"),
+        h.screen().contains("! watch failed: no retries left a…"),
         "{}",
         h.screen()
     );
@@ -150,8 +150,8 @@ fn a_re_add_that_timed_out_and_did_not_happen_spends_another_retry() {
 }
 
 #[test]
-fn a_removal_there_when_the_watch_started_is_added_back_for_a_retry() {
-    let mut h = with_retries(1);
+fn a_queue_event_there_when_the_watch_started_is_history_and_gets_one_free_enqueue() {
+    let mut h = with_retries(0);
     watched(&mut h, left(EventKind::Removed, NOW - 600));
 
     h.run(vec![prs(vec![left(EventKind::Removed, NOW - 600)])])
@@ -160,6 +160,55 @@ fn a_removal_there_when_the_watch_started_is_added_back_for_a_retry() {
     let sent = statuses(&h);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_kick_on_a_base_without_a_merge_queue_is_merged_not_enqueued() {
+    let mut kicked = left(EventKind::Kicked, NOW + 60);
+    kicked.merge_queue_enabled = false;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![kicked])]).unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert_eq!(merges(&h), 1);
+}
+
+#[test]
+fn watching_a_queued_pull_request_sends_no_auto_merge() {
+    let mut allowed = queued();
+    allowed.merge_state = MergeState::Blocked;
+    allowed.can_enable_auto_merge = true;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![allowed]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+}
+
+#[test]
+fn an_enqueue_refused_as_already_queued_keeps_watching_without_a_mark() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: Pull request is already queued to merge (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(!h.screen().contains("failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
 }
 
 #[test]
@@ -247,4 +296,11 @@ fn enqueue_timed_out() -> std::io::Result<conveyor::app::Input> {
         },
         Err(Failure::unanswered("may be in the queue", 60)),
     ))
+}
+
+fn merges(h: &Harness) -> usize {
+    h.requests
+        .iter()
+        .filter(|request| matches!(request, conveyor::app::Request::Merge(_)))
+        .count()
 }

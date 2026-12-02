@@ -67,24 +67,37 @@ Decided by the builder (smallest option, reversible by a later pull request):
 - The kick is read from the pull request query itself (`timelineItems(last: 1)` of the add and
   removal events), so it costs no call; `PullRequest::queue_event` is the last of them, parsed by
   `model::health::event`.
-- Review round 1, no clock comparison: conveyor's clock is never compared with GitHub's
-  `createdAt`, since skew made a fresh kick look old (re-added without a retry, forever). Every
-  enqueue on a pull request whose last queue event is a kick or a removal spends a retry, so
-  the free enqueue is only for one never queued. A kick is re-added whatever `autoMergeRequest`
-  reads; a re-add that timed out and did not happen is sent again for another retry. A removal
-  for another reason ends the watch unless it is the very event the watch saw at its start
-  (`Watch::seen`, compared as GitHub gave it): that one is re-added for a retry, since watching
-  asked for a merge. A last event that is an add reads as still queued, so a pull request
-  GitHub put back itself (`stack_invalidated`) is not ended for it in between.
-- A kick, or the start's removal, with no retry left ends the watch with a mark: `! watch
-  failed: kicked from the merge queue, no retries left` (`it left the merge queue, no retries
-  left`), also with `prs.watch_retries = 0`.
-- Review round 1: no auto-merge is enabled at the start on a pull request that can merge now
-  (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`, as gh's `isImmediatelyMergeable`): GitHub refuses it with
-  `Pull request is in clean status`, so the watch merges it instead. Should that refusal still
-  come (the state moved between the card and the call), the watch goes on and settles.
-- Review round 1: unwatch acts on the row's key alone, so the watch's own enable changing the
-  `a` offer under the popup does not refuse it as changed.
+- Review round 2 simplified the queue rules to three, after two rounds of musts in them:
+  1. History is not news. `Watch::seen` is the last queue event on the row at `y`, whatever its
+     kind; an event equal to it reads as no event. Only an event that differs from it, on a
+     base whose merge queue is on, is news: a kick is re-added, any other removal ends the
+     watch, an add or a removal reading `merged` waits. With no news the watch takes the
+     never-queued path. Conveyor's clock is never compared with GitHub's `createdAt`.
+  2. One budget. The watch's first merge or enqueue on the never-queued path is free; every
+     write after it spends one retry: each rerun, each re-add after a kick, each resend after a
+     timeout (it shows as no news again). No retry left ends the watch with a mark, `no retries
+     left after N tries` (`after 1 try`; `retries are off (prs.watch_retries = 0)`), for reruns
+     too (#164 said `still failing after N reruns` and `reruns are off`).
+  3. The queue follows the base. Re-adds and enqueues go out only where
+     `isMergeQueueEnabled`; elsewhere queue events are ignored and the merge path runs. On a
+     queue base the watch enqueues whatever auto-merge reads (an old kick may leave auto-merge
+     on and nothing queued); off a queue base auto-merge on means GitHub merges, so it waits.
+  `seen` does not move after an enqueue lands: the budget alone bounds every repeat, and an
+  event after the start always differs from it.
+- Answers that count as success: an enqueue refused because the pull request is already in the
+  queue (GitHub queued it itself, through auto-merge or a re-add), and the start's enable
+  refused with `Pull request is in clean status`. The card keeps no mark, the footer says
+  `#N is in the merge queue already` or `#N can merge now; its watch merges it`, and the watch
+  waits for a fetch that started after it. The clean-status wording is quoted in public issues
+  (`… is in clean status (enablePullRequestAutoMerge)`); the already-queued wording could not
+  be found in gh's source or a public issue, so any refusal of the enqueue naming `already` and
+  `queue` counts.
+- No auto-merge is enabled at `y` on a pull request that can merge now (`CLEAN`, `HAS_HOOKS`,
+  `UNSTABLE`, as gh's `isImmediatelyMergeable`) or is already queued. Whether to enable it is
+  worked out at `y` from the row then, not carried on `WatchTarget`, so a merge state moving
+  under the dialog does not refuse the `y`.
+- Unwatch acts on the row's key alone, busy or not, and says `stopped watching #N` only when it
+  removed a watch: one that had already ended keeps its card mark and no false footer.
 - The watch waits while its row is in `merge_landing`. A write the watch sent on a tab not on
   screen also waits for a fetch of the watch's own tab, so a result fetched before the answer
   never sends the same write twice.
@@ -104,11 +117,9 @@ Decided by the builder (smallest option, reversible by a later pull request):
 
 - `src/sources/queries/prs.graphql` gains the `timelineItems(last: 1)` above;
   `model::prs::PullRequest::queue_event: Option<health::Event>`.
-- `WatchTarget` gains `auto_merge: Option<StatusChange>`, the enable to send at `y`, built in
-  `watch_offer` with the repository's merge method, so `reconfirm` refuses a change of it.
 - `Watch` swaps `rerun: Option<Vec<u64>>` for `sent: Option<WriteKind>`, the write it is waiting
-  on, and gains `seen`, the last queue event at its start. `verdict` gains `Merge` (merge or
-  enqueue by base, `requeue` when it spends a retry).
+  on, and gains `seen` (the last queue event at `y`) and `wrote` (the free write is used).
+  `verdict` gains `Merge` (merge or enqueue by base, `paid` when it spends a retry).
 - `receive_merged` and `receive_status` call `watched_write_landed` after their notice, as
   `receive_rerun` calls `watched_rerun_landed`.
 - `ui::dialog::warning` takes the retries and says what the watch will do.
@@ -120,37 +131,40 @@ written there.
 
 | External state on a result of the watch's tab | What conveyor does | Card and footer |
 | --- | --- | --- |
-| `y` on the watch, `viewerCanEnableAutoMerge`, not `CLEAN`/`HAS_HOOKS`/`UNSTABLE` | enables auto-merge pinned to the watched head, and watches | eye; spinner and `enabling auto-merge…`; footer `watching #N` |
-| `y` on the watch, auto-merge already on, not allowed, or the pull request can merge now | watches; nothing sent | eye; footer `watching #N` |
-| Enabling auto-merge at the start refused with `Pull request is in clean status` | keeps watching; the next result settles it | the write's own mark |
-| Enabling auto-merge at the start refused otherwise | ends | its own mark `! enable auto-merge failed: …`; footer `stopped watching #N: auto-merge could not be enabled` |
-| Enabling auto-merge at the start timed out | keeps watching | `! auto-merge may be on` (the write's own) |
-| All green (or no checks), auto-merge on | waits; GitHub merges or queues it | eye; `✓` |
-| All green, no auto-merge, `CLEAN`/`HAS_HOOKS`/`UNSTABLE`, no merge queue | sends the merge, `--match-head-commit` the watched head | spinner and `merging…`; footer `merging #N…` |
-| The same on a merge-queue base, never queued (no queue event) | sends `enqueuePullRequest` pinned to the watched head; no retry spent | spinner and `adding to the merge queue…` |
-| All green, no auto-merge, any other merge state (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits | eye; `✓` |
+| `y` on the watch, `viewerCanEnableAutoMerge`, not queued, not `CLEAN`/`HAS_HOOKS`/`UNSTABLE` | enables auto-merge pinned to the watched head, and watches | eye; spinner and `enabling auto-merge…`; footer `watching #N` |
+| `y` on the watch, auto-merge already on or not allowed, the pull request queued or able to merge now | watches; nothing sent | eye; footer `watching #N` |
+| The start's enable refused with `Pull request is in clean status` | keeps watching; waits for a fetch after it | no mark; footer `#N can merge now; its watch merges it` |
+| The start's enable refused otherwise | ends | its own mark `! enable auto-merge failed: …`; footer `stopped watching #N: auto-merge could not be enabled` |
+| The start's enable timed out | keeps watching | `! auto-merge may be on` (the write's own) |
+| Green (or no checks), no news, no queue on the base, auto-merge on | waits; GitHub merges it | eye; `✓` |
+| Green, no news, mergeable (`CLEAN`/`HAS_HOOKS`/`UNSTABLE`), no queue on the base, auto-merge off | sends the merge, `--match-head-commit` the watched head: free the first time, a retry after | spinner and `merging…`; footer `merging #N…` |
+| Green, no news, mergeable, a queue on the base, not queued, auto-merge on or off | sends `enqueuePullRequest` pinned to the watched head: free the first time, a retry after | spinner and `adding to the merge queue…` |
+| Green, not mergeable (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits | eye; `✓` |
+| A write is due with no retry left | ends | `! watch failed: no retries left after N tries` (`retries are off (prs.watch_retries = 0)`); footer the same reason |
+| Failing checks, rerunnable, no retry left (was: `still failing after N reruns`, `reruns are off …`) | ends | the same reason as the row above |
 | The watch's merge went through | ends | footer `#N merged by its watch` |
 | The watch's merge refused | ends | its own mark `! merge failed: …`; footer `stopped watching #N: its merge failed` |
-| The watch's enqueue refused | ends | its own mark `! add to the merge queue failed: …`; footer `stopped watching #N: it could not be added to the merge queue` |
-| The watch's merge or enqueue timed out | keeps watching; a re-add that did not happen is sent again on a later result, one more retry | `! may be merged` / `! may be in the queue` (the write's own) |
+| The watch's enqueue refused as already queued | keeps watching; waits for a fetch after it | no mark; footer `#N is in the merge queue already` |
+| The watch's enqueue refused otherwise | ends | its own mark `! add to the merge queue failed: …`; footer `stopped watching #N: it could not be added to the merge queue` |
+| The watch's merge or enqueue timed out | keeps watching; if the next result shows it did not happen, sent again for a retry | `! may be merged` / `! may be in the queue` (the write's own) |
 | The watch's merge, enqueue or enable answered, until a fetch of its tab that started after it has landed | waits | eye |
 | In the merge queue (was: ends with `it joined the merge queue`) | keeps watching | eye |
-| Not queued, the last queue event a removal `failed_checks` (any time, before the watch too), checks green, mergeable, budget left, auto-merge on or off | re-adds it with `enqueuePullRequest` pinned to the watched head, one retry | spinner and `adding to the merge queue…` |
-| Kicked, not mergeable (a review dismissed) | waits | eye |
-| Kicked, budget used up, or `watch_retries = 0` | ends | `! watch failed: kicked from the merge queue, no retries left`; footer the same reason |
-| Not queued, the last queue event a removal for any other reason (`manual`, `merge_conflict`, `checks_timed_out`, `stack_invalidated`, none) that is not the one seen at the start | ends | footer `stopped watching #N: it left the merge queue` |
-| Not queued, the last queue event the removal seen at the start, mergeable, budget left | re-adds it, one retry | spinner and `adding to the merge queue…` |
-| The same, budget used up | ends | `! watch failed: it left the merge queue, no retries left` |
-| The last queue event is an add, or a removal reading `merged`, while not queued | waits | eye |
+| A queue base, not queued, news: a removal `failed_checks`, mergeable, a retry left, auto-merge on or off | re-adds it with `enqueuePullRequest` pinned to the watched head, one retry | spinner and `adding to the merge queue…` |
+| The same, not mergeable (a review dismissed) | waits | eye |
+| A queue base, not queued, news: a removal for any other reason (`manual`, `merge_conflict`, `checks_timed_out`, `stack_invalidated`, none) | ends | footer `stopped watching #N: it left the merge queue` |
+| A queue base, not queued, news: an add, or a removal reading `merged` | waits | eye |
+| The last queue event is the one on the row at `y` (any kind, any age) | no news: the never-queued rows above | as those rows |
+| Queue events on a base whose queue is off | ignored: the merge rows above | as those rows |
 | `w` on a queued pull request (was: dim, `#N is in the merge queue`) | offered | `w  watch` |
-| `w` (unwatch), also after the watch's enable changed the `a` offer | ends; auto-merge stays as it is | footer `stopped watching #N` |
+| `w` (unwatch) on a live watch, busy or not | ends; auto-merge stays as it is | footer `stopped watching #N` |
+| `w` (unwatch) on a watch that ended while the popup was open | nothing | the end's mark stays; no `stopped watching` line |
 
 ### What it reads from outside conveyor
 
 | Read | Missing | Changed in between | Shared |
 | --- | --- | --- | --- |
 | The last add or removal of the merge queue, on every pull request of the My PRs query | no event: never queued, the merge path applies | judged on each result; never compared with conveyor's clock | the same query, no extra call |
-| `enablePullRequestAutoMerge`, `gh pr merge`, `enqueuePullRequest` | a refusal ends the watch with the write's mark | pinned to the watched head, so a push in between is refused | the status and merge workers, as `a` and `m` |
+| `enablePullRequestAutoMerge`, `gh pr merge`, `enqueuePullRequest` | a refusal ends the watch with the write's mark, except the two harmless ones above | pinned to the watched head, so a push in between is refused | the status and merge workers, as `a` and `m` |
 
 ## Tasks
 

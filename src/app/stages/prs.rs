@@ -231,11 +231,7 @@ impl PrsStage {
             ),
             offer('x', "close PR", status(StatusChange::Close)),
             offer('v', "approve", approve),
-            watch_offer(
-                pr,
-                context.watching(pr.key()),
-                context.config.merge_method(&pr.repo),
-            ),
+            watch_offer(pr, context.watching(pr.key())),
         ]
     }
 
