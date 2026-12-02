@@ -288,10 +288,7 @@ fn a_released_version_without_its_entry_is_refused() {
 #[test]
 fn every_released_tag_keeps_its_entry() {
     let tags = git(&["tag", "--list", "v*", "--sort=-v:refname"]);
-    let released: Vec<&str> = tags
-        .lines()
-        .filter_map(|tag| tag.strip_prefix('v'))
-        .collect();
+    let released = releases(&tags);
     assert!(
         !released.is_empty(),
         "no v* tags: run `git fetch --tags` (CI needs fetch-depth: 0)"
@@ -306,6 +303,14 @@ fn every_released_tag_keeps_its_entry() {
 
     assert_eq!(check(&changelog, version), Ok(()));
     assert_eq!(check_released(&changelog, &released, version), Ok(()));
+}
+
+#[test]
+fn a_tag_that_is_not_a_release_version_is_not_a_release() {
+    assert_eq!(
+        releases("vtest\nv0.42.0-rc1\nv0.41.0\nv1.2\nv0.40.0\n"),
+        vec!["0.41.0", "0.40.0"]
+    );
 }
 
 #[test]
@@ -475,6 +480,19 @@ fn a_build_from_main_at_version_0_0_0_asks_for_every_released_tag_it_is_given() 
         check_released(text, &["0.20.0", "0.21.0"], "0.0.0"),
         Err("v0.20.0 was released but has no entry; restore it, or merge origin/main if another branch released it".to_string())
     );
+}
+
+fn releases(tags: &str) -> Vec<&str> {
+    tags.lines()
+        .filter_map(|tag| tag.strip_prefix('v'))
+        .filter(|version| {
+            let parts: Vec<&str> = version.split('.').collect();
+            parts.len() == 3
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .collect()
 }
 
 fn git(args: &[&str]) -> String {

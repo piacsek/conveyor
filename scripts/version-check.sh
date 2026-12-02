@@ -231,9 +231,7 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
   case "$status" in
     R* | C*) IFS= read -r -d '' renamed ;;
   esac
-  if [ "$status" = M ] && [ "$path" = CHANGELOG.md ] && [ "$(git cat-file blob "$head:CHANGELOG.md")" = "# Changelog" ]; then
-    touched="$touched$path"$'\n'
-  elif [ "$path" = CHANGELOG.md ] || [ "$renamed" = CHANGELOG.md ]; then
+  if [ "$path" = CHANGELOG.md ] || [ "$renamed" = CHANGELOG.md ]; then
     refuse "CHANGELOG.md is changed: leave it as main has it, the release workflow writes it from the fragments in changes/ (add one there instead)"
   else
     touched="$touched$path"$'\n'"$renamed"$'\n'

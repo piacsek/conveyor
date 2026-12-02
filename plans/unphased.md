@@ -43,3 +43,6 @@ from their fragment.
   `c` pane is unchanged in a release; a working-tree build shows the heading alone.
   `tests/changelog.rs` pins the heading on `main` and checks every tag's entry in the newest
   tag's `CHANGELOG.md`.
+  The `version` check no longer accepts the trim: with `main` at the heading, any change to
+  `CHANGELOG.md` is refused again. `every_released_tag_keeps_its_entry` reads only `vX.Y.Z`
+  tags, so a stray tag such as `v0.42.0-rc1` cannot turn `check` red.
