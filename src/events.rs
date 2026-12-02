@@ -1,5 +1,6 @@
 use std::io;
 use std::sync::mpsc::Sender;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::crossterm::event::{self, Event};
@@ -8,6 +9,8 @@ use crate::app::Input;
 use crate::crash;
 
 const TICK: Duration = Duration::from_millis(250);
+
+pub static TERMINAL: Mutex<()> = Mutex::new(());
 
 pub trait EventSource {
     fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
@@ -28,6 +31,42 @@ impl EventSource for Crossterm {
 
     fn read(&mut self) -> io::Result<Event> {
         event::read()
+    }
+}
+
+pub struct Gated<S> {
+    source: S,
+    gate: &'static Mutex<()>,
+    ready: Option<Event>,
+}
+
+impl<S: EventSource> Gated<S> {
+    pub fn new(source: S, gate: &'static Mutex<()>) -> Self {
+        Self {
+            source,
+            gate,
+            ready: None,
+        }
+    }
+}
+
+impl<S: EventSource> EventSource for Gated<S> {
+    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+        if self.ready.is_some() {
+            return Ok(true);
+        }
+        let _held = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.source.poll(timeout)? {
+            self.ready = Some(self.source.read()?);
+        }
+        Ok(self.ready.is_some())
+    }
+
+    fn read(&mut self) -> io::Result<Event> {
+        match self.ready.take() {
+            Some(event) => Ok(event),
+            None => self.source.read(),
+        }
     }
 }
 

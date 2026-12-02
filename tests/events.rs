@@ -2,11 +2,12 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::Input;
-use conveyor::events::{Clock, EventSource, forward};
+use conveyor::events::{Clock, EventSource, Gated, forward};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 #[test]
@@ -103,6 +104,37 @@ fn a_crash_in_the_events_loop_is_forwarded_as_an_error_that_ends_the_app() {
     );
 }
 
+#[test]
+fn a_held_gate_keeps_the_events_thread_from_reading_until_it_is_released() {
+    static GATE: Mutex<()> = Mutex::new(());
+    let held = GATE.lock().unwrap();
+    let (tx, rx) = mpsc::channel();
+
+    thread::spawn(move || {
+        let mut gated = Gated::new(Ready::default(), &GATE);
+        let ready = gated.poll(Duration::from_millis(250)).unwrap();
+        let _ = tx.send((ready, gated.read().unwrap()));
+    });
+
+    assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    drop(held);
+    let (ready, event) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(ready);
+    assert_eq!(event, press('k'));
+}
+
+#[test]
+fn the_event_a_poll_finds_is_read_while_the_gate_is_still_held() {
+    static GATE: Mutex<()> = Mutex::new(());
+    let mut gated = Gated::new(Ready { gate: Some(&GATE) }, &GATE);
+
+    gated.poll(Duration::from_millis(250)).unwrap();
+    let event = gated.read().unwrap();
+
+    assert_eq!(event, press('k'));
+    assert!(GATE.try_lock().is_ok());
+}
+
 fn forwarded(script: Vec<(u64, Event)>) -> Vec<io::Result<Input>> {
     let elapsed = Rc::new(Cell::new(Duration::ZERO));
     let mut source = Scripted {
@@ -196,4 +228,22 @@ impl Clock for Fake {
 
 thread_local! {
     static START: Instant = Instant::now();
+}
+
+#[derive(Default)]
+struct Ready {
+    gate: Option<&'static Mutex<()>>,
+}
+
+impl EventSource for Ready {
+    fn poll(&mut self, _: Duration) -> io::Result<bool> {
+        Ok(true)
+    }
+
+    fn read(&mut self) -> io::Result<Event> {
+        if self.gate.is_some_and(|gate| gate.try_lock().is_ok()) {
+            return Err(io::Error::other("read while the gate was free"));
+        }
+        Ok(press('k'))
+    }
 }

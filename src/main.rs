@@ -14,7 +14,7 @@ use conveyor::app::{
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
 use conveyor::crash;
-use conveyor::events::{self, Crossterm, SystemClock};
+use conveyor::events::{self, Crossterm, Gated, SystemClock, TERMINAL};
 use conveyor::log::{self, Log};
 use conveyor::open::{DemoOpener, Opener, SystemOpener};
 use conveyor::refresh;
@@ -252,7 +252,7 @@ where
 fn spawn_terminal_events(tx: Inputs) {
     thread::Builder::new()
         .name("terminal events".to_string())
-        .spawn(move || events::forward(&mut Crossterm, &SystemClock, &tx))
+        .spawn(move || events::forward(&mut Gated::new(Crossterm, &TERMINAL), &SystemClock, &tx))
         .expect("the terminal events thread starts");
 }
 
