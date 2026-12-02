@@ -16,12 +16,13 @@ fn a_watched_pull_request_whose_runs_failed_has_them_rerun_on_the_next_refresh()
 
     h.run(vec![prs(vec![failing_pr(&[70])])]).unwrap();
 
+    assert_eq!(h.requests.len(), 1);
     assert_eq!(
-        h.requests,
-        vec![Request::Rerun {
+        h.requests[0],
+        Request::Rerun {
             repo: "acme/webapp".to_string(),
             run_ids: vec![70],
-        }]
+        }
     );
     assert!(footer(&h).contains("rerunning #4821…"), "{}", footer(&h));
 }
@@ -33,7 +34,9 @@ fn a_rerun_of_several_runs_is_sent_once() {
 
     h.run(vec![prs(vec![failing_pr(&[70, 80])])]).unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70, 80]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70, 80]);
 }
 
 #[test]
@@ -65,7 +68,9 @@ fn the_watch_sends_no_second_rerun_while_its_first_is_on_its_way() {
     ])
     .unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
 }
 
 #[test]
@@ -82,12 +87,17 @@ fn the_first_refresh_right_after_a_rerun_is_not_judged() {
     ])
     .unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
 
     h.run(vec![tick_at(NOW + 10), prs(vec![failing_pr(&[70])])])
         .unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70], vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0], vec![70]);
+    assert_eq!(sent[1], vec![70]);
 }
 
 #[test]
@@ -108,7 +118,10 @@ fn the_watch_ends_with_a_mark_once_its_reruns_are_used_up() {
     ])
     .unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70], vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0], vec![70]);
+    assert_eq!(sent[1], vec![70]);
     assert!(
         footer(&h).contains("stopped watching #4821: still failing after 2 reruns"),
         "{}",
@@ -250,7 +263,9 @@ fn a_review_still_required_keeps_watching_and_rerunning() {
 
     h.run(vec![prs(vec![waiting])]).unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
 }
 
 #[test]
@@ -358,7 +373,10 @@ fn a_rerun_that_timed_out_keeps_watching() {
     ])
     .unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70], vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0], vec![70]);
+    assert_eq!(sent[1], vec![70]);
 }
 
 #[test]
@@ -378,7 +396,9 @@ fn unwatching_while_its_rerun_is_on_its_way_sends_nothing_more() {
     ])
     .unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
 }
 
 #[test]
@@ -399,7 +419,9 @@ fn failing_runs_are_seen_on_a_card_that_is_not_selected() {
 
     h.run(vec![prs(vec![failing_pr(&[70]), other])]).unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
     assert!(
         line_after(&h.screen(), "#4821 Retry hooks").contains("rerunning…"),
         "{}",
@@ -417,5 +439,96 @@ fn a_failing_unrerunnable_check_and_a_watched_one_failing_reruns_the_one_that_ca
 
     h.run(vec![prs(vec![pull])]).unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
+}
+
+#[test]
+fn a_failed_check_whose_run_has_not_concluded_yet_is_waited_for() {
+    let mut pull = failing_pr(&[70]);
+    pull.checks_detail[0].run_finished = false;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![pull])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_failed_check_under_a_newer_run_still_running_is_waited_for() {
+    let mut pull = failing_pr(&[70]);
+    pull.checks_detail[0].newer_run_running = true;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![pull])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_rerun_sent_by_hand_on_a_watched_pull_request_quiets_the_watch_too() {
+    use crate::support::key;
+    use ratatui::crossterm::event::KeyCode;
+    let mut h = tall();
+    watched(&mut h, failing_pr(&[70]));
+
+    h.run(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('f')),
+        rerun_done(vec![(70, Ok(()))]),
+        prs(vec![failing_pr(&[70])]),
+    ])
+    .unwrap();
+
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn unwatch_is_offered_while_the_watch_s_rerun_is_on_its_way() {
+    use crate::support::key;
+    use ratatui::crossterm::event::KeyCode;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![failing_pr(&[70])]), key(KeyCode::Char('S'))])
+        .unwrap();
+
+    assert!(h.screen().contains("w  unwatch"), "{}", h.screen());
+    assert!(!h.screen().contains("m  merge"), "{}", h.screen());
+
+    h.run(vec![key(KeyCode::Char('w'))]).unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821"),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn other_letters_stay_refused_while_the_watch_s_rerun_is_on_its_way() {
+    use crate::support::key;
+    use ratatui::crossterm::event::KeyCode;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![failing_pr(&[70])]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('f')),
+    ])
+    .unwrap();
+
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert!(footer(&h).contains("nothing changed"), "{}", footer(&h));
 }

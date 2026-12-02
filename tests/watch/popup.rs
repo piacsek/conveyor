@@ -115,7 +115,8 @@ fn y_starts_the_watch_and_refreshes_its_tab() {
     .unwrap();
 
     assert!(footer(&h).contains("watching #4821"), "{}", footer(&h));
-    assert_eq!(h.requests, vec![Request::Refresh(Stage::Prs, 0)]);
+    assert_eq!(h.requests.len(), 1);
+    assert_eq!(h.requests[0], Request::Refresh(Stage::Prs, 0));
 }
 
 #[test]

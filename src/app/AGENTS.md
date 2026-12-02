@@ -227,9 +227,11 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   (`judge_watches` after `receive`), since another tab's query may not hold it. Failed runs are
   rerun through the same `WriteKind::Rerun` write `f` sends (`start_write_in`, with the watch's
   stage and tab, not the focus), one retry per rerun, at most `prs.watch_retries`, and only
-  once nothing runs, so one retry covers every failed run. It waits while any write on the row
-  is in flight and for `FOLLOW_UP` after its rerun answered, since the first refresh after a
-  rerun often still lacks its checks. A push, a merge, a close or leaving the tab ends it with a
+  once nothing runs, so one retry covers every failed run; a failed check whose run is not
+  concluded, or under a newer run still running, counts as running. It waits while any write on
+  the row is in flight and for `FOLLOW_UP` after any rerun on the row answered (one sent by hand
+  too), since the first refresh after a rerun often still lacks its checks. While a write runs
+  on a watched row, `S` offers `w  unwatch` alone, so a watch can always be stopped. A push, a merge, a close or leaving the tab ends it with a
   footer line; conflicts, changes requested, a spent budget and a failure with nothing to
   rerun also mark the card (`action` `watch`); a failed rerun keeps its own mark. Requests the
   app makes on its own go through `App::outbox`, which `run()` drains after every input. With

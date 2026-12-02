@@ -54,6 +54,16 @@ Decided by the builder (smallest option, reversible by a later pull request):
 - A rerun the watch sent quiets the watch for `FOLLOW_UP` (10 s) after its answer: the first
   refresh after a rerun often still lacks the rerun's checks (`src/app/AGENTS.md`, `u` bullet).
   It also waits while any write on the pull request is in flight (its own rerun or a key).
+- A failed check whose run has not concluded yet, or whose workflow has a newer run still
+  running, counts as running: the watch waits, since it becomes rerunnable shortly. Only a
+  failure with no run at all (a status, another app) ends it as "cannot be rerun".
+- Any rerun that lands on a watched row quiets the watch for 10 s, a rerun sent by hand with
+  `f` included, so the watch never reruns a run that is already rerunning. Only the watch's own
+  rerun failing ends it.
+- A rerun answered while its tab is not on screen refreshes that tab once (`RefreshOnce`), so the
+  fetcher stays on the tab on screen.
+- While a write runs on a watched row, `S` opens the popup with `w  unwatch` alone, so a watch
+  can always be stopped; every other letter stays refused until the write answers.
 - A rerun that timed out (`may be rerunning`) does not end the watch: it may have happened, as
   for every write. A rerun where any run failed ends it; the rerun's own mark stays on the card.
 - Ending on a push, on leaving the query and on a merge or close is not a failure: footer only.
@@ -97,6 +107,8 @@ Decided by the builder (smallest option, reversible by a later pull request):
 | External state on a result of the watch's tab | What conveyor does | Card and footer |
 | --- | --- | --- |
 | A check still running (rollup or any check pending) | waits | eye; check glyph `●` |
+| A failed check whose run has no conclusion yet, or a newer run of its workflow still running | waits | eye; `✗` |
+| A rerun sent by hand (`f`) on the watched row answered | waits 10 s, retries unchanged | eye |
 | All finished, a failure with rerunnable runs, budget left | sends the rerun, one retry | eye; spinner and `rerunning…`; footer `rerunning #N…` |
 | A rerun of the watch in flight, or any write on the row | waits | eye; spinner |
 | Within 10 s after its rerun answered | waits | eye |
@@ -118,9 +130,9 @@ Decided by the builder (smallest option, reversible by a later pull request):
 | Read | Missing | Changed in between | Shared |
 | --- | --- | --- | --- |
 | The watched tab's results while another tab is on screen | with `background_tabs` off, asked once per `refresh_secs` from the tick | judged on each result | the same fetcher; a one-off waits behind the one running |
-| The pull request leaving the query | the watch ends, footer only | — | other tabs keep their own rows |
+| The pull request leaving the query | the watch ends, footer only | none | other tabs keep their own rows |
 | A refresh failing | nothing judged; the watch keeps waiting | the next result judges it | the column's own error shows as today |
-| `gh run rerun` | the rerun's failure ends the watch | — | the `rerun worker`, one rerun after another |
+| `gh run rerun` | the rerun's failure ends the watch | none | the `rerun worker`, one rerun after another |
 
 ### Drawn text
 

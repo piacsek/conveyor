@@ -89,7 +89,13 @@ impl App {
 
     pub(super) fn ask_to_manage(&mut self) {
         if let Some(busy) = self.write_in_flight() {
-            self.notice = Some(busy);
+            match self.menu() {
+                Ok(mut menu) if self.focus == Stage::Prs && self.watching(menu.subject) => {
+                    menu.offers.retain(|offer| offer.key == 'w');
+                    self.mode = Mode::Manage(menu);
+                }
+                _ => self.notice = Some(busy),
+            }
             return;
         }
         match self.menu() {

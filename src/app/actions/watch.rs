@@ -59,7 +59,14 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
             Verdict::End("changes were requested".to_string(), true)
         }
         PrState::Open
-            if busy || pr.checks == CheckState::Pending || has(CheckConclusion::Pending) =>
+            if busy
+                || pr.checks == CheckState::Pending
+                || has(CheckConclusion::Pending)
+                || checks.iter().any(|check| {
+                    check.conclusion == CheckConclusion::Failure
+                        && check.run_id.is_some()
+                        && (!check.run_finished || check.newer_run_running)
+                }) =>
         {
             Verdict::Wait
         }
@@ -238,20 +245,26 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn watched_rerun_landed(&mut self, run_ids: &[u64], failed: bool) {
-        let Some(watch) = self.watches.iter_mut().find(|watch| {
-            watch
-                .rerun
-                .as_ref()
-                .is_some_and(|sent| run_ids.iter().any(|run| sent.contains(run)))
-        }) else {
+    pub(in crate::app) fn watched_rerun_landed(
+        &mut self,
+        stage: Stage,
+        subject: u64,
+        failed: bool,
+    ) {
+        if stage != Stage::Prs {
+            return;
+        }
+        let quiet = self.now + FOLLOW_UP;
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == subject)
+        else {
             return;
         };
-        watch.rerun = None;
-        watch.quiet_until = Some(self.now + FOLLOW_UP);
-        if failed {
-            let key = watch.target.key();
-            self.end_watch(key, "its rerun failed", false);
+        watch.quiet_until = Some(quiet);
+        if watch.rerun.take().is_some() && failed {
+            self.end_watch(subject, "its rerun failed", false);
         }
     }
 }

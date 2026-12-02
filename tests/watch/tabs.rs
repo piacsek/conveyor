@@ -18,11 +18,16 @@ fn the_watched_tab_is_fetched_once_a_minute_while_another_tab_is_shown() {
 
     h.run(vec![tick_at(NOW + 60), tick_at(NOW + 61)]).unwrap();
 
-    assert_eq!(fetched_once(&h), vec![0]);
+    let asked = fetched_once(&h);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0], 0);
 
     h.run(vec![tick_at(NOW + 120)]).unwrap();
 
-    assert_eq!(fetched_once(&h), vec![0, 0]);
+    let asked = fetched_once(&h);
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0], 0);
+    assert_eq!(asked[1], 0);
 }
 
 #[test]
@@ -67,7 +72,9 @@ fn a_switch_back_and_away_waits_a_full_minute_from_the_last_time_it_was_shown() 
 
     h.run(vec![tick_at(NOW + 160)]).unwrap();
 
-    assert_eq!(fetched_once(&h), vec![0]);
+    let asked = fetched_once(&h);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0], 0);
 }
 
 #[test]
@@ -78,7 +85,9 @@ fn the_watched_tab_judges_while_another_tab_is_shown() {
 
     h.run(vec![prs_in(0, vec![failing_pr(&[70])])]).unwrap();
 
-    assert_eq!(reruns(&h), vec![vec![70]]);
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
 }
 
 #[test]
@@ -114,4 +123,27 @@ fn two_tabs(background: bool) -> Config {
         })
         .collect();
     config
+}
+
+#[test]
+fn a_watch_s_rerun_on_a_hidden_tab_refreshes_that_tab_once() {
+    let mut h = Harness::with_config(160, 20, two_tabs(false));
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![
+        key(KeyCode::Tab),
+        prs_in(0, vec![failing_pr(&[70])]),
+        crate::support::rerun_done(vec![(70, Ok(()))]),
+    ])
+    .unwrap();
+
+    assert!(
+        !h.requests.contains(&Request::Refresh(Stage::Prs, 0)),
+        "{:?}",
+        h.requests
+    );
+    assert!(
+        h.requests.contains(&Request::RefreshOnce(Stage::Prs, 0)),
+        "{:?}",
+        h.requests
+    );
 }
