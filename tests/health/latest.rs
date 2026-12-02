@@ -3,7 +3,7 @@ use std::sync::Arc;
 use conveyor::app::{HealthKey, Input, News, Request, run};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{asked, last_year, read_today, rights, this_year, today};
+use crate::helpers::{asked, last_year, read, read_today, rights, this_quarter, this_year, today};
 use crate::support::key;
 
 #[test]
@@ -29,16 +29,22 @@ fn closing_the_popup_keeps_its_reading_going() {
 fn glancing_at_a_period_already_read_keeps_the_reading_going() {
     let mut h = read_today();
     h.run(rights(4)).unwrap();
+    h.run(vec![read(this_quarter())]).unwrap();
 
-    h.run(vec![
-        key(KeyCode::Left),
-        key(KeyCode::Left),
-        key(KeyCode::Left),
-        key(KeyCode::Left),
-    ])
-    .unwrap();
+    h.run(vec![key(KeyCode::Left)]).unwrap();
 
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert!(h.screen().contains("queued 8"), "{}", h.screen());
+    assert_eq!(latest(&h), Some(this_year()));
+}
+
+#[test]
+fn coming_back_to_a_reading_in_flight_makes_it_the_latest_again() {
+    let mut h = read_today();
+    h.run(rights(4)).unwrap();
+    h.run(rights(1)).unwrap();
+
+    h.run(vec![key(KeyCode::Left)]).unwrap();
+
     assert_eq!(latest(&h), Some(this_year()));
 }
 

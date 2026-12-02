@@ -75,10 +75,14 @@ impl App {
             key: key.clone(),
             bar: None,
         });
-        if self.health.contains_key(&key) {
-            return Action::Continue;
+        match self.health.get(&key) {
+            Some(Reading::Loading { .. }) => {
+                self.mark_latest(&key);
+                Action::Continue
+            }
+            Some(_) => Action::Continue,
+            None => self.read_health(key),
         }
-        self.read_health(key)
     }
 
     fn read_health(&mut self, key: HealthKey) -> Action {

@@ -81,8 +81,12 @@ Taken by the builder (smallest reversible choice):
     Glancing at a period already read, closing the popup or reopening it sends nothing and so
     abandons nothing: the read keeps filling in the background. An abandoned reading is never
     Ready with partial data: the app drops it, or asks again when its period is on screen.
+    Coming back to a period still reading makes its key the latest again (review round 4), so
+    the newer request queued behind it is skipped instead of restarting it from zero.
     Round 1 abandoned any read whose period left the screen, which threw away minutes of calls
-    on a glance or an `Esc`.
+    on a glance or an `Esc`. Accepted (round 4, the third round on this mechanism): any newer
+    request, however cheap (`H` on another repository's today), drops an expensive read left
+    running; the latest request wins, and the dropped one starts again from zero when shown.
 14. **A reading from an earlier local day says the day** (review round 3): `read at Mon Nov 30
     09:14` instead of `read at 09:14:00`, since a quarter or a year is kept until `r`.
 
@@ -191,3 +195,7 @@ Taken by the builder (smallest reversible choice):
   so an idle worker could abandon a fresh read → code
 - `review-loop` Round 3, the second round on the abandon rule, redesigned it: a read is
   abandoned only for a newer request, not when its period leaves the screen → code
+- `review-loop` Round 4 found that stepping to an unread period and straight back left the
+  newer key as the latest, so the read in flight was dropped and restarted → code
+- `review-loop` Round 4 also found a cheap newer request dropping an expensive read left
+  running; accepted, since the latest request wins → known limit

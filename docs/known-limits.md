@@ -50,6 +50,9 @@ still report one as must when it shows new impact.
 - **Merge queue health reads a year one call after another**: about 170 calls of 3 to 5 s each
   on a busy queue, so a year takes minutes; the progress line counts them; reading windows in
   parallel is #162 (`src/sources/AGENTS.md`, "Merge queue health"; `plans/phase-82-longer-health.md`).
+- **A health reading left running is dropped by any newer reading asked for**: another
+  repository, period or day, and it starts again from zero when it is shown again
+  (`src/app/AGENTS.md`, `H`; `plans/phase-82-longer-health.md`, decision 13).
 - **Merge queue health buckets by the offset conveyor started with**: a DST change during a
   session shifts them by an hour until a restart (`src/model/AGENTS.md`, "Merge queue health";
   `plans/phase-81-queue-health.md`, decision 15).

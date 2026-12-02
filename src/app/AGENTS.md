@@ -105,7 +105,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `HealthKey::until`. Only the latest read asked for runs: every request writes its key to
   `App::health_latest` before it is sent, so moving through several unread periods reads only
   the last, while glancing at a period already read, closing the popup or reopening it asks
-  nothing and leaves the read in flight to finish. A reading the worker abandons
+  nothing and leaves the read in flight to finish; coming back to a period still reading makes
+  it the latest again, so the newer request queued behind it is skipped. A reading the worker abandons
   (`News::Abandoned`) is dropped, or asked again when its period is the one on screen, so coming
   back reads it again. One `health worker` (`worker::spawn_reporting`) reads one key at a time
   and sends `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each
