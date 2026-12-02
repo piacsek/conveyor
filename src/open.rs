@@ -2,8 +2,13 @@ use std::io;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::PoisonError;
+
+use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{EnterAlternateScreen, enable_raw_mode};
 
 use crate::app::K9sTarget;
+use crate::events::TERMINAL;
 
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
@@ -81,6 +86,29 @@ fn not_found(name: &str, err: io::Error) -> io::Error {
     }
 }
 
+pub fn k9s_command(target: &K9sTarget) -> Command {
+    let mut command = Command::new("k9s");
+    for (flag, value) in [
+        ("--context", &target.context),
+        ("--namespace", &target.namespace),
+    ] {
+        if !value.is_empty() {
+            command.args([flag, value]);
+        }
+    }
+    command.args(["--command", "pods"]);
+    command
+}
+
+pub fn run_k9s(command: &mut Command) -> io::Result<()> {
+    let status = command.status().map_err(|err| not_found("k9s", err))?;
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(code) => Err(io::Error::other(format!("k9s exited with {code}"))),
+        None => Err(io::Error::other("k9s stopped by a signal")),
+    }
+}
+
 impl Opener for SystemOpener {
     fn open(&self, url: &str) -> io::Result<()> {
         let name = self.open_program.display().to_string();
@@ -108,8 +136,13 @@ impl Opener for SystemOpener {
         check(&args[0], child.wait()?)
     }
 
-    fn k9s(&self, _: &K9sTarget) -> io::Result<()> {
-        Err(io::Error::other("open in k9s is not built yet"))
+    fn k9s(&self, target: &K9sTarget) -> io::Result<()> {
+        let _held = TERMINAL.lock().unwrap_or_else(PoisonError::into_inner);
+        ratatui::try_restore()?;
+        let ran = run_k9s(&mut k9s_command(target));
+        enable_raw_mode()?;
+        execute!(io::stdout(), EnterAlternateScreen)?;
+        ran
     }
 }
 

@@ -9,6 +9,7 @@ mod approve;
 mod background_tabs;
 mod demo;
 mod deployed_tabs;
+mod k9s;
 mod merge;
 
 struct Server {
