@@ -12,6 +12,7 @@ mod merge;
 mod rerun;
 mod status;
 mod update;
+mod watch;
 mod writes;
 
 pub use checkout::CheckoutTarget;
@@ -24,6 +25,8 @@ pub(super) use rerun::rerun_offer;
 pub use status::StatusTarget;
 pub use update::UpdateTarget;
 pub(super) use update::conflicts;
+pub(super) use watch::watch_offer;
+pub use watch::{Watch, WatchTarget};
 pub use writes::{Write, WriteKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +37,8 @@ pub enum Choice {
     Status(StatusTarget),
     Checkout(CheckoutTarget),
     K9s(K9sTarget),
+    Watch(WatchTarget),
+    Unwatch(WatchTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +60,7 @@ pub enum Pending {
     Merge(MergeTarget),
     UpdateBranch(UpdateTarget),
     Status(StatusTarget),
+    Watch(WatchTarget),
 }
 
 impl Pending {
@@ -63,6 +69,7 @@ impl Pending {
             Pending::Merge(target) => (&target.repo, target.number),
             Pending::UpdateBranch(target) => (&target.repo, target.number),
             Pending::Status(target) => (&target.repo, target.number),
+            Pending::Watch(target) => (&target.repo, target.number),
         }
     }
 }
@@ -72,16 +79,28 @@ impl App {
         let Mode::Confirm(pending) = std::mem::take(&mut self.mode) else {
             return Action::Continue;
         };
+        let (repo, number) = pending.pull();
+        if let Some(busy) = self.busy_with(pull_key(repo, number)) {
+            self.notice = Some(busy);
+            return Action::Continue;
+        }
         match pending {
             Pending::Merge(target) => self.confirm_merge(key, target),
             Pending::UpdateBranch(target) => self.confirm_update(key, target),
             Pending::Status(target) => self.confirm_status(key, target),
+            Pending::Watch(target) => self.confirm_watch(key, target),
         }
     }
 
     pub(super) fn ask_to_manage(&mut self) {
         if let Some(busy) = self.write_in_flight() {
-            self.notice = Some(busy);
+            match self.menu() {
+                Ok(mut menu) if self.focus == Stage::Prs && self.watching(menu.subject) => {
+                    menu.offers.retain(|offer| offer.key == 'w');
+                    self.mode = Mode::Manage(menu);
+                }
+                _ => self.notice = Some(busy),
+            }
             return;
         }
         match self.menu() {
@@ -91,7 +110,10 @@ impl App {
     }
 
     fn write_in_flight(&self) -> Option<String> {
-        let key = self.selected_key()?;
+        self.busy_with(self.selected_key()?)
+    }
+
+    fn busy_with(&self, key: u64) -> Option<String> {
         self.writes
             .iter()
             .find(|write| write.subject == key && self.focus.pull_group().contains(&write.stage))
@@ -122,6 +144,12 @@ impl App {
             self.mode = Mode::Manage(menu);
             return Action::Continue;
         };
+        if !matches!(choice, Choice::Unwatch(_))
+            && let Some(busy) = self.busy_with(menu.subject)
+        {
+            self.notice = Some(busy);
+            return Action::Continue;
+        }
         match self.menu() {
             Err(message) => {
                 self.notice = Some(message);
@@ -170,6 +198,8 @@ impl App {
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
             Choice::K9s(target) => return Action::K9s(target),
+            Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
+            Choice::Unwatch(target) => self.unwatch(&target),
         }
         Action::Continue
     }

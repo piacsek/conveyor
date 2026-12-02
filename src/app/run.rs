@@ -40,6 +40,7 @@ where
         match input? {
             Input::Tick(now) => {
                 app.now = now;
+                app.ask_for_hidden_watches();
                 if app.follow_up_due() {
                     request(app.refresh_request(Stage::Prs));
                 }
@@ -85,7 +86,11 @@ where
             }
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
-                    request(Request::Refresh(stage, tab));
+                    if stage != Stage::Prs || tab == app.stage(stage).active_tab() {
+                        request(Request::Refresh(stage, tab));
+                    } else {
+                        request(Request::RefreshOnce(stage, tab));
+                    }
                     if stage == Stage::Prs {
                         app.follow_up_prs();
                     }
@@ -126,6 +131,9 @@ where
                 Action::Health(key) => request(Request::Health(key)),
                 Action::Continue => {}
             },
+        }
+        for sent in std::mem::take(&mut app.outbox) {
+            request(sent);
         }
         if let Some((repo, run_id)) = app.jobs_needed() {
             request(Request::Jobs { repo, run_id });

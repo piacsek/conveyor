@@ -133,7 +133,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `App::menu` from the rows on screen. An offer that does not apply keeps its line, dim, with the
   reason after a `·` (`m  merge · #12 is a draft`), and its letter does nothing, so the popup
   explains itself instead of hiding actions. Any key that is not an offer closes it (`nothing
-  changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i`) avoid every
+  changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i w`) avoid every
   Normal-mode key, so a press from habit closes the popup instead of writing. There are two
   exceptions, both because they write nothing: `c` (the changelog key in Normal mode) checks the
   pull request out, undone with `git switch -`, and `k` (move up in Normal mode) opens k9s.
@@ -161,12 +161,12 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the popup is open does not redraw its offers: a dim offer that became possible stays dim until
   `S` is pressed again (nothing is sent either way). **Only sensitive actions
   ask `y` second**: merge (`m`), enabling auto-merge (`a` while off: on a merge-queue repo it
-  enqueues, which is a merge), close (`x`), approve (`v`) and a rebase update (`u` with `prs.update_method =
+  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns and #165 merges) and a rebase update (`u` with `prs.update_method =
   "rebase"`, a force-push) go to the confirm dialog; the rest act on the letter, since the popup
   already was the confirmation and each is cheap to undo. Offers per stage:
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
-    merge queue, `c` check out locally, `x` close PR, `v` approve. Main builds: `f` only.
+    merge queue, `c` check out locally, `x` close PR, `v` approve, `w` watch / unwatch (below). Main builds: `f` only.
     Deployed: `k` only (below).
   - Merge queue: `e` remove from the merge queue (`StatusChange::Dequeue`) and `i` move to the
     front (`StatusChange::Enqueue { jump: true }`: `enqueuePullRequest` with `jump: true` and the
@@ -221,6 +221,22 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
     failure mark; both are accepted. The card adds nothing:
     it shows `reviewDecision` after the refresh, which stays empty on a repository without
     required reviews.
+- **`w` watches a pull request** (`src/app/actions/watch.rs`, #164, `plans/phase-83-watch.md`
+  holds every state). `App::watches` holds one `Watch` per pull request, in memory, keyed by the
+  row key, pinned to the head and the My PRs tab it started on; only that tab's results judge it
+  (`judge_watches` after `receive`), since another tab's query may not hold it. Failed runs are
+  rerun through the same `WriteKind::Rerun` write `f` sends (`start_write_in`, with the watch's
+  stage and tab, not the focus), one retry per rerun, at most `prs.watch_retries`, and only
+  once nothing runs, so one retry covers every failed run; a failed check whose run is not
+  concluded, or under a newer run still running, counts as running. It waits while any write on
+  the row is in flight and for `FOLLOW_UP` after any rerun on the row answered (one sent by hand
+  too), since the first refresh after a rerun often still lacks its checks. While a write runs
+  on a watched row, `S` offers `w  unwatch` alone, so a watch can always be stopped. A popup letter and a confirm `y` are refused with the busy line while any write runs on their row (unwatch excepted), and the watch starts no write while the popup or the dialog is open on its row, so a background write never runs beside the user's. A push, a merge, a close or leaving the tab ends it with a
+  footer line; conflicts, changes requested, a spent budget and a failure with nothing to
+  rerun also mark the card (`action` `watch`); a failed rerun keeps its own mark. Requests the
+  app makes on its own go through `App::outbox`, which `run()` drains after every input. With
+  `background_tabs` off, a watch whose tab is not on screen asks `RefreshOnce` for it every
+  `refresh_secs` from the tick, so a watch never stalls.
 - **`c` checks the pull request out locally.** It acts on the letter and sends
   `Request::Checkout(CheckoutTarget)`: the number, the repo and `dir`, the first `path` among
   the `[[repo]]` entries whose name matches the pull request's repository (ASCII case

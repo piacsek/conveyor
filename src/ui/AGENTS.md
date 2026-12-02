@@ -54,10 +54,12 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   default `plain` draws `↑`, `→` and `≈`: one cell wide in Menlo, SF Mono, DejaVu Sans Mono,
   Cascadia Mono and FiraCode (checked in the font files, phase 50), and unlike any check,
   deploy or selection glyph. `nerd` draws GitHub's octicons U+F407, U+F4DB (git-merge-queue)
-  and U+F4DD, the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  and U+F4DD, and the watch's eye U+F441, the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
-  whether its font is a Nerd Font. `card()` takes the icon as an `Option<(char, Color)>`; every
-  other stage passes `None`.
+  whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
+  passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
+  (`style::ACCENT`) eye after its icon (`style::eye`): `◉`, or the octicon U+F441 under `nerd`,
+  never the emoji, whose width differs between terminals.
 - **A card's `#N` is a terminal hyperlink (OSC 8).** After the list is drawn, `draw_list` asks
   `ui::link::link` to find the card's `#N` in the frame buffer, inside that card's own lines,
   and rewrites each of its cells as `ESC ] 8 ; id=<x>-<y> ; <url> ESC \ <char> ESC ] 8 ; ; ESC \`
@@ -139,7 +141,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **Every sensitive write asks in one dialog.** `ui::dialog::draw_confirm` draws over the body
   while `Mode::Confirm`, centred over the whole body (the details pane included, so an open pane
   never squeezes it), at most 56 columns inside and 2 off each edge: `Clear`, a
-  bordered `Confirm` block, the question (`Pending::{Merge, UpdateBranch, Status}`) wrapped over at most 3 lines (cut with `…` before the
+  bordered `Confirm` block, the question (`Pending::{Merge, UpdateBranch, Status, Watch}`) wrapped over at most 3 lines (cut with `…` before the
   `?`), a blank line and the dim `y confirms · any other key cancels`, wrapped over 2 lines on a
   narrow body rather than cut. A question with a consequence (`dialog::warning`, the jump's
   rebuilt merge groups) puts it below the question after a blank line, wrapped whole, never

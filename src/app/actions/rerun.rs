@@ -46,7 +46,7 @@ impl App {
                 if results.iter().any(|(run_id, _)| run_ids.contains(run_id)))
         })?;
         let write = self.writes.remove(index);
-        let stage = write.stage;
+        let (stage, subject) = (write.stage, write.subject);
         let WriteKind::Rerun { label, tab, .. } = write.kind.clone() else {
             return None;
         };
@@ -100,6 +100,7 @@ impl App {
                 errors.join("; ")
             ),
         });
+        self.watched_rerun_landed(stage, subject, failed > 0);
         (reran > 0 || unsure > 0).then_some((stage, tab))
     }
 }

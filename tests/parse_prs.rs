@@ -515,3 +515,22 @@ fn a_viewer_who_never_reviewed_has_no_approved_commit_and_the_pull_request_still
     assert_eq!(pr.title, "Retry webhooks");
     assert_eq!(pr.viewer_approved_oid, None);
 }
+
+#[test]
+fn a_merged_or_closed_pull_request_says_so() {
+    use conveyor::model::prs::PrState;
+    assert_eq!(
+        one(r#"{"number": 7, "state": "MERGED"}"#).state,
+        PrState::Merged
+    );
+    assert_eq!(
+        one(r#"{"number": 7, "state": "CLOSED"}"#).state,
+        PrState::Closed
+    );
+}
+
+#[test]
+fn a_pull_request_without_a_state_is_open() {
+    use conveyor::model::prs::PrState;
+    assert_eq!(one(r#"{"number": 7}"#).state, PrState::Open);
+}

@@ -99,10 +99,21 @@ impl App {
     }
 
     pub(super) fn start_write(&mut self, subject: u64, kind: WriteKind) {
+        let tab = self.stage(self.focus).active_tab();
+        self.start_write_in(self.focus, tab, subject, kind);
+    }
+
+    pub(super) fn start_write_in(
+        &mut self,
+        stage: Stage,
+        tab: usize,
+        subject: u64,
+        kind: WriteKind,
+    ) {
         let write = Write {
             subject,
-            stage: self.focus,
-            tab: self.stage(self.focus).active_tab(),
+            stage,
+            tab,
             kind,
         };
         self.notice = Some(write.progress());
