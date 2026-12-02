@@ -191,10 +191,11 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `HEAD_REF_FORCE_PUSHED_EVENT`. An event updates its pull request, so `updated:>=` finds every
   one with an event in the period; events are then kept by their own times. Search answers at
   most 1,000 results, so a window whose first page counts more is split in two halves by time
-  (`updated:<a>..<b>` for the older, `>=` kept by the newer, newest first) down to a minute, and
+  (`updated:<a>..<b>` for the older, `>=` kept by the newer) down to a minute, and
   each window is paged by cursor, at most 10 pages; both bounds are inclusive, so pull requests
-  are deduplicated by number. `fetch_health` reports `(calls made, calls made + pages owed +
-  windows unread)` after every call. Accepted: a pull request with more than 100 such events
+  are deduplicated by number. `fetch_health` reports one `Progress { done, total, waiting }` per
+  change: pages read, pages read plus pages owed plus windows unread, and whether it waits out
+  the rate limit. Accepted: a pull request with more than 100 such events
   keeps its last 100; one updated while the windows are read can move between them and be
   missed; a window still over 1,000 at a minute is read to 1,000. Each call is a read (30 s).
   A closed period (last year) adds ` created:<=<period end>` to every window (`until`), since a

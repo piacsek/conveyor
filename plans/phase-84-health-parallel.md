@@ -126,25 +126,42 @@ Taken by the builder (smallest reversible choice):
 
 ## Outcome
 
-- Built as planned. Red runs: `four_windows_are_read_at_once` (peak 1, wanted 4), the retry tests
-  (one call made, wanted 3 to 5), the waiting line tests, and, broken on purpose because they
-  were green at first, the progress count, the equality with one whole search and the line
-  after the wait.
+- Built as planned, then reshaped by review: four calls at once for every period, one rate-limit
+  backoff per reading (1, 2, 4, 5 minutes, one page alone after each wait, 12 minutes at most),
+  network drops and cut connections read again after 2, 4 and 8 s, and one progress report per
+  change carrying `waiting`.
+- Red runs: `four_windows_are_read_at_once` (peak 1, wanted 4), the retry tests (one call made,
+  wanted 3 to 5), the waiting line tests; round 1 the held page going out first, the transport
+  errors, the thread name and the wait slices; round 2 the shared ladder (10 queries, wanted 7),
+  the longer second wait (120 s, wanted 180 s), one report per change and broken JSON not read
+  again. Tests green at first were broken on purpose and seen red.
 - Measured once on `github/docs`, this year (3,512 pull requests, 54 calls), release build:
   91.9 s with four at once, against about 200 to 230 s one after another (54 × 3.7 to 4.3 s), so
   a busy queue's year of about 170 calls takes about 5 minutes instead of 10 to 15. The rate
   limit's remaining points moved by 47 over the read.
 - Not "seconds": a window's pages follow a cursor, and four calls of several seconds bound it.
   Raising `IN_FLIGHT` or a cache on disk are the next steps if it is still too slow.
+- Three review rounds, the owner's limit; the loop closed with no must left. One should is
+  #177: the rate-limit state does not outlive a reading, so switching periods during a limit
+  starts a new reading at four calls. Not fixed here: GitHub's own GraphQL timeout wording is
+  not read again, a page in its network wait still calls `gh` after the reading failed for good,
+  and a report can repeat the previous one unchanged.
+- Rode along at the owner's request: the orchestrator skill's lanes table, and the rule that a
+  push checks its pull request still merges (`docs/process.md`), after main's phase 83 left this
+  pull request conflicted and without CI.
 
 ## Hurdles
 
 - `api-shape` `gh` hides the `retry-after` and reset headers of a rate-limited answer, so the
   waits follow GitHub's "at least a minute, then longer" instead → code
-- `review-loop` Round 2 found the backoff per page: four pages limited together waited their
-  minutes in turn, about 33 minutes instead of 12; it moved to the reading → code
 - `review-loop` Round 1 found pages queued behind a rate-limited one going out before its retry,
   a test racing the coordinator, and transport errors that still failed the year → code
+- `review-loop` Round 2 found the backoff per page: four pages limited together waited their
+  minutes in turn, about 33 minutes instead of 12; it moved to the reading → code
+- `review-loop` Round 3 found the rate-limit state lost when another period starts a new
+  reading; the round limit closed the loop → backlog
+- `process` Phase 83 merged while this pull request was open, so it conflicted and GitHub ran no
+  CI on it until the owner noticed → rule in `docs/process.md`
 - `test-seam` The health fake used a `RefCell` and could not be shared by four threads; it moved
   to `tests/fetch/health_fake.rs` behind a `Mutex`, with a hold that makes calls overlap so the
   number in flight can be counted → code
