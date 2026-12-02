@@ -13,8 +13,8 @@ use crate::model::queue::QueueEntry;
 use crate::text::{age, display_width, duration, short_repo, truncate, wrap};
 use crate::ui::card::{card, meta};
 use crate::ui::style::{
-    INDENT, build_glyph, check_word, conclusion_glyph, dim, glyph, health_icon, pr_glyph, sha8,
-    status_word,
+    INDENT, build_glyph, check_word, conclusion_glyph, dim, eye, glyph, health_icon, pr_glyph,
+    sha8, status_word,
 };
 
 const DEPLOYED_TITLE_LINES: usize = 2;
@@ -27,9 +27,14 @@ pub(crate) fn build_label(build: &Build) -> (String, String) {
     }
 }
 
+pub(crate) struct PrIcons {
+    pub(crate) set: Icons,
+    pub(crate) watched: bool,
+}
+
 pub(crate) fn pr_row(
     pr: &PullRequest,
-    icons: Icons,
+    icons: PrIcons,
     busy: Option<(char, &str)>,
     failure: Option<&Failure>,
     now: SystemTime,
@@ -63,7 +68,13 @@ pub(crate) fn pr_row(
     card(
         selected,
         busy.map_or_else(|| glyph(pr.checks), |(spinner, _)| (spinner, Color::Yellow)),
-        Some(pr_glyph(icons, pr.is_draft, pr.queue_position.is_some())),
+        std::iter::once(pr_glyph(
+            icons.set,
+            pr.is_draft,
+            pr.queue_position.is_some(),
+        ))
+        .chain(icons.watched.then(|| eye(icons.set)))
+        .collect(),
         format!("#{} {}", pr.number, pr.title),
         right,
         failure_line(failure, width)
@@ -169,7 +180,7 @@ pub(crate) fn queue_row(
             (None, Some(run)) => build_glyph(run.status),
             (None, None) => glyph(entry.checks),
         },
-        None,
+        Vec::new(),
         format!("#{} {}", entry.number, entry.title),
         right,
         lines,
@@ -219,7 +230,7 @@ pub(crate) fn build_row(
     card(
         selected,
         build_glyph(build.status),
-        None,
+        Vec::new(),
         label,
         build.started_at.map(|at| age(at, now)).unwrap_or_default(),
         lines,
@@ -342,7 +353,7 @@ pub(crate) fn deployed_row(
     card(
         selected,
         glyph,
-        health_icon(&row.health),
+        health_icon(&row.health).into_iter().collect(),
         row.env.clone(),
         right,
         below,

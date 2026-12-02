@@ -39,6 +39,13 @@ pub(crate) fn pr_glyph(icons: Icons, is_draft: bool, queued: bool) -> (char, Col
     }
 }
 
+pub(crate) fn eye(icons: Icons) -> (char, Color) {
+    match icons {
+        Icons::Plain => ('◉', ACCENT),
+        Icons::Nerd => ('\u{f441}', ACCENT),
+    }
+}
+
 pub(crate) fn build_glyph(status: BuildStatus) -> (char, Color) {
     match status {
         BuildStatus::Success => ('✓', Color::Green),
