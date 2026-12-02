@@ -3,6 +3,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use conveyor::config::Config;
 use conveyor::model::health::{Event, EventKind};
 use conveyor::model::prs::{MergeState, PullRequest, StatusChange};
+use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
@@ -107,16 +108,74 @@ fn a_removal_for_any_other_reason_ends_the_watch_without_a_mark() {
 }
 
 #[test]
-fn a_kick_from_before_the_watch_started_spends_no_retry() {
+fn a_kick_dated_before_the_watch_by_conveyor_s_clock_still_spends_a_retry() {
     let mut h = with_retries(0);
-    watched(&mut h, watchable(4821, "Retry hooks"));
+    watched(&mut h, queued());
 
     h.run(vec![prs(vec![left(EventKind::Kicked, NOW - 60)])])
+        .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn a_kick_is_added_back_whatever_auto_merge_reads() {
+    let mut kicked = left(EventKind::Kicked, NOW - 60);
+    kicked.auto_merge = true;
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![kicked])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_re_add_that_timed_out_and_did_not_happen_spends_another_retry() {
+    let mut h = with_retries(2);
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        enqueue_timed_out(),
+        fetching(Stage::Prs),
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 2);
+}
+
+#[test]
+fn a_removal_there_when_the_watch_started_is_added_back_for_a_retry() {
+    let mut h = with_retries(1);
+    watched(&mut h, left(EventKind::Removed, NOW - 600));
+
+    h.run(vec![prs(vec![left(EventKind::Removed, NOW - 600)])])
         .unwrap();
 
     let sent = statuses(&h);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_new_removal_dated_before_the_watch_by_conveyor_s_clock_still_ends_it() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![left(EventKind::Removed, NOW - 600)])])
+        .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: it left the merge queue"),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]
@@ -175,4 +234,17 @@ fn enqueue() -> StatusChange {
         head_oid: "8c1f2a7d4821".to_string(),
         jump: false,
     }
+}
+
+fn enqueue_timed_out() -> std::io::Result<conveyor::app::Input> {
+    Ok(conveyor::app::Input::StatusChanged(
+        conveyor::app::StatusTarget {
+            number: 4821,
+            repo: "acme/webapp".to_string(),
+            title: "Retry hooks".to_string(),
+            head_oid: "8c1f2a7d4821".to_string(),
+            change: enqueue(),
+        },
+        Err(Failure::unanswered("may be in the queue", 60)),
+    ))
 }

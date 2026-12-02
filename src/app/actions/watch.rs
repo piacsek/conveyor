@@ -4,7 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
 use crate::config::MergeMethod;
-use crate::model::health::EventKind;
+use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
     CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
 };
@@ -35,7 +35,7 @@ pub struct Watch {
     sent: Option<WriteKind>,
     quiet_until: Option<SystemTime>,
     ask_at: SystemTime,
-    since: SystemTime,
+    seen: Option<Event>,
 }
 
 enum Verdict {
@@ -97,31 +97,41 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
     }
 }
 
-fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
-    let mergeable = matches!(
+fn mergeable(pr: &PullRequest) -> bool {
+    matches!(
         pr.merge_state,
         MergeState::Clean | MergeState::HasHooks | MergeState::Unstable
-    );
+    )
+}
+
+fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
+    let mergeable = mergeable(pr);
     let merge = |requeue| Verdict::Merge {
         node_id: pr.node_id.clone(),
         queue: pr.merge_queue_enabled || requeue,
         requeue,
     };
-    let left = pr
-        .queue_event
-        .as_ref()
-        .filter(|event| event.kind == EventKind::Queued || event.at > watch.since)
-        .map(|event| event.kind);
-    match left {
-        Some(EventKind::Kicked) if watch.retries >= budget => Verdict::End(
-            "kicked from the merge queue, no retries left".to_string(),
-            true,
-        ),
-        Some(EventKind::Kicked) if mergeable => merge(true),
-        Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
-        Some(_) => Verdict::Wait,
-        None if pr.auto_merge || !mergeable => Verdict::Wait,
-        None => merge(false),
+    let Some(event) = &pr.queue_event else {
+        return if pr.auto_merge || !mergeable {
+            Verdict::Wait
+        } else {
+            merge(false)
+        };
+    };
+    let at_start = watch.seen.as_ref() == Some(event);
+    match event.kind {
+        EventKind::Removed if !at_start => {
+            Verdict::End("it left the merge queue".to_string(), false)
+        }
+        EventKind::Kicked | EventKind::Removed if watch.retries >= budget => {
+            let reason = match event.kind {
+                EventKind::Kicked => "kicked from the merge queue, no retries left",
+                _ => "it left the merge queue, no retries left",
+            };
+            Verdict::End(reason.to_string(), true)
+        }
+        EventKind::Kicked | EventKind::Removed if mergeable => merge(true),
+        _ => Verdict::Wait,
     }
 }
 
@@ -131,13 +141,13 @@ pub(in crate::app) fn watch_offer(pr: &PullRequest, watched: bool, method: Merge
         repo: pr.repo.clone(),
         title: pr.title.clone(),
         head_oid: pr.head_oid.clone(),
-        auto_merge: pr
-            .can_enable_auto_merge
-            .then(|| StatusChange::EnableAutoMerge {
+        auto_merge: (pr.can_enable_auto_merge && !mergeable(pr)).then(|| {
+            StatusChange::EnableAutoMerge {
                 node_id: pr.node_id.clone(),
                 method,
                 head_oid: pr.head_oid.clone(),
-            }),
+            }
+        }),
     };
     if watched {
         return offer('w', "unwatch", Ok(Choice::Unwatch(target)));
@@ -179,6 +189,11 @@ impl App {
         }
         let tab = self.stage(Stage::Prs).active_tab();
         let number = target.number;
+        let seen = self
+            .prs
+            .tab(tab)
+            .and_then(|column| column.all().iter().find(|pr| pr.key() == target.key()))
+            .and_then(|pr| pr.queue_event.clone());
         let enable = target.auto_merge.clone().map(|change| StatusTarget {
             number,
             repo: target.repo.clone(),
@@ -199,7 +214,7 @@ impl App {
             sent,
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
-            since: self.now,
+            seen,
         });
         enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
     }
@@ -318,7 +333,6 @@ impl App {
                 head_oid: target.head_oid.clone(),
                 jump: false,
             };
-            self.watches[index].since = self.now;
             (
                 WriteKind::Status(target.number, change.clone()),
                 Request::ChangeStatus(StatusTarget {
@@ -421,7 +435,9 @@ impl App {
                 self.watches.retain(|watch| watch.target.key() != key);
                 self.notice = Some(format!("#{number} merged by its watch"));
             }
-            Err(failure) if failure.kind() != FailureKind::TimedOut => {
+            Err(failure)
+                if failure.kind() != FailureKind::TimedOut && !clean_status(kind, failure) =>
+            {
                 self.end_watch(key, &refused(kind), false);
             }
             _ if tab != self.stage(Stage::Prs).active_tab() => {
@@ -430,6 +446,16 @@ impl App {
             _ => {}
         }
     }
+}
+
+fn clean_status(kind: &WriteKind, failure: &crate::sources::failure::Failure) -> bool {
+    matches!(
+        kind,
+        WriteKind::Status(_, StatusChange::EnableAutoMerge { .. })
+    ) && failure
+        .to_string()
+        .to_ascii_lowercase()
+        .contains("is in clean status")
 }
 
 fn refused(kind: &WriteKind) -> String {

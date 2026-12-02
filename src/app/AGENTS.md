@@ -238,17 +238,20 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `background_tabs` off, a watch whose tab is not on screen asks `RefreshOnce` for it every
   `refresh_secs` from the tick, so a watch never stalls.
   **A watch merges** (#165, `plans/phase-85-watch-merge.md` holds every state it adds). Its `y`
-  also sends the `a` enable (`WatchTarget::auto_merge`, set while `viewerCanEnableAutoMerge`),
-  and the dialog says what the watch will do below the question. Green with no auto-merge and a
-  `mergeStateStatus` of `CLEAN`, `HAS_HOOKS` or `UNSTABLE`, it sends `m`'s write pinned to the
-  watched head: `Request::Merge`, or `StatusChange::Enqueue` on a merge-queue base. It keeps
-  watching a queued pull request; the last add or removal of the queue
-  (`PullRequest::queue_event`) newer than its start or its last enqueue (`Watch::since`) decides
-  when it leaves: a kick (`failed_checks`) is re-added for one retry of the same budget, any
-  other removal ends it. `Watch::sent` is the write it waits on; `watched_write_landed` hears
-  its answer from `receive_merged` and `receive_status`: refused ends it (the write's mark
-  stays), the merge going through ends it with `#N merged by its watch`. It waits while its row
-  is in `merge_landing`, which for a watch on a hidden tab also needs a fetch of that tab.
+  also sends the `a` enable (`WatchTarget::auto_merge`, set while `viewerCanEnableAutoMerge`
+  and the pull request cannot merge now: GitHub refuses it for a clean status, and that refusal
+  does not end the watch), and the dialog says what the watch will do below the question. Green
+  with no auto-merge and a `mergeStateStatus` of `CLEAN`, `HAS_HOOKS` or `UNSTABLE`, it sends
+  `m`'s write pinned to the watched head: `Request::Merge`, or `StatusChange::Enqueue` on a
+  merge-queue base. It keeps watching a queued pull request. The last add or removal of the
+  queue (`PullRequest::queue_event`) decides when it leaves, never against conveyor's clock: a
+  kick (`failed_checks`) is re-added for one retry of the same budget whatever auto-merge reads,
+  and so is the removal the watch saw at its start (`Watch::seen`); any other removal ends it.
+  Only a pull request never queued is enqueued without a retry. `Watch::sent` is the write it
+  waits on; `watched_write_landed` hears its answer from `receive_merged` and `receive_status`:
+  refused ends it (the write's mark stays), the merge going through ends it with `#N merged by
+  its watch`. It waits while its row is in `merge_landing`, which for a watch on a hidden tab
+  also needs a fetch of that tab. Unwatch acts on the row's key alone, busy or not.
   Unwatch leaves auto-merge as it is.
 - **`c` checks the pull request out locally.** It acts on the letter and sends
   `Request::Checkout(CheckoutTarget)`: the number, the repo and `dir`, the first `path` among

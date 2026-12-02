@@ -277,6 +277,90 @@ fn a_watch_on_a_hidden_tab_waits_for_a_fetch_of_its_own_tab_after_its_enqueue() 
     assert_eq!(statuses(&h).len(), 1);
 }
 
+#[test]
+fn starting_a_watch_on_a_pull_request_that_can_merge_now_sends_no_auto_merge() {
+    let mut clean = auto_mergeable();
+    clean.merge_state = MergeState::Clean;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![clean]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+}
+
+#[test]
+fn auto_merge_refused_for_a_clean_status_keeps_watching() {
+    let mut h = tall();
+    h.run(vec![
+        prs(vec![auto_mergeable()]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    h.run(vec![status_answer(
+        enable(),
+        Err("GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)"),
+    )])
+    .unwrap();
+
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn unwatch_still_works_once_the_watch_turned_auto_merge_on() {
+    let mut on = auto_mergeable();
+    on.can_enable_auto_merge = false;
+    on.can_disable_auto_merge = true;
+    on.auto_merge = true;
+    let mut h = tall();
+    h.run(vec![
+        prs(vec![auto_mergeable()]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+        status_answer(enable(), Ok(())),
+        key(KeyCode::Char('S')),
+        prs(vec![on]),
+        key(KeyCode::Char('w')),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).starts_with("stopped watching #4821 "),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn with_one_retry_the_watch_confirm_says_once() {
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = conveyor_harness(config);
+
+    h.run(vec![
+        prs(vec![watchable(4821, "Retry hooks")]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("It merges once its checks pass and reruns failing checks"),
+        "{screen}"
+    );
+    assert!(screen.contains("│ once."), "{screen}");
+}
+
 fn conveyor_harness(config: Config) -> Harness {
     Harness::with_config(160, 20, config)
 }
