@@ -189,6 +189,11 @@ Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, the gates lock, gates, `de
   `git commit` lets a failure through the same way.
 - Do not touch the worktree while a ship runs: `ship.sh` stages with `git add -A` after its
   gates, so an edit made meanwhile is committed without having passed them.
+- When the owner overrides `ship.sh` with plain `git` (its time is #163), each commit first passes `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, the tests the change touches and
+  `scripts/scrub-check.sh`, each push `scripts/scrub-check.sh --outgoing` first, never forced,
+  and the metrics Notes say so: CI runs neither scrub, so a push without them reaches GitHub
+  unchecked.
 
 Install: `scripts/dev-install.sh` builds the release binary and symlinks it as
 `~/.local/bin/conveyor-dev`; `conveyor` on PATH is always the Homebrew release. Never
