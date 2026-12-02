@@ -1,44 +1,110 @@
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 
-const HOURS: u64 = 35 * 24;
-const FIRST_NUMBER: u64 = 3000;
+const HOURS: u64 = 2 * 366 * 24;
+const PAGE: usize = 100;
+const MAX_SLOTS: u64 = 3;
 
-pub(super) fn history(now: SystemTime) -> Value {
-    let mut nodes = Vec::new();
-    for hours_ago in (1..=HOURS).rev() {
-        let hour = now - Duration::from_secs(hours_ago * 3600);
-        for slot in 0..queued_in(hours_ago) {
-            let seed = (hours_ago * 2_654_435_761 + slot * 40_503) >> 7;
-            let queued = hour + Duration::from_secs(slot * 17 * 60);
-            let number = FIRST_NUMBER + u64::try_from(nodes.len()).unwrap_or_default();
-            nodes.push(pull(number, queued, seed, flaky(hours_ago), now));
+struct Search {
+    from: SystemTime,
+    to: Option<SystemTime>,
+    until: Option<SystemTime>,
+}
+
+impl Search {
+    fn parse(query: &str) -> Search {
+        let mut search = Search {
+            from: UNIX_EPOCH,
+            to: None,
+            until: None,
+        };
+        for term in query.split_whitespace() {
+            if let Some(updated) = term.strip_prefix("updated:") {
+                match updated.strip_prefix(">=") {
+                    Some(from) => search.from = time(from).unwrap_or(UNIX_EPOCH),
+                    None => {
+                        let (from, to) = updated.split_once("..").unwrap_or((updated, ""));
+                        search.from = time(from).unwrap_or(UNIX_EPOCH);
+                        search.to = time(to);
+                    }
+                }
+            } else if let Some(until) = term.strip_prefix("created:<=") {
+                search.until = time(until);
+            }
         }
+        search
     }
+
+    fn finds(&self, pull: &Pull) -> bool {
+        pull.updated >= self.from
+            && self.to.is_none_or(|to| pull.updated <= to)
+            && self.until.is_none_or(|until| pull.created <= until)
+    }
+}
+
+fn time(text: &str) -> Option<SystemTime> {
+    DateTime::parse_from_rfc3339(text)
+        .ok()
+        .map(SystemTime::from)
+}
+
+struct Pull {
+    number: u64,
+    created: SystemTime,
+    updated: SystemTime,
+    items: Vec<(Value, SystemTime)>,
+}
+
+pub(super) fn search(now: SystemTime, query: &str, after: Option<&str>) -> Value {
+    let search = Search::parse(query);
+    let now_hour = hour_of(now);
+    let first = now_hour
+        .saturating_sub(HOURS)
+        .max(hour_of(search.from).saturating_sub(3));
+    let last = search.to.map_or(now_hour, |to| hour_of(to).min(now_hour));
+    let found: Vec<Pull> = (first..=last)
+        .flat_map(|hour| (0..queued_in(hour)).map(move |slot| (hour, slot)))
+        .filter_map(|(hour, slot)| pull(hour, slot, now_hour, now))
+        .filter(|pull| search.finds(pull))
+        .collect();
+    let skip = after.and_then(|after| after.parse().ok()).unwrap_or(0);
+    let more = found.len() > skip + PAGE;
+    let nodes: Vec<Value> = found.iter().skip(skip).take(PAGE).map(node).collect();
     json!({"data": {"search": {
-        "issueCount": nodes.len(),
-        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "issueCount": found.len(),
+        "pageInfo": {"hasNextPage": more, "endCursor": more.then(|| (skip + PAGE).to_string())},
         "nodes": nodes,
     }}})
 }
 
-fn queued_in(hours_ago: u64) -> u64 {
-    [0, 1, 1, 2, 1, 0, 1, 1][usize::try_from((hours_ago * 5 + 3) % 8).unwrap_or_default()]
+fn hour_of(at: SystemTime) -> u64 {
+    at.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() / 3600
 }
 
-fn flaky(hours_ago: u64) -> bool {
-    (60..100).contains(&hours_ago) || (200..215).contains(&hours_ago)
+fn queued_in(hour: u64) -> u64 {
+    [0, 1, 1, 2, 1, 0, 1, 1][usize::try_from((hour * 5 + 3) % 8).unwrap_or_default()]
 }
 
-fn pull(number: u64, queued: SystemTime, seed: u64, flaky: bool, now: SystemTime) -> Value {
+fn flaky(hour: u64, now_hour: u64) -> bool {
+    let hours_ago = now_hour.saturating_sub(hour);
+    (60..100).contains(&hours_ago) || (200..215).contains(&hours_ago) || (hour / 24) % 41 < 2
+}
+
+fn pull(hour: u64, slot: u64, now_hour: u64, now: SystemTime) -> Option<Pull> {
+    let queued = UNIX_EPOCH + Duration::from_secs(hour * 3600 + slot * 17 * 60);
+    if queued > now {
+        return None;
+    }
+    let seed = (hour * 2_654_435_761 + slot * 40_503) >> 7;
     let minutes = |m: u64| queued + Duration::from_secs(m * 60);
+    let created = queued - Duration::from_secs(2 * 3600);
     let mut items = vec![
-        commit(queued - Duration::from_secs(2 * 3600)),
+        commit(created),
         event("AddedToMergeQueueEvent", queued, None),
     ];
-    let kicked = seed % 100 < if flaky { 40 } else { 12 };
+    let kicked = seed % 100 < if flaky(hour, now_hour) { 40 } else { 12 };
     if kicked {
         items.push(event(
             "RemovedFromMergeQueueEvent",
@@ -76,10 +142,19 @@ fn pull(number: u64, queued: SystemTime, seed: u64, flaky: bool, now: SystemTime
         items.push(event("MergedEvent", minutes(30), None));
     }
     items.retain(|item| item.1 <= now);
+    Some(Pull {
+        number: hour * MAX_SLOTS + slot,
+        created,
+        updated: items.iter().map(|item| item.1).max().unwrap_or(created),
+        items,
+    })
+}
+
+fn node(pull: &Pull) -> Value {
     json!({
-        "number": number,
-        "url": format!("https://github.com/acme/webapp/pull/{number}"),
-        "timelineItems": {"nodes": items.into_iter().map(|item| item.0).collect::<Vec<_>>()},
+        "number": pull.number,
+        "url": format!("https://github.com/acme/webapp/pull/{}", pull.number),
+        "timelineItems": {"nodes": pull.items.iter().map(|item| item.0.clone()).collect::<Vec<_>>()},
     })
 }
 

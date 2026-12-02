@@ -127,6 +127,13 @@ fn asks(vars: &[(&str, Variable)], term: &str) -> bool {
     })
 }
 
+fn text<'a>(vars: &'a [(&str, Variable)], name: &str) -> Option<&'a str> {
+    vars.iter().find_map(|(key, value)| match value {
+        Variable::Text(text) if *key == name => Some(text.as_str()),
+        _ => None,
+    })
+}
+
 fn nothing_changed() -> Failure {
     Failure::from("demo: nothing was changed".to_string())
 }
@@ -147,9 +154,11 @@ impl Github for Demo {
                 self.answer(NO_QUEUE)
             }
             QUEUE_QUERY => self.answer(EMPTY_QUEUE),
-            HEALTH_QUERY if asks(vars, "repo:acme/webapp ") => {
-                Ok(health::history(SystemTime::now()))
-            }
+            HEALTH_QUERY if asks(vars, "repo:acme/webapp ") => Ok(health::search(
+                SystemTime::now(),
+                text(vars, "q").unwrap_or_default(),
+                text(vars, "after"),
+            )),
             HEALTH_QUERY => self.answer(NO_PULLS),
             _ => self.answer(NO_COMMITS),
         }

@@ -509,6 +509,50 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
 }
 
 #[test]
+fn the_demo_has_a_whole_last_year_of_merge_queue_history() {
+    use conveyor::model::health::{Period, totals};
+    let now = SystemTime::now();
+    let since = Period::LastYear.start(now, 0);
+    let until = Period::LastYear.end(since, 0);
+    let mut calls = 0;
+
+    let pulls = conveyor::sources::health::fetch_health(
+        &Demo,
+        "acme/webapp",
+        since,
+        Some(until),
+        now,
+        &mut |done, _| calls = done,
+    )
+    .unwrap();
+
+    let year = totals(&pulls, since, until);
+    let january = totals(&pulls, since, since + Duration::from_secs(31 * 86_400));
+    let december = totals(&pulls, until - Duration::from_secs(31 * 86_400), until);
+    assert!(year.queued > 5000, "{year:?}");
+    assert!(year.kicked > 0, "{year:?}");
+    assert!(january.queued > 0, "{january:?}");
+    assert!(december.queued > 0, "{december:?}");
+    assert!(calls < 200, "{calls}");
+}
+
+#[test]
+fn the_demo_answers_a_hundred_pull_requests_a_page() {
+    use conveyor::sources::github::Variable;
+    use conveyor::sources::health::HEALTH_QUERY;
+    let q = "repo:acme/webapp is:pr updated:>=2000-01-01T00:00:00+00:00";
+
+    let page = Demo
+        .graphql(HEALTH_QUERY, &[("q", Variable::from(q))])
+        .unwrap();
+
+    let search = &page["data"]["search"];
+    assert!(search["issueCount"].as_u64().unwrap() > 1000, "{search}");
+    assert_eq!(search["nodes"].as_array().unwrap().len(), 100);
+    assert_eq!(search["pageInfo"]["hasNextPage"], true);
+}
+
+#[test]
 fn the_demo_has_no_merge_queue_history_for_other_repositories() {
     let now = SystemTime::now();
 
