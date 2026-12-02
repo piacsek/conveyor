@@ -5,5 +5,6 @@ mod busy;
 mod card;
 mod helpers;
 mod judge;
+mod merge;
 mod popup;
 mod tabs;

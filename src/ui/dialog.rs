@@ -43,25 +43,37 @@ fn question(pending: &Pending, label: &str) -> String {
     }
 }
 
-fn warning(pending: &Pending) -> Option<&'static str> {
+fn warning(pending: &Pending, retries: u32) -> Option<String> {
     match pending {
         Pending::Status(target)
             if matches!(target.change, StatusChange::Enqueue { jump: true, .. }) =>
         {
-            Some("The merge groups behind it are rebuilt and their checks restart.")
+            Some("The merge groups behind it are rebuilt and their checks restart.".to_string())
         }
+        Pending::Watch(_) if retries == 0 => {
+            Some("It merges once its checks pass; failing checks are not rerun.".to_string())
+        }
+        Pending::Watch(_) => Some(format!(
+            "It merges once its checks pass and reruns failing checks up to {retries} times."
+        )),
         _ => None,
     }
 }
 
-pub(crate) fn draw_confirm(frame: &mut Frame, area: Rect, pending: &Pending, label: &str) {
+pub(crate) fn draw_confirm(
+    frame: &mut Frame,
+    area: Rect,
+    pending: &Pending,
+    label: &str,
+    retries: u32,
+) {
     let room = usize::from(area.width.saturating_sub(8)).min(MAX_INNER);
     let mut lines = wrap(&question(pending, label), room.saturating_sub(1), MAX_LINES);
     if let Some(last) = lines.last_mut() {
         last.push('?');
     }
-    let warning = warning(pending)
-        .map(|warning| wrap(warning, room, usize::MAX))
+    let warning = warning(pending, retries)
+        .map(|warning| wrap(&warning, room, usize::MAX))
         .unwrap_or_default();
     let hint = wrap(HINT, room, 2);
     let inner = lines

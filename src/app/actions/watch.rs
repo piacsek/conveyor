@@ -3,12 +3,13 @@ use std::time::{Duration, SystemTime};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
+use crate::config::MergeMethod;
 use crate::model::prs::{
-    CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision,
+    CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
 };
 use crate::sources::failure::FailureKind;
 
-use super::{Choice, Failure, Offer, WriteKind, offer};
+use super::{Choice, Failure, Offer, StatusTarget, WriteKind, offer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -16,6 +17,7 @@ pub struct WatchTarget {
     pub repo: String,
     pub title: String,
     pub head_oid: String,
+    pub auto_merge: Option<StatusChange>,
 }
 
 impl WatchTarget {
@@ -29,7 +31,7 @@ pub struct Watch {
     pub target: WatchTarget,
     pub tab: usize,
     retries: u32,
-    rerun: Option<Vec<u64>>,
+    sent: Option<WriteKind>,
     quiet_until: Option<SystemTime>,
     ask_at: SystemTime,
 }
@@ -90,12 +92,19 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
     }
 }
 
-pub(in crate::app) fn watch_offer(pr: &PullRequest, watched: bool) -> Offer {
+pub(in crate::app) fn watch_offer(pr: &PullRequest, watched: bool, method: MergeMethod) -> Offer {
     let target = WatchTarget {
         number: pr.number,
         repo: pr.repo.clone(),
         title: pr.title.clone(),
         head_oid: pr.head_oid.clone(),
+        auto_merge: pr
+            .can_enable_auto_merge
+            .then(|| StatusChange::EnableAutoMerge {
+                node_id: pr.node_id.clone(),
+                method,
+                head_oid: pr.head_oid.clone(),
+            }),
     };
     if watched {
         return offer('w', "unwatch", Ok(Choice::Unwatch(target)));
@@ -138,16 +147,30 @@ impl App {
             self.notice = Some(message);
             return Action::Continue;
         }
-        self.notice = Some(format!("watching #{}", target.number));
+        let tab = self.stage(Stage::Prs).active_tab();
+        let number = target.number;
+        let enable = target.auto_merge.clone().map(|change| StatusTarget {
+            number,
+            repo: target.repo.clone(),
+            title: target.title.clone(),
+            head_oid: target.head_oid.clone(),
+            change,
+        });
+        let sent = enable.as_ref().map(|status| {
+            let kind = WriteKind::Status(number, status.change.clone());
+            self.start_write_in(Stage::Prs, tab, status.key(), kind.clone());
+            kind
+        });
+        self.notice = Some(format!("watching #{number}"));
         self.watches.push(Watch {
             target,
-            tab: self.stage(Stage::Prs).active_tab(),
+            tab,
             retries: 0,
-            rerun: None,
+            sent,
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
         });
-        Action::Refresh(Stage::Prs)
+        enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
     }
 
     pub(super) fn unwatch(&mut self, target: &WatchTarget) {
@@ -198,7 +221,7 @@ impl App {
                 };
                 let busy = quiet
                     || asking
-                    || watch.rerun.is_some()
+                    || watch.sent.is_some()
                     || self.write_on(Stage::Prs, key).is_some();
                 (key, verdict(watch, pr, busy, budget))
             })
@@ -220,23 +243,19 @@ impl App {
         else {
             return;
         };
-        watch.retries += 1;
-        watch.rerun = Some(run_ids.clone());
         let (number, repo, tab) = (watch.target.number, watch.target.repo.clone(), watch.tab);
         let label = match run_ids.len() {
             1 => format!("#{number}"),
             runs => format!("#{number} ({runs} runs)"),
         };
-        self.start_write_in(
-            Stage::Prs,
+        let kind = WriteKind::Rerun {
+            run_ids: run_ids.clone(),
+            label,
             tab,
-            key,
-            WriteKind::Rerun {
-                run_ids: run_ids.clone(),
-                label,
-                tab,
-            },
-        );
+        };
+        watch.retries += 1;
+        watch.sent = Some(kind.clone());
+        self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(Request::Rerun { repo, run_ids });
     }
 
@@ -285,8 +304,45 @@ impl App {
             return;
         };
         watch.quiet_until = Some(quiet);
-        if watch.rerun.take().is_some() && failed {
+        let ours = matches!(watch.sent, Some(WriteKind::Rerun { .. }));
+        if ours {
+            watch.sent = None;
+        }
+        if ours && failed {
             self.end_watch(subject, "its rerun failed", false);
         }
     }
+
+    pub(in crate::app) fn watched_write_landed(
+        &mut self,
+        key: u64,
+        kind: &WriteKind,
+        result: &Result<(), crate::sources::failure::Failure>,
+    ) {
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key && watch.sent.as_ref() == Some(kind))
+        else {
+            return;
+        };
+        watch.sent = None;
+        match result {
+            Err(failure) if failure.kind() != FailureKind::TimedOut => {
+                self.end_watch(key, &refused(kind), false);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn refused(kind: &WriteKind) -> String {
+    match kind {
+        WriteKind::Merge(_) => "its merge failed",
+        WriteKind::Status(_, StatusChange::Enqueue { .. }) => {
+            "it could not be added to the merge queue"
+        }
+        _ => "auto-merge could not be enabled",
+    }
+    .to_string()
 }
