@@ -127,18 +127,12 @@ impl App {
                     return self.read_health(view.key);
                 }
             }
-            KeyCode::Char('h') => {
-                let bar = match view.bar {
-                    Some(bar) => Some(bar.saturating_sub(1)),
-                    None => self.bar_of_now(&view.key),
-                };
-                self.select_bar(bar);
-            }
-            KeyCode::Char('l') => {
+            KeyCode::Char('h') | KeyCode::Char('l') if self.ready(&view.key) => {
                 let now = self.bar_of_now(&view.key);
-                let bar = match view.bar {
-                    Some(bar) => now.map(|now| (bar + 1).min(now)),
-                    None => now,
+                let bar = match (self.health_bar(&view), key.code) {
+                    (Some(bar), KeyCode::Char('h')) => Some(bar.saturating_sub(1)),
+                    (Some(bar), _) => now.map(|now| (bar + 1).min(now)),
+                    (None, _) => now,
                 };
                 self.select_bar(bar);
             }
@@ -155,9 +149,17 @@ impl App {
     }
 
     fn open_kick(&mut self, view: &HealthView) -> Action {
-        let Some(Reading::Ready { pulls, .. }) = self.health.get(&view.key) else {
-            self.notice = Some("still reading the merge queue's history".to_string());
-            return Action::Continue;
+        let pulls = match self.health.get(&view.key) {
+            Some(Reading::Ready { pulls, .. }) => pulls,
+            Some(Reading::Failed(_)) => {
+                self.notice =
+                    Some("could not read the merge queue's history; r reads it again".to_string());
+                return Action::Continue;
+            }
+            _ => {
+                self.notice = Some("still reading the merge queue's history".to_string());
+                return Action::Continue;
+            }
         };
         let (from, to) = self.health_span(view);
         match last_kick(pulls, from, to) {
@@ -191,9 +193,18 @@ impl App {
         Some(bar.min(last))
     }
 
+    fn ready(&self, key: &HealthKey) -> bool {
+        matches!(self.health.get(key), Some(Reading::Ready { .. }))
+    }
+
+    pub fn health_bar(&self, view: &HealthView) -> Option<usize> {
+        let now = self.bar_of_now(&view.key)?;
+        view.bar.map(|bar| bar.min(now))
+    }
+
     pub fn health_span(&self, view: &HealthView) -> (SystemTime, SystemTime) {
         let end = view.key.since + self.health_length(&view.key);
-        match (view.bar, self.health_step(&view.key)) {
+        match (self.health_bar(view), self.health_step(&view.key)) {
             (Some(bar), Some(step)) => {
                 let from = view.key.since + step * u32::try_from(bar).unwrap_or(u32::MAX);
                 (from, (from + step).min(end))

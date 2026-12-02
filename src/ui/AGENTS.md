@@ -162,7 +162,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
   day), and the totals flowed into the width, an item wider than it wrapped. The plot width is
   worked out before the bars (the tick labels' width depends on the tallest bar) and written to
-  `App::health_plot`. No step fits: `too narrow for the chart`, the totals still drawn.
+  `App::health_plot`. No step fits: `too narrow for the chart`; no row
+  for a bar: `too short for the chart`; the totals still drawn either way.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.

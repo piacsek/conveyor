@@ -94,16 +94,17 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   shown tab's repository: the queue's answer, else the configured `[[repo]]` name, else `the
   merge queue has not loaded yet`; a struck tab says `<repo> has no merge queue`. It opens
   `Mode::Health(HealthView)` on today; `←/→` move between today, this week and this month and
-  stop at the ends, `h/l` select a bar (the first press selects the bar holding now, `l` never
-  passes it), `b` opens the pull request kicked last in the bar or the period (`no pull request
+  stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
+  never passes it), `b` opens the pull request kicked last in the bar or the period (`no pull request
   was kicked then`), `r` reads the period again (nothing while it is reading), `Esc` clears the
   bar and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
   `HealthKey` (repository, period, period start) in `App::health` and kept for the session, so
   reopening or coming back to a period sends nothing; a new day is a new key. One `health
   worker` (`worker::spawn_reporting`) reads one key at a time and sends
   `Input::Health(key, News::Progress(done, total))` per call, then `News::Read`; each lands
-  under its own key, so a period left while it reads still fills. The bar index is clamped
-  through `App::health_plot`, the plot width the last draw wrote (as `details_page` is).
+  under its own key, so a period left while it reads still fills. `App::health_bar` clamps the
+  bar to the one holding now at the step of `App::health_plot`, the plot width the last draw
+  wrote (as `details_page` is), so a popup that narrows keeps its bar on the chart.
 - **`L` is read-only, and the log has a pane of its own.** It asks `gh run view <run> --job
   <job> --log-failed` for the first failed job of the selected run (Main builds or Merge
   queue), keeps the last `LOG_TAIL` lines per job id in `App.logs`, and toggles `App.log_open`.

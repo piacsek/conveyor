@@ -221,6 +221,7 @@ const IN_USE: &[(&str, &str)] = &[
     ("yY", "copy pull request / build URL"),
     ("d", "details"),
     ("L", "log of the failed step"),
+    ("H", "merge queue health"),
     ("S", "manage"),
     ("z", "zoom the column"),
     ("/", "filter"),

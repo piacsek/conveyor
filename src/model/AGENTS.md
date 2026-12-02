@@ -122,4 +122,6 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.
+  Except `tests/fixtures/health.json`: invented `acme/*` pull requests in the verified shape of
+  the health query, like `queue.json`, since this repo has no merge queue to capture from.
 - The glyphs and cards that show these states: see `src/ui/AGENTS.md`.

@@ -39,6 +39,15 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
         .map(|line| Line::styled(line, dim()))
         .collect();
     let room = height.saturating_sub(2 + 1 + hint.len());
+    let counts = match app.health.get(&view.key) {
+        Some(Reading::Ready { pulls, .. }) => {
+            let (plot, counts) = plot_width(app, view, pulls, width);
+            app.health_plot = plot;
+            counts
+        }
+        _ => Vec::new(),
+    };
+    let app: &App = app;
     let body = match app.health.get(&view.key) {
         None | Some(Reading::Loading { done: 0, .. }) => loading(app, None, width, room),
         Some(Reading::Loading { done, total }) => loading(app, Some((*done, *total)), width, room),
@@ -46,11 +55,7 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
             .into_iter()
             .map(|line| Line::styled(line, Style::default().fg(Color::Red)))
             .collect(),
-        Some(Reading::Ready { pulls, at }) => {
-            let (pulls, at) = (pulls.clone(), *at);
-            app.health_plot = plot_width(app, view, &pulls, width);
-            chart(app, view, &pulls, at, width, room)
-        }
+        Some(Reading::Ready { pulls, at }) => chart(app, view, pulls, &counts, *at, width, room),
     };
     let mut lines = vec![periods(view.key.period), Line::default()];
     lines.extend(body);
@@ -117,6 +122,7 @@ fn chart(
     app: &App,
     view: &HealthView,
     pulls: &[Pull],
+    counts: &[u64],
     at: SystemTime,
     width: usize,
     room: usize,
@@ -125,7 +131,7 @@ fn chart(
     let (from, to) = app.health_span(view);
     let shown = totals(pulls, from, to);
     let numbers = flow(&figures(&shown), width);
-    let scope = match view.bar {
+    let scope = match app.health_bar(view) {
         Some(_) => bar_name(view, app, from, to),
         None => format!(
             "{} · read at {}",
@@ -140,14 +146,18 @@ fn chart(
     tail.extend(numbers.into_iter().map(Line::from));
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
-    let counts = kicks(app, view, pulls, app.health_step(&view.key));
     let top = round_top(counts.iter().copied().max().unwrap_or(0));
     let label_width = top.to_string().len();
     let plot = usize::from(app.health_plot);
     let rows = chart_room.saturating_sub(2).min(MAX_PLOT_ROWS);
     if counts.is_empty() || rows == 0 {
+        let why = if counts.is_empty() {
+            "too narrow for the chart"
+        } else {
+            "too short for the chart"
+        };
         if chart_room > 0 {
-            lines.push(Line::styled("too narrow for the chart", dim()));
+            lines.push(Line::styled(why, dim()));
         }
     } else {
         let slot = (plot / counts.len()).max(1);
@@ -160,7 +170,7 @@ fn chart(
                 None => format!("{:label_width$} │", ""),
             })];
             let mut cells = String::new();
-            for count in &counts {
+            for count in counts {
                 let eighths = height_in_eighths(*count, top, rows);
                 let filled = eighths.saturating_sub(level * 8).min(8);
                 let glyph = EIGHTHS[filled];
@@ -172,7 +182,7 @@ fn chart(
         }
         let mut axis = vec![Span::raw(format!("{:>label_width$} ┼", 0))];
         for bar in 0..counts.len() {
-            if view.bar == Some(bar) {
+            if app.health_bar(view) == Some(bar) {
                 axis.push(Span::styled("▲", Style::default().fg(ACCENT)));
                 axis.push(Span::raw("─".repeat(slot - 1)));
             } else {
@@ -209,18 +219,24 @@ fn kicks(app: &App, view: &HealthView, pulls: &[Pull], step: Option<Duration>) -
         .collect()
 }
 
-fn plot_width(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> u16 {
+fn plot_width(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> (u16, Vec<u64>) {
     let length = app.health_length(&view.key);
-    let mut label_width = 1;
-    let mut plot = width.saturating_sub(label_width + 2);
+    let mut plot = width.saturating_sub(3);
+    let mut counted = (None, Vec::new());
     for _ in 0..2 {
-        let counts = kicks(app, view, pulls, step(length, plot));
-        label_width = round_top(counts.into_iter().max().unwrap_or(0))
+        let step = step(length, plot);
+        let counts = kicks(app, view, pulls, step);
+        let label_width = round_top(counts.iter().copied().max().unwrap_or(0))
             .to_string()
             .len();
         plot = width.saturating_sub(label_width + 2);
+        counted = (step, counts);
     }
-    u16::try_from(plot).unwrap_or(u16::MAX)
+    let counts = match (step(length, plot), counted) {
+        (step, (counted, counts)) if step == counted => counts,
+        (step, _) => kicks(app, view, pulls, step),
+    };
+    (u16::try_from(plot).unwrap_or(u16::MAX), counts)
 }
 
 fn figures(totals: &Totals) -> Vec<String> {

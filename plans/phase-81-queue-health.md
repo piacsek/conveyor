@@ -191,3 +191,6 @@ Taken by the builder (the owner asked for the smallest reversible choice, writte
   last day showed no kick → code
 - `test-seam` A test for a wide repository name could not fail, since ratatui clips block
   titles itself → none
+- `review-loop` Round 1 found the states the plan's table missed: a popup that narrows under a
+  selected bar, `h/l` while reading or after a failure, a popup too short for a bar, and `H`
+  free to bind as a tab key in `[ui.keys]` → code

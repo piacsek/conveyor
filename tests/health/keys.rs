@@ -1,8 +1,8 @@
-use conveyor::app::{Mode, Request};
+use conveyor::app::{Input, Mode, Request};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{asked, opened, read, read_today, this_week, today};
-use crate::support::key;
+use crate::helpers::{asked, failed, opened, read, read_today, this_week, today};
+use crate::support::{Harness, key};
 
 #[test]
 fn right_switches_to_this_week_and_asks_for_it() {
@@ -204,4 +204,74 @@ fn b_while_reading_says_it_is_still_reading() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn a_bar_selected_before_the_popup_narrows_stays_on_the_chart() {
+    let mut h = read_today();
+    h.run(vec![key(KeyCode::Char('h'))]).unwrap();
+
+    narrowed(&mut h);
+
+    assert!(h.screen().contains("Jan 15 06:00–09:00"), "{}", h.screen());
+}
+
+#[test]
+fn h_after_the_popup_narrows_moves_from_the_bar_still_on_the_chart() {
+    let mut h = read_today();
+    h.run(vec![key(KeyCode::Char('h'))]).unwrap();
+    narrowed(&mut h);
+
+    h.run(vec![key(KeyCode::Char('h'))]).unwrap();
+
+    assert!(h.screen().contains("Jan 15 03:00–06:00"), "{}", h.screen());
+}
+
+#[test]
+fn h_while_reading_again_selects_nothing() {
+    let mut h = read_today();
+
+    h.run(vec![
+        key(KeyCode::Char('r')),
+        key(KeyCode::Char('h')),
+        key(KeyCode::Esc),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.mode, Mode::Normal);
+}
+
+#[test]
+fn l_after_a_failed_reading_selects_nothing() {
+    let mut h = read_today();
+
+    h.run(vec![
+        key(KeyCode::Char('r')),
+        failed(today(), "HTTP 502"),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Esc),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.mode, Mode::Normal);
+}
+
+#[test]
+fn b_after_a_failed_reading_says_r_reads_it_again() {
+    let mut h = opened();
+
+    h.run(vec![failed(today(), "HTTP 502"), key(KeyCode::Char('b'))])
+        .unwrap();
+
+    assert!(
+        h.screen()
+            .contains("could not read the merge queue's history; r reads it again"),
+        "{}",
+        h.screen()
+    );
+}
+
+fn narrowed(h: &mut Harness) {
+    h.terminal.backend_mut().resize(27, 34);
+    h.run(vec![Ok(Input::Resize)]).unwrap();
 }

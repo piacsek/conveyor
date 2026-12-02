@@ -142,3 +142,19 @@ fn the_loading_patch_sweeps_in_the_accent_colour() {
 
     assert!(h.screen().contains("▒▓█▓▒░░"), "{}", h.screen());
 }
+
+#[test]
+fn a_popup_too_short_for_the_chart_says_so_and_keeps_the_totals() {
+    let mut h = Harness::with_size(120, 14);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("too short for the chart"), "{screen}");
+    assert!(screen.contains("queued 7"), "{screen}");
+}
