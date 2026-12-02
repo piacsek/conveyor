@@ -1,0 +1,236 @@
+use std::time::SystemTime;
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+
+use crate::app::{Action, App, FOLLOW_UP, Request, Row, Stage, pull_key};
+use crate::model::prs::{
+    CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision,
+};
+use crate::sources::failure::FailureKind;
+
+use super::{Choice, Failure, Offer, WriteKind, offer};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchTarget {
+    pub number: u64,
+    pub repo: String,
+    pub title: String,
+    pub head_oid: String,
+}
+
+impl WatchTarget {
+    pub fn key(&self) -> u64 {
+        pull_key(&self.repo, self.number)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watch {
+    pub target: WatchTarget,
+    pub tab: usize,
+    retries: u32,
+    rerun: Option<Vec<u64>>,
+    quiet_until: Option<SystemTime>,
+}
+
+enum Verdict {
+    Wait,
+    Rerun(Vec<u64>),
+    End(String, bool),
+}
+
+fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
+    let Some(pr) = pr else {
+        return Verdict::End("it left My PRs".to_string(), false);
+    };
+    let checks = &pr.checks_detail;
+    let has = |conclusion| checks.iter().any(|check| check.conclusion == conclusion);
+    match pr.state {
+        PrState::Merged => Verdict::End("it was merged".to_string(), false),
+        PrState::Closed => Verdict::End("it was closed".to_string(), false),
+        PrState::Open if pr.head_oid != watch.target.head_oid => {
+            Verdict::End("new commits were pushed".to_string(), false)
+        }
+        PrState::Open if pr.merge_state == MergeState::Dirty => {
+            Verdict::End("has conflicts with its base".to_string(), true)
+        }
+        PrState::Open if pr.review == ReviewDecision::ChangesRequested => {
+            Verdict::End("changes were requested".to_string(), true)
+        }
+        PrState::Open
+            if busy || pr.checks == CheckState::Pending || has(CheckConclusion::Pending) =>
+        {
+            Verdict::Wait
+        }
+        PrState::Open if pr.checks == CheckState::Failure || has(CheckConclusion::Failure) => {
+            let runs = pr.rerunnable_runs();
+            if runs.is_empty() {
+                Verdict::End("a failing check cannot be rerun".to_string(), true)
+            } else if watch.retries >= budget {
+                Verdict::End(format!("still failing after {budget} reruns"), true)
+            } else {
+                Verdict::Rerun(runs)
+            }
+        }
+        PrState::Open => Verdict::Wait,
+    }
+}
+
+pub(in crate::app) fn watch_offer(pr: &PullRequest, watched: bool) -> Offer {
+    let target = WatchTarget {
+        number: pr.number,
+        repo: pr.repo.clone(),
+        title: pr.title.clone(),
+        head_oid: pr.head_oid.clone(),
+    };
+    if watched {
+        return offer('w', "unwatch", Ok(Choice::Unwatch(target)));
+    }
+    let number = pr.number;
+    let refusal = match pr.state {
+        PrState::Merged => Some(format!("#{number} is merged")),
+        PrState::Closed => Some(format!("#{number} is closed")),
+        PrState::Open if pr.is_draft => Some(format!("#{number} is a draft")),
+        PrState::Open if pr.queue_position.is_some() => {
+            Some(format!("#{number} is in the merge queue"))
+        }
+        PrState::Open => None,
+    };
+    offer('w', "watch", refusal.map_or(Ok(Choice::Watch(target)), Err))
+}
+
+impl App {
+    pub fn watching(&self, key: u64) -> bool {
+        self.watches.iter().any(|watch| watch.target.key() == key)
+    }
+
+    pub(super) fn confirm_watch(&mut self, key: KeyEvent, target: WatchTarget) -> Action {
+        if key.code != KeyCode::Char('y') || !key.modifiers.is_empty() {
+            self.notice = Some("nothing changed".to_string());
+            return Action::Continue;
+        }
+        if let Err(message) = self.reconfirm(
+            'w',
+            &target.repo,
+            target.number,
+            Choice::Watch(target.clone()),
+        ) {
+            self.notice = Some(message);
+            return Action::Continue;
+        }
+        self.notice = Some(format!("watching #{}", target.number));
+        self.watches.push(Watch {
+            target,
+            tab: self.stage(Stage::Prs).active_tab(),
+            retries: 0,
+            rerun: None,
+            quiet_until: None,
+        });
+        Action::Refresh(Stage::Prs)
+    }
+
+    pub(super) fn unwatch(&mut self, target: &WatchTarget) {
+        self.watches
+            .retain(|watch| watch.target.key() != target.key());
+        self.notice = Some(format!("stopped watching #{}", target.number));
+    }
+
+    pub(in crate::app) fn judge_watches(&mut self, tab: usize) {
+        let budget = self.config.prs.watch_retries;
+        let verdicts: Vec<(u64, Verdict)> = self
+            .watches
+            .iter()
+            .filter(|watch| watch.tab == tab)
+            .map(|watch| {
+                let key = watch.target.key();
+                let pr = self
+                    .prs
+                    .tab(tab)
+                    .and_then(|column| column.all().iter().find(|pr| pr.key() == key));
+                let quiet = watch.quiet_until.is_some_and(|until| self.now < until);
+                let busy =
+                    quiet || watch.rerun.is_some() || self.write_on(Stage::Prs, key).is_some();
+                (key, verdict(watch, pr, busy, budget))
+            })
+            .collect();
+        for (key, verdict) in verdicts {
+            match verdict {
+                Verdict::Wait => {}
+                Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
+                Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
+            }
+        }
+    }
+
+    fn watch_rerun(&mut self, key: u64, run_ids: Vec<u64>) {
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        watch.retries += 1;
+        watch.rerun = Some(run_ids.clone());
+        let (number, repo, tab) = (watch.target.number, watch.target.repo.clone(), watch.tab);
+        let label = match run_ids.len() {
+            1 => format!("#{number}"),
+            runs => format!("#{number} ({runs} runs)"),
+        };
+        self.start_write_in(
+            Stage::Prs,
+            tab,
+            key,
+            WriteKind::Rerun {
+                run_ids: run_ids.clone(),
+                label,
+                tab,
+            },
+        );
+        self.outbox.push(Request::Rerun { repo, run_ids });
+    }
+
+    fn end_watch(&mut self, key: u64, reason: &str, marks: bool) {
+        let Some(index) = self
+            .watches
+            .iter()
+            .position(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        let watch = self.watches.remove(index);
+        self.notice = Some(format!(
+            "stopped watching #{}: {reason}",
+            watch.target.number
+        ));
+        if marks {
+            self.clear_failure(Stage::Prs, key);
+            self.failures.push(Failure {
+                stage: Stage::Prs,
+                subject: key,
+                action: "watch".to_string(),
+                kind: FailureKind::Other,
+                message: reason.to_string(),
+                unanswered: None,
+                at: self.now,
+            });
+        }
+    }
+
+    pub(in crate::app) fn watched_rerun_landed(&mut self, run_ids: &[u64], failed: bool) {
+        let Some(watch) = self.watches.iter_mut().find(|watch| {
+            watch
+                .rerun
+                .as_ref()
+                .is_some_and(|sent| run_ids.iter().any(|run| sent.contains(run)))
+        }) else {
+            return;
+        };
+        watch.rerun = None;
+        watch.quiet_until = Some(self.now + FOLLOW_UP);
+        if failed {
+            let key = watch.target.key();
+            self.end_watch(key, "its rerun failed", false);
+        }
+    }
+}

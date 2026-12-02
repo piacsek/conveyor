@@ -12,6 +12,7 @@ mod merge;
 mod rerun;
 mod status;
 mod update;
+mod watch;
 mod writes;
 
 pub use checkout::CheckoutTarget;
@@ -24,6 +25,8 @@ pub(super) use rerun::rerun_offer;
 pub use status::StatusTarget;
 pub use update::UpdateTarget;
 pub(super) use update::conflicts;
+pub(super) use watch::watch_offer;
+pub use watch::{Watch, WatchTarget};
 pub use writes::{Write, WriteKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +37,8 @@ pub enum Choice {
     Status(StatusTarget),
     Checkout(CheckoutTarget),
     K9s(K9sTarget),
+    Watch(WatchTarget),
+    Unwatch(WatchTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +60,7 @@ pub enum Pending {
     Merge(MergeTarget),
     UpdateBranch(UpdateTarget),
     Status(StatusTarget),
+    Watch(WatchTarget),
 }
 
 impl Pending {
@@ -63,6 +69,7 @@ impl Pending {
             Pending::Merge(target) => (&target.repo, target.number),
             Pending::UpdateBranch(target) => (&target.repo, target.number),
             Pending::Status(target) => (&target.repo, target.number),
+            Pending::Watch(target) => (&target.repo, target.number),
         }
     }
 }
@@ -76,6 +83,7 @@ impl App {
             Pending::Merge(target) => self.confirm_merge(key, target),
             Pending::UpdateBranch(target) => self.confirm_update(key, target),
             Pending::Status(target) => self.confirm_status(key, target),
+            Pending::Watch(target) => self.confirm_watch(key, target),
         }
     }
 
@@ -170,6 +178,8 @@ impl App {
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
             Choice::K9s(target) => return Action::K9s(target),
+            Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
+            Choice::Unwatch(target) => self.unwatch(&target),
         }
         Action::Continue
     }

@@ -1,21 +1,20 @@
 ---
 source: tests/snapshots.rs
-assertion_line: 268
 expression: versionless(h.screen())
 ---
 My PRs (3) │ Merge queue │ Main builds │ Deployed                               
-┌──────────────────────────────────────────────────────────────────────────────┐
-│▌ ✗ ↑ #482┌Manage webapp#4821───────────────────────────────────────┐       2h│
-│▌   webapp│ m  merge                                                │         │
-│▌   ✗ api │ u  update branch                                        │         │
-│  ● ↑ #483│ f  rerun failed jobs · no finished failing run to rerun │       2h│
-│    auth  │ t  convert to draft                                     │         │
-│    checks│ a  enable auto-merge · GitHub does not allow it for     │         │
-│  ○ ≈ #479│    #4821                                                │       2h│
-│    webapp│ e  leave the merge queue · #4821 is not queued          │         │
-│    checks│ c  check out locally                                    │         │
-│          │ x  close PR                                             │         │
+┌──────────┌Manage webapp#4821───────────────────────────────────────┐─────────┐
+│▌ ✗ ↑ #482│ m  merge                                                │       2h│
+│▌   webapp│ u  update branch                                        │         │
+│▌   ✗ api │ f  rerun failed jobs · no finished failing run to rerun │         │
+│  ● ↑ #483│ t  convert to draft                                     │       2h│
+│    auth  │ a  enable auto-merge · GitHub does not allow it for     │         │
+│    checks│    #4821                                                │         │
+│  ○ ≈ #479│ e  leave the merge queue · #4821 is not queued          │       2h│
+│    webapp│ c  check out locally                                    │         │
+│    checks│ x  close PR                                             │         │
 │          │ v  approve                                              │         │
+│          │ w  watch                                                │         │
 │          └─────────────────────────────────────────────────────────┘         │
 └──────────────────────────────────────────────────────────────────────────────┘
 refreshed just now                                        ▪─▪─▪▸ conveyor vX.Y.Z

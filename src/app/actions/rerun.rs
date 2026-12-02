@@ -100,6 +100,8 @@ impl App {
                 errors.join("; ")
             ),
         });
+        let run_ids: Vec<u64> = results.iter().map(|(run_id, _)| *run_id).collect();
+        self.watched_rerun_landed(&run_ids, failed > 0);
         (reran > 0 || unsure > 0).then_some((stage, tab))
     }
 }

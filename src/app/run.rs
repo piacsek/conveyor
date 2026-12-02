@@ -127,6 +127,9 @@ where
                 Action::Continue => {}
             },
         }
+        for sent in std::mem::take(&mut app.outbox) {
+            request(sent);
+        }
         if let Some((repo, run_id)) = app.jobs_needed() {
             request(Request::Jobs { repo, run_id });
         }

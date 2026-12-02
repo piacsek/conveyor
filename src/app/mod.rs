@@ -23,7 +23,7 @@ mod stages;
 
 pub use actions::{
     CheckoutTarget, Choice, Failure, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
-    StatusTarget, UpdateTarget, Write, WriteKind,
+    StatusTarget, UpdateTarget, Watch, WatchTarget, Write, WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
@@ -151,6 +151,8 @@ pub struct App {
     pub health_plot: u16,
     pub health_latest: Arc<Mutex<Option<HealthKey>>>,
     writes: Vec<Write>,
+    watches: Vec<Watch>,
+    outbox: Vec<Request>,
     failures: Vec<Failure>,
     pending_g: bool,
     last_open: Option<(String, SystemTime)>,
@@ -198,6 +200,8 @@ impl App {
             health_plot: 0,
             health_latest: Arc::default(),
             writes: Vec::new(),
+            watches: Vec::new(),
+            outbox: Vec::new(),
             failures: Vec::new(),
             pending_g: false,
             last_open: None,
