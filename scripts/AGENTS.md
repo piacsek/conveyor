@@ -41,7 +41,7 @@ scripts/demo.sh               records docs/demo.gif from scripts/demo.tape
 ## The root files outside `src/`
 
 ```
-CHANGELOG.md                  the changelog the binary bundles (`include_str!`); frozen at v0.24.1 on `main`, each release commit writes its sections
+CHANGELOG.md                  the changelog the binary bundles (`include_str!`); only its `# Changelog` heading on `main`, each release commit writes the full file
 CLAUDE.md                     a symlink to `AGENTS.md`, for tools that read only that name
 rust-toolchain.toml           the one Rust version (rustfmt and clippy with it) that local gates and CI run; see Gates, ship and install
 flake.nix, flake.lock         the Nix flake: the binary built from `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` and `src/` with the Rust `rust-toolchain.toml` names, through the locked `rust-overlay`, without the components it lists (rustfmt, clippy); feeds the binary

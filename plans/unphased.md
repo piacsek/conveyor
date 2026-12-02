@@ -37,3 +37,9 @@ from their fragment.
   `RUSTUP_TOOLCHAIN` set); `build` installs rustfmt and clippy in its toolchain step, so cargo downloads nothing there
   (`tests/toolchain.rs` keeps that step's `components:` equal to the file's).
   Fragment `kind: internal`.
+- Changelog on `main` (closes #118, fragment `changelog-heading-only.md`, `kind: internal`):
+  `CHANGELOG.md` on `main` holds only its `# Changelog` heading instead of a copy frozen at
+  v0.24.1. Each release commit still writes the full file from the last tag's, so the binary's
+  `c` pane is unchanged in a release; a working-tree build shows the heading alone.
+  `tests/changelog.rs` pins the heading on `main` and checks every tag's entry in the newest
+  tag's `CHANGELOG.md`.

@@ -7,6 +7,13 @@ fn the_changelog_has_a_real_entry_for_the_crate_version() {
 }
 
 #[test]
+fn a_build_from_main_bundles_the_changelog_heading_only() {
+    if env!("CARGO_PKG_VERSION") == "0.0.0" {
+        assert_eq!(CHANGELOG, "# Changelog\n");
+    }
+}
+
+#[test]
 fn an_entry_without_bullets_is_refused() {
     let text = "# Changelog\n\n## v0.2.0 (2026-11-02)\n\n## v0.1.0 (2026-11-01)\n- first\n";
 
@@ -25,30 +32,29 @@ use support::{Harness, ctrl, key, merge_target, prs};
 #[test]
 fn c_opens_the_changelog_at_the_newest_release() {
     let mut h = Harness::with_size(80, 12);
+    h.app.changelog = RELEASES;
 
     h.run(vec![prs(vec![]), key(KeyCode::Char('c'))]).unwrap();
 
     let screen = h.screen();
     assert!(screen.contains("Changelog"), "{screen}");
-    assert!(
-        screen.contains(&format!("v{}", newest_release())),
-        "{screen}"
-    );
+    assert!(screen.contains("v0.10.0"), "{screen}");
     assert!(!screen.contains("no open pull requests"), "{screen}");
 }
 
 #[test]
 fn ctrl_d_scrolls_the_changelog_and_ctrl_u_scrolls_it_back() {
     let mut h = Harness::with_size(80, 12);
-    let newest = format!("v{} ", newest_release());
+    h.app.changelog = RELEASES;
+    let newest = "v0.10.0 ";
 
     h.run(vec![prs(vec![]), key(KeyCode::Char('c')), ctrl('d')])
         .unwrap();
     assert!(h.screen().contains("Changelog"), "{}", h.screen());
-    assert!(!h.screen().contains(&newest), "{}", h.screen());
+    assert!(!h.screen().contains(newest), "{}", h.screen());
 
     h.run(vec![ctrl('u')]).unwrap();
-    assert!(h.screen().contains(&newest), "{}", h.screen());
+    assert!(h.screen().contains(newest), "{}", h.screen());
 }
 
 #[test]
@@ -108,6 +114,7 @@ fn a_heading_without_a_date_is_refused() {
 #[test]
 fn j_and_k_scroll_the_changelog_one_line() {
     let mut h = Harness::with_size(80, 12);
+    h.app.changelog = RELEASES;
 
     h.run(vec![
         prs(vec![]),
@@ -138,6 +145,7 @@ fn the_footer_says_how_to_scroll_and_leave() {
 #[test]
 fn headings_are_bold_without_their_markdown() {
     let mut h = Harness::with_size(80, 12);
+    h.app.changelog = RELEASES;
 
     h.run(vec![prs(vec![]), key(KeyCode::Char('c'))]).unwrap();
 
@@ -146,7 +154,7 @@ fn headings_are_bold_without_their_markdown() {
     let row = cells(
         screen
             .lines()
-            .position(|line| line.contains(&format!("│v{} (", newest_release())))
+            .position(|line| line.contains("│v0.10.0 ("))
             .unwrap(),
     );
     assert!(
@@ -279,34 +287,31 @@ fn a_released_version_without_its_entry_is_refused() {
 
 #[test]
 fn every_released_tag_keeps_its_entry() {
-    let mut args = vec!["tag", "--list", "v*"];
-    if env!("CARGO_PKG_VERSION") == "0.0.0" {
-        args.extend(["--merged", "HEAD"]);
-    }
-    let output = std::process::Command::new("git")
-        .args(args)
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output()
-        .unwrap();
-    let tags = String::from_utf8(output.stdout).unwrap();
+    let tags = git(&["tag", "--list", "v*", "--sort=-v:refname"]);
     let released: Vec<&str> = tags
         .lines()
         .filter_map(|tag| tag.strip_prefix('v'))
         .collect();
-
     assert!(
         !released.is_empty(),
         "no v* tags: run `git fetch --tags` (CI needs fetch-depth: 0)"
     );
-    assert_eq!(
-        check_released(CHANGELOG, &released, env!("CARGO_PKG_VERSION")),
-        Ok(())
-    );
+    let (changelog, version) = match env!("CARGO_PKG_VERSION") {
+        "0.0.0" => (
+            git(&["show", &format!("v{}:CHANGELOG.md", released[0])]),
+            released[0],
+        ),
+        current => (CHANGELOG.to_string(), current),
+    };
+
+    assert_eq!(check(&changelog, version), Ok(()));
+    assert_eq!(check_released(&changelog, &released, version), Ok(()));
 }
 
 #[test]
 fn arrows_scroll_the_changelog_like_j_and_k() {
     let mut h = Harness::with_size(80, 12);
+    h.app.changelog = RELEASES;
 
     h.run(vec![
         prs(vec![]),
@@ -343,6 +348,7 @@ fn deeper_headings_lose_their_hashes_too() {
 #[test]
 fn reopening_the_changelog_starts_at_the_top() {
     let mut h = Harness::with_size(80, 12);
+    h.app.changelog = RELEASES;
 
     h.run(vec![
         prs(vec![]),
@@ -471,10 +477,14 @@ fn a_build_from_main_at_version_0_0_0_asks_for_every_released_tag_it_is_given() 
     );
 }
 
-fn newest_release() -> &'static str {
-    CHANGELOG
-        .lines()
-        .find_map(|line| line.strip_prefix("## v"))
-        .and_then(|heading| heading.split_whitespace().next())
-        .unwrap()
+fn git(args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?} failed");
+    String::from_utf8(output.stdout).unwrap()
 }
+
+const RELEASES: &str = "# Changelog\n\n## v0.10.0 (2026-11-10)\n- Tenth.\n\n## v0.9.0 (2026-11-09)\n- Ninth.\n\n## v0.8.0 (2026-11-08)\n- Eighth.\n\n## v0.7.0 (2026-11-07)\n- Seventh.\n\n## v0.6.0 (2026-11-06)\n- Sixth.\n\n## v0.5.0 (2026-11-05)\n- Fifth.\n\n## v0.4.0 (2026-11-04)\n- Fourth.\n\n## v0.3.0 (2026-11-03)\n- Third.\n\n## v0.2.0 (2026-11-02)\n- Second.\n\n## v0.1.0 (2026-11-01)\n- First.\n";

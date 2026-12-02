@@ -139,8 +139,8 @@ toolchain: `scripts/AGENTS.md`.
 ## Releasing
 
 The pipeline picks the version; a pull request never does. `main` keeps `version = "0.0.0"` and
-a `CHANGELOG.md` frozen at the last hand-made entry (v0.24.1); a pull request edits neither, but
-for the one accepted edit of `CHANGELOG.md`: trimming it to its `# Changelog` heading (#118). A
+a `CHANGELOG.md` holding only its `# Changelog` heading (#118); each release commit writes the
+full file, so the history lives on the tags. A pull request edits neither. A
 pull request that feeds the binary (`scripts/feeds-binary.sh`) adds one fragment,
 `changes/<branch>.md` (`/` as `-`):
 
