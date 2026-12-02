@@ -38,3 +38,15 @@ still report one as must when it shows new impact.
   `flake-ok`**: a Nix, nixpkgs or `cache.nixos.org` outage then holds them until the ruleset is
   disabled; requiring it is the owner's step by hand (`.github/AGENTS.md`, the flake build, has
   the command that shows whether it is required).
+- **Merge queue health keeps a pull request's last 100 events**: one with more queue, merge,
+  commit and force-push events than that is counted from its last 100 (`src/sources/AGENTS.md`,
+  "Merge queue health").
+- **Merge queue health reads at most 1,000 pull requests a minute**: a window still over the
+  search cap once split down to a minute is read to 1,000 (`src/sources/AGENTS.md`, "Merge queue
+  health").
+- **Merge queue health can miss a pull request updated while it reads**: one that moves from a
+  window not read yet to one already read is not counted (`src/sources/AGENTS.md`, "Merge queue
+  health").
+- **Merge queue health buckets by the offset conveyor started with**: a DST change during a
+  session shifts them by an hour until a restart (`src/model/AGENTS.md`, "Merge queue health";
+  `plans/phase-81-queue-health.md`, decision 15).

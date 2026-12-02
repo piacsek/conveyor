@@ -1,0 +1,65 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 5,
+      "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29yOjU=" },
+      "nodes": [
+        {
+          "number": 301,
+          "url": "https://github.com/acme/webapp/pull/301",
+          "timelineItems": { "nodes": [
+            { "__typename": "PullRequestCommit", "commit": { "committedDate": "2027-01-15T06:00:00Z" } },
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T06:10:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T06:30:00Z", "reason": "failed_checks" },
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T06:40:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T07:00:00Z", "reason": "merged" },
+            { "__typename": "MergedEvent", "createdAt": "2027-01-15T07:00:00Z" }
+          ] }
+        },
+        {
+          "number": 302,
+          "url": "https://github.com/acme/webapp/pull/302",
+          "timelineItems": { "nodes": [
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T06:15:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T06:45:00Z", "reason": "failed_checks" },
+            { "__typename": "PullRequestCommit", "commit": { "committedDate": "2027-01-15T07:00:00Z" } },
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T07:10:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T07:30:00Z", "reason": "merged" },
+            { "__typename": "MergedEvent", "createdAt": "2027-01-15T07:30:00Z" }
+          ] }
+        },
+        {
+          "number": 303,
+          "url": "https://github.com/acme/webapp/pull/303",
+          "timelineItems": { "nodes": [
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T05:00:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T05:30:00Z", "reason": "manual" }
+          ] }
+        },
+        {
+          "number": 304,
+          "url": "https://github.com/acme/webapp/pull/304",
+          "timelineItems": { "nodes": [
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-14T23:00:00Z" },
+            { "__typename": "LabeledEvent", "createdAt": "2027-01-15T00:30:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T01:00:00Z", "reason": "merge_conflict" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T03:00:00Z", "reason": null },
+            { "__typename": "AddedToMergeQueueEvent" }
+          ] }
+        },
+        {
+          "number": 305,
+          "url": "https://github.com/acme/webapp/pull/305",
+          "timelineItems": { "nodes": [
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T02:00:00Z" },
+            { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T02:20:00Z", "reason": "failed_checks" },
+            { "__typename": "HeadRefForcePushedEvent", "createdAt": "2027-01-15T02:30:00Z" },
+            { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T02:40:00Z" },
+            { "__typename": "MergedEvent", "createdAt": "2027-01-15T03:00:00Z" }
+          ] }
+        },
+        {}
+      ]
+    }
+  }
+}

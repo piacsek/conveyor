@@ -2,6 +2,7 @@ pub mod demo;
 pub mod failure;
 pub mod fetch;
 pub mod github;
+pub mod health;
 pub mod kube;
 mod runner;
 

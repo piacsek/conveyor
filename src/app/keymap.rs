@@ -28,6 +28,7 @@ impl App {
             }
             Mode::Confirm(_) => self.confirm(key),
             Mode::Manage(_) => self.manage(key),
+            Mode::Health(_) => self.health_key(key),
             _ if control && key.code == KeyCode::Char('d') => {
                 self.scroll_details(1);
                 Action::Continue
@@ -150,6 +151,7 @@ impl App {
             }
             KeyCode::Char('L') => return self.toggle_log(),
             KeyCode::Char('S') => self.ask_to_manage(),
+            KeyCode::Char('H') => return self.open_health(),
             KeyCode::Char('z') => self.zoom = !self.zoom,
             KeyCode::Char('l') if self.focus != Stage::Deployed => self.refocus(Stage::next),
             KeyCode::Char('h') if self.focus != Stage::Prs => self.refocus(Stage::previous),

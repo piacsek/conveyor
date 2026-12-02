@@ -465,6 +465,59 @@ fn the_failed_demo_step_has_a_log() {
     );
 }
 
+#[test]
+fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
+    use conveyor::model::health::{EventKind, Period, totals};
+    let now = SystemTime::now();
+    let since = now - Duration::from_secs(35 * 86_400);
+
+    let pulls =
+        conveyor::sources::health::fetch_health(&Demo, "acme/webapp", since, now, &mut |_, _| {})
+            .unwrap();
+
+    assert!(pulls.len() > 500, "{}", pulls.len());
+    assert!(pulls.len() < 1000, "{}", pulls.len());
+    let day = totals(&pulls, now - Duration::from_secs(86_400), now);
+    assert!(day.queued > 10, "{day:?}");
+    assert!(day.kicked > 0, "{day:?}");
+    assert!(day.merged > 0, "{day:?}");
+    let month = totals(
+        &pulls,
+        Period::Month.start(now, 0) - Duration::from_secs(31 * 86_400),
+        now,
+    );
+    assert!(month.unchanged > 0, "{month:?}");
+    assert!(month.removed > 0, "{month:?}");
+    assert!(
+        pulls
+            .iter()
+            .flat_map(|pull| &pull.events)
+            .all(|event| event.at <= now)
+    );
+    assert!(
+        pulls
+            .iter()
+            .flat_map(|pull| &pull.events)
+            .any(|event| event.kind == EventKind::Pushed)
+    );
+}
+
+#[test]
+fn the_demo_has_no_merge_queue_history_for_other_repositories() {
+    let now = SystemTime::now();
+
+    let pulls = conveyor::sources::health::fetch_health(
+        &Demo,
+        "acme/infra",
+        now - Duration::from_secs(86_400),
+        now,
+        &mut |_, _| {},
+    )
+    .unwrap();
+
+    assert!(pulls.is_empty());
+}
+
 fn demo_deployed() -> conveyor::model::deployed::Deployed {
     demo_deployed_in(0)
 }

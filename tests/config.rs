@@ -310,6 +310,13 @@ fn a_key_conveyor_already_uses_is_refused_naming_what_it_does() {
 }
 
 #[test]
+fn capital_h_is_refused_since_it_opens_the_merge_queue_health() {
+    let err = Key::parse("H").unwrap_err();
+
+    assert!(err.contains("merge queue health"), "{err}");
+}
+
+#[test]
 fn a_digit_is_refused_since_it_picks_a_tab() {
     let err = Key::parse("3").unwrap_err();
 

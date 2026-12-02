@@ -1,0 +1,376 @@
+use std::time::{Duration, SystemTime};
+
+use chrono::{DateTime, FixedOffset, Utc};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, Padding, Paragraph};
+
+use crate::app::{App, HealthView, Reading};
+use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
+use crate::text::{clock, display_width, truncate, wrap};
+use crate::ui::style::{ACCENT, dim};
+
+const MAX_WIDTH: u16 = 80;
+const MAX_HEIGHT: u16 = 30;
+const MAX_PLOT_ROWS: usize = 12;
+const HINT: &str = "←/→ period · h/l bar · b open · r refresh · Esc close";
+const READING: &str = "reading pull requests…";
+const SWEEP_CELLS: usize = 24;
+const SWEEP_STEP_MS: u128 = 250;
+const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+const SEPARATOR: &str = " │ ";
+const GAP: &str = "   ";
+
+pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &HealthView) {
+    let popup = area.centered(
+        Constraint::Length(area.width.min(MAX_WIDTH)),
+        Constraint::Length(area.height.min(MAX_HEIGHT)),
+    );
+    let block = Block::bordered()
+        .title(format!(" merge queue health · {} ", view.key.repo))
+        .padding(Padding::horizontal(1));
+    let inner = block.inner(popup);
+    let width = usize::from(inner.width);
+    let height = usize::from(inner.height);
+    let hint: Vec<Line> = wrap(HINT, width, 2)
+        .into_iter()
+        .map(|line| Line::styled(line, dim()))
+        .collect();
+    let room = height.saturating_sub(2 + 1 + hint.len());
+    let plot = match app.health.get(&view.key) {
+        Some(Reading::Ready { pulls, .. }) => plot(app, view, pulls, width),
+        _ => Plot::default(),
+    };
+    app.health_plot = u16::try_from(plot.columns).unwrap_or(u16::MAX);
+    let app: &App = app;
+    let body = match app.health.get(&view.key) {
+        None | Some(Reading::Loading { done: 0, .. }) => loading(app, None, width, room),
+        Some(Reading::Loading { done, total }) => loading(app, Some((*done, *total)), width, room),
+        Some(Reading::Failed(failure)) => wrap(&format!("could not read: {failure}"), width, room)
+            .into_iter()
+            .map(|line| Line::styled(line, Style::default().fg(Color::Red)))
+            .collect(),
+        Some(Reading::Ready { pulls, at }) => chart(app, view, pulls, &plot, *at, width, room),
+    };
+    let mut lines = vec![periods(view.key.period), Line::default()];
+    lines.extend(body);
+    lines.resize(height.saturating_sub(hint.len()), Line::default());
+    lines.extend(hint);
+    frame.render_widget(Clear, popup);
+    frame.render_widget(Paragraph::new(lines).block(block), popup);
+}
+
+fn periods(active: Period) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (i, period) in Period::ALL.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::raw(SEPARATOR));
+        }
+        let style = if period == active {
+            Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            dim()
+        };
+        spans.push(Span::styled(period.label(), style));
+    }
+    Line::from(spans)
+}
+
+fn loading(
+    app: &App,
+    progress: Option<(usize, usize)>,
+    width: usize,
+    room: usize,
+) -> Vec<Line<'static>> {
+    let label = match progress {
+        Some((done, total)) => format!("{READING} {done}/{total}"),
+        None => READING.to_string(),
+    };
+    let cells = SWEEP_CELLS.min(width).max(1);
+    let millis = app
+        .now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let centre = usize::try_from(millis / SWEEP_STEP_MS).unwrap_or_default() % cells;
+    let mut bar = vec![Span::raw(" ".repeat(width.saturating_sub(cells) / 2))];
+    bar.extend((0..cells).map(|cell| match cell.abs_diff(centre) {
+        0 => Span::styled("█", Style::default().fg(ACCENT)),
+        1 => Span::styled("▓", Style::default().fg(ACCENT)),
+        2 => Span::styled("▒", Style::default().fg(ACCENT)),
+        _ => Span::styled("░", dim()),
+    }));
+    let label = truncate(&label, width);
+    let centred = Line::from(vec![
+        Span::raw(" ".repeat(width.saturating_sub(display_width(&label)) / 2)),
+        Span::raw(label),
+    ]);
+    let top = room.saturating_sub(3) / 2;
+    let mut lines = vec![Line::default(); top];
+    lines.push(Line::from(bar));
+    lines.push(Line::default());
+    lines.push(centred);
+    lines
+}
+
+fn chart(
+    app: &App,
+    view: &HealthView,
+    pulls: &[Pull],
+    plot: &Plot,
+    at: SystemTime,
+    width: usize,
+    room: usize,
+) -> Vec<Line<'static>> {
+    let offset = app.utc_offset_secs;
+    let (from, to) = app.health_span(view);
+    let shown = totals(pulls, from, to);
+    let numbers = flow(&figures(&shown), width);
+    let scope = match app.health_bar(view) {
+        Some(_) => bar_name(view, app, from, to),
+        None => format!(
+            "{} · read at {}",
+            view.key.period.label(),
+            clock(at, offset)
+        ),
+    };
+    let mut tail = vec![
+        Line::default(),
+        Line::styled(truncate(&scope, width), dim()),
+    ];
+    tail.extend(numbers.into_iter().map(Line::from));
+    let chart_room = room.saturating_sub(tail.len() + 1);
+    let mut lines = Vec::new();
+    let counts = &plot.counts;
+    let top = round_top(counts.iter().copied().max().unwrap_or(0));
+    let label_width = plot.label;
+    let rows = chart_room.saturating_sub(2).min(MAX_PLOT_ROWS);
+    if counts.is_empty() || rows == 0 {
+        let why = if counts.is_empty() {
+            "too narrow for the chart"
+        } else {
+            "too short for the chart"
+        };
+        if chart_room > 0 {
+            lines.push(Line::styled(why, dim()));
+        }
+    } else {
+        let slot = (plot.columns / counts.len()).max(1);
+        let thick = if slot >= 2 { slot - 1 } else { 1 };
+        for row in 0..rows {
+            let level = rows - 1 - row;
+            let tick = tick_at(row, rows, top);
+            let mut spans = vec![Span::raw(match tick {
+                Some(value) => format!("{value:>label_width$} ┤"),
+                None => format!("{:label_width$} │", ""),
+            })];
+            let mut cells = String::new();
+            for count in counts {
+                let eighths = height_in_eighths(*count, top, rows);
+                let filled = eighths.saturating_sub(level * 8).min(8);
+                let glyph = EIGHTHS[filled];
+                cells.push_str(&glyph.to_string().repeat(thick));
+                cells.push_str(&" ".repeat(slot - thick));
+            }
+            spans.push(Span::styled(cells, Style::default().fg(Color::Red)));
+            lines.push(Line::from(spans));
+        }
+        let mut axis = vec![Span::raw(format!("{:>label_width$} ┼", 0))];
+        for bar in 0..counts.len() {
+            if app.health_bar(view) == Some(bar) {
+                axis.push(Span::styled("▲", Style::default().fg(ACCENT)));
+                axis.push(Span::raw("─".repeat(slot - 1)));
+            } else {
+                axis.push(Span::raw("─".repeat(slot)));
+            }
+        }
+        lines.push(Line::from(axis));
+        let step = app
+            .health_step(&view.key)
+            .unwrap_or(Duration::from_secs(3600));
+        lines.push(Line::raw(dates(
+            view,
+            view.key.since + app.health_length(&view.key),
+            offset,
+            step,
+            slot,
+            label_width + 2,
+            width,
+        )));
+    }
+    lines.extend(tail);
+    lines
+}
+
+#[derive(Default)]
+struct Plot {
+    columns: usize,
+    label: usize,
+    counts: Vec<u64>,
+}
+
+fn plot(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> Plot {
+    let length = app.health_length(&view.key);
+    let mut label = 1;
+    loop {
+        let columns = width.saturating_sub(label + 2);
+        let counts = kicks(view.key.since, length, pulls, step(length, columns));
+        let needed = round_top(counts.iter().copied().max().unwrap_or(0))
+            .to_string()
+            .len();
+        if counts.is_empty() || needed <= label {
+            return Plot {
+                columns,
+                label,
+                counts,
+            };
+        }
+        label = needed;
+    }
+}
+
+fn kicks(since: SystemTime, length: Duration, pulls: &[Pull], step: Option<Duration>) -> Vec<u64> {
+    let Some(step) = step else {
+        return Vec::new();
+    };
+    let mut counts = vec![0; bars(length, step)];
+    let kicked = pulls
+        .iter()
+        .flat_map(|pull| &pull.events)
+        .filter(|event| event.kind == EventKind::Kicked);
+    for event in kicked {
+        let Ok(offset) = event.at.duration_since(since) else {
+            continue;
+        };
+        let bar = offset.as_secs() / step.as_secs().max(1);
+        if offset < length
+            && let Some(count) = usize::try_from(bar)
+                .ok()
+                .and_then(|bar| counts.get_mut(bar))
+        {
+            *count += 1;
+        }
+    }
+    counts
+}
+
+fn figures(totals: &Totals) -> Vec<String> {
+    vec![
+        format!("queued {}", totals.queued),
+        format!("merged {}", totals.merged),
+        format!(
+            "kicked {}  {}",
+            totals.kicked,
+            totals.rate().unwrap_or_else(|| "–".to_string())
+        ),
+        format!("removed otherwise {}", totals.removed),
+        format!("kicked, then merged unchanged {}", totals.unchanged),
+    ]
+}
+
+fn flow(items: &[String], width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for item in items {
+        match lines.last_mut() {
+            Some(last) if display_width(last) + GAP.len() + display_width(item) <= width => {
+                last.push_str(GAP);
+                last.push_str(item);
+            }
+            _ if display_width(item) > width => lines.extend(wrap(item, width, 2)),
+            _ => lines.push(item.clone()),
+        }
+    }
+    lines
+}
+
+fn round_top(max: u64) -> u64 {
+    let mut scale = 1;
+    loop {
+        for nice in [1, 2, 4, 6, 8] {
+            if nice * scale >= max {
+                return (nice * scale).max(1);
+            }
+        }
+        scale *= 10;
+    }
+}
+
+fn tick_at(row: usize, rows: usize, top: u64) -> Option<u64> {
+    if row == 0 {
+        return Some(top);
+    }
+    (top.is_multiple_of(2) && rows >= 3 && row == rows / 2 && rows.is_multiple_of(2))
+        .then_some(top / 2)
+}
+
+fn height_in_eighths(count: u64, top: u64, rows: usize) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    let full = u64::try_from(rows * 8).unwrap_or(u64::MAX);
+    let eighths = (count * full + top / 2) / top.max(1);
+    usize::try_from(eighths.max(1)).unwrap_or(rows * 8)
+}
+
+fn local(at: SystemTime, offset: i32) -> DateTime<FixedOffset> {
+    let utc = DateTime::<Utc>::from(at);
+    match FixedOffset::east_opt(offset) {
+        Some(zone) => utc.with_timezone(&zone),
+        None => utc.fixed_offset(),
+    }
+}
+
+fn bar_name(view: &HealthView, app: &App, from: SystemTime, to: SystemTime) -> String {
+    let offset = app.utc_offset_secs;
+    let day = Duration::from_secs(86_400);
+    if app.health_step(&view.key).is_some_and(|step| step >= day) {
+        return local(from, offset).format("%a %b %-d").to_string();
+    }
+    format!(
+        "{}–{}",
+        local(from, offset).format("%b %-d %H:%M"),
+        local(to, offset).format("%H:%M")
+    )
+}
+
+fn dates(
+    view: &HealthView,
+    end: SystemTime,
+    offset: i32,
+    step: Duration,
+    slot: usize,
+    lead: usize,
+    width: usize,
+) -> String {
+    let (every, count, format) = match view.key.period {
+        Period::Today => (Duration::from_secs(6 * 3600), 4, "%H:%M"),
+        Period::Week => (Duration::from_secs(2 * 86_400), 4, "%a %-d"),
+        Period::Month => (Duration::from_secs(7 * 86_400), 5, "%b %-d"),
+    };
+    let mut text = String::new();
+    for i in 0..count {
+        let at = view.key.since + every * i;
+        if at >= end {
+            continue;
+        }
+        let bar = at
+            .duration_since(view.key.since)
+            .unwrap_or_default()
+            .as_secs()
+            / step.as_secs().max(1);
+        let column = lead
+            + usize::try_from(bar)
+                .unwrap_or(usize::MAX)
+                .saturating_mul(slot);
+        let label = local(at, offset).format(format).to_string();
+        let start = column.max(if text.is_empty() { 0 } else { text.len() + 1 });
+        if start != column || start + label.len() > width {
+            continue;
+        }
+        text.push_str(&" ".repeat(start - text.len()));
+        text.push_str(&label);
+    }
+    text
+}

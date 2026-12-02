@@ -8,7 +8,8 @@ use std::sync::mpsc;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, Input, MergeTarget, Request, Rows, Stage, StatusTarget, UpdateTarget, run,
+    App, CheckoutTarget, HealthKey, Input, MergeTarget, News, Request, Rows, Stage, StatusTarget,
+    UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -22,6 +23,7 @@ use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue, repos, rerun_failed,
 };
 use conveyor::sources::github::{CliGh, Github};
+use conveyor::sources::health::fetch_health;
 use conveyor::sources::kube::{CliKubectl, Kube};
 use conveyor::worker;
 
@@ -195,6 +197,17 @@ where
         let result = checkouts_gh.checkout(&target.repo, target.number, dir.as_deref());
         Input::CheckedOut(target, result)
     });
+    let health_gh = gh();
+    let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
+        let result = fetch_health(
+            &health_gh,
+            &key.repo,
+            key.since,
+            SystemTime::now(),
+            &mut |done, total| report(Input::Health(key.clone(), News::Progress(done, total))),
+        );
+        Input::Health(key, News::Read(result))
+    });
     events::start(tx);
     let mut app = App::new(config);
     app.notice = config_error;
@@ -240,6 +253,9 @@ where
             }
             Request::Rerun { repo, run_ids } => {
                 let _ = reruns.send((repo, run_ids));
+            }
+            Request::Health(key) => {
+                let _ = health.send(key);
             }
         },
     );

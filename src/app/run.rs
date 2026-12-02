@@ -78,6 +78,7 @@ where
                 }
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
+            Input::Health(key, news) => app.receive_health(key, news),
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
                     request(Request::Refresh(stage, tab));
@@ -118,6 +119,7 @@ where
                 Action::Rerun { repo, run_ids } => request(Request::Rerun { repo, run_ids }),
                 Action::ChangeStatus(target) => request(Request::ChangeStatus(target)),
                 Action::Checkout(target) => request(Request::Checkout(target)),
+                Action::Health(key) => request(Request::Health(key)),
                 Action::Continue => {}
             },
         }
