@@ -303,7 +303,7 @@ pub(crate) fn tab_line(
             + (active - start) * gap
     };
     let start = (0..active)
-        .find(|&start| shown(start) < width)
+        .find(|&start| shown(start) <= width)
         .unwrap_or(active);
     let mut parts: Vec<(String, Style)> = Vec::new();
     if start > 0 {

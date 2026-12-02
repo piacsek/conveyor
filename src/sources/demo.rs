@@ -11,7 +11,7 @@ use crate::sources::github::{Github, Variable};
 use crate::sources::health::HEALTH_QUERY;
 use crate::sources::kube::Kube;
 
-mod health;
+pub mod health;
 
 const PRS: &str = include_str!("demo/prs.json");
 const REVIEW: &str = include_str!("demo/review.json");

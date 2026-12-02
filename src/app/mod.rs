@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 pub const FOLLOW_UP: Duration = Duration::from_secs(10);
@@ -148,6 +149,7 @@ pub struct App {
     pub query: Option<String>,
     pub health: HashMap<HealthKey, Reading>,
     pub health_plot: u16,
+    pub health_wanted: Arc<Mutex<Option<HealthKey>>>,
     writes: Vec<Write>,
     failures: Vec<Failure>,
     pending_g: bool,
@@ -194,6 +196,7 @@ impl App {
             query: None,
             health: HashMap::new(),
             health_plot: 0,
+            health_wanted: Arc::default(),
             writes: Vec::new(),
             failures: Vec::new(),
             pending_g: false,

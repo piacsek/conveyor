@@ -4,7 +4,10 @@ use conveyor::app::{HealthKey, Input, News, Request};
 use conveyor::model::health::{EventKind, Period, Pull};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{DAY, asked, midnight, read, read_today, today};
+use crate::helpers::{
+    DAY, JAN_1_2027, asked, last_year, midnight, read, read_today, rights, this_quarter, this_year,
+    today,
+};
 use crate::support::{Harness, entry, health_event, health_key, key, queue_in, tick_at};
 
 #[test]
@@ -219,6 +222,27 @@ fn a_narrow_popup_drops_the_periods_before_the_active_one() {
 }
 
 #[test]
+fn a_popup_just_wide_enough_for_the_six_periods_shows_them_all() {
+    let mut h = Harness::with_size(73, 34);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
+
+    h.run(rights(5)).unwrap();
+
+    assert!(
+        h.screen()
+            .contains("│ today │ this week │ this month │ this quarter │ this year │ last year │"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
 fn a_narrow_popup_cuts_the_periods_after_the_active_one() {
     let h = narrow();
 
@@ -230,7 +254,6 @@ fn a_narrow_popup_cuts_the_periods_after_the_active_one() {
     );
 }
 
-const JAN_1_2027: u64 = 1_798_761_600;
 const JAN_1_2028: u64 = JAN_1_2027 + 365 * DAY;
 
 fn narrow() -> Harness {
@@ -243,28 +266,6 @@ fn narrow() -> Harness {
     ])
     .unwrap();
     h
-}
-
-fn rights(count: usize) -> Vec<std::io::Result<conveyor::app::Input>> {
-    (0..count).map(|_| key(KeyCode::Right)).collect()
-}
-
-fn this_quarter() -> HealthKey {
-    health_key(
-        Period::Quarter,
-        UNIX_EPOCH + Duration::from_secs(JAN_1_2027),
-    )
-}
-
-fn this_year() -> HealthKey {
-    health_key(Period::Year, UNIX_EPOCH + Duration::from_secs(JAN_1_2027))
-}
-
-fn last_year() -> HealthKey {
-    health_key(
-        Period::LastYear,
-        UNIX_EPOCH + Duration::from_secs(JAN_1_2027 - 365 * DAY),
-    )
 }
 
 fn this_month() -> HealthKey {

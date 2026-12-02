@@ -477,8 +477,10 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
         since,
         None,
         now,
+        &|| true,
         &mut |_, _| {},
     )
+    .unwrap()
     .unwrap();
 
     assert!(pulls.len() > 500, "{}", pulls.len());
@@ -522,8 +524,10 @@ fn the_demo_has_a_whole_last_year_of_merge_queue_history() {
         since,
         Some(until),
         now,
+        &|| true,
         &mut |done, _| calls = done,
     )
+    .unwrap()
     .unwrap();
 
     let year = totals(&pulls, since, until);
@@ -553,6 +557,17 @@ fn the_demo_answers_a_hundred_pull_requests_a_page() {
 }
 
 #[test]
+fn the_demo_history_of_a_past_day_stays_the_same_as_the_clock_moves_on() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let q = "repo:acme/webapp is:pr updated:2027-01-11T00:00:00+00:00..2027-01-14T00:00:00+00:00";
+
+    let before = demo::health::search(now, q, None);
+    let after = demo::health::search(now + Duration::from_secs(86_400), q, None);
+
+    assert_eq!(before, after);
+}
+
+#[test]
 fn the_demo_has_no_merge_queue_history_for_other_repositories() {
     let now = SystemTime::now();
 
@@ -562,8 +577,10 @@ fn the_demo_has_no_merge_queue_history_for_other_repositories() {
         now - Duration::from_secs(86_400),
         None,
         now,
+        &|| true,
         &mut |_, _| {},
     )
+    .unwrap()
     .unwrap();
 
     assert!(pulls.is_empty());

@@ -1,10 +1,14 @@
 use std::io;
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
+use std::time::SystemTime;
 
 use crate::app::{CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, UpdateTarget};
 use crate::crash;
 use crate::sources::failure::Failure;
+use crate::sources::github::Github;
+use crate::sources::health::fetch_health;
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -111,4 +115,32 @@ where
         })
         .expect("the worker thread starts");
     requests_tx
+}
+
+pub fn read_health(
+    gh: &impl Github,
+    key: HealthKey,
+    offset_secs: i32,
+    now: SystemTime,
+    wanted: &Mutex<Option<HealthKey>>,
+    report: &dyn Fn(Input),
+) -> Input {
+    let result = fetch_health(
+        gh,
+        &key.repo,
+        key.since,
+        key.until(offset_secs),
+        now,
+        &|| {
+            wanted
+                .lock()
+                .is_ok_and(|shown| shown.as_ref() == Some(&key))
+        },
+        &mut |done, total| report(Input::Health(key.clone(), News::Progress(done, total))),
+    );
+    match result {
+        Ok(Some(pulls)) => Input::Health(key, News::Read(Ok(pulls))),
+        Ok(None) => Input::Health(key, News::Abandoned),
+        Err(failure) => Input::Health(key, News::Read(Err(failure))),
+    }
 }

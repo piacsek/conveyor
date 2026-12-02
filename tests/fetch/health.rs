@@ -1,12 +1,18 @@
 use std::cell::RefCell;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use conveyor::app::{HealthKey, Input, News};
 use conveyor::config::{MergeMethod, UpdateMethod};
+use conveyor::model::health::Period;
 use conveyor::model::prs::{BranchUpdate, StatusChange};
 use conveyor::sources::failure::Failure;
 use conveyor::sources::github::{Github, Variable};
 use conveyor::sources::health::{HEALTH_QUERY, fetch_health};
+use conveyor::worker::read_health;
+
+use crate::support::health_key;
 use serde_json::{Value, json};
 
 const NOW: u64 = 1_800_000_000;
@@ -28,10 +34,12 @@ fn a_period_under_the_search_cap_is_read_page_by_page() {
         midnight(),
         None,
         at(NOW),
+        &|| true,
         &mut |done, total| {
             progress.push((done, total));
         },
     )
+    .unwrap()
     .unwrap();
 
     let asked = gh.asked.borrow().clone();
@@ -75,10 +83,12 @@ fn a_window_over_the_search_cap_is_split_in_two_newest_first() {
         midnight(),
         None,
         at(NOW),
+        &|| true,
         &mut |done, total| {
             progress.push((done, total));
         },
     )
+    .unwrap()
     .unwrap();
 
     let queries = gh.queries();
@@ -120,8 +130,10 @@ fn a_pull_request_found_in_two_windows_is_read_once() {
         midnight(),
         None,
         at(NOW),
+        &|| true,
         &mut |_, _| {},
     )
+    .unwrap()
     .unwrap();
 
     assert_eq!(pulls.len(), 1);
@@ -138,8 +150,10 @@ fn a_window_of_a_minute_is_not_split_and_stops_at_ten_pages() {
         at(NOW - 30),
         None,
         at(NOW),
+        &|| true,
         &mut |_, _| {},
     )
+    .unwrap()
     .unwrap();
 
     assert_eq!(gh.queries().len(), 10);
@@ -155,6 +169,7 @@ fn a_failed_call_fails_the_reading() {
         midnight(),
         None,
         at(NOW),
+        &|| true,
         &mut |_, _| {},
     );
 
@@ -177,8 +192,10 @@ fn a_closed_period_searches_only_pull_requests_created_before_it_ended() {
         midnight(),
         Some(midnight() + Duration::from_secs(2 * 3600)),
         at(NOW),
+        &|| true,
         &mut |_, _| {},
     )
+    .unwrap()
     .unwrap();
 
     let queries = gh.queries();
@@ -195,6 +212,64 @@ fn a_closed_period_searches_only_pull_requests_created_before_it_ended() {
         queries[2],
         format!("repo:acme/webapp is:pr updated:{SINCE}..{MID} created:<={ENDED}")
     );
+}
+
+#[test]
+fn a_reading_no_longer_wanted_is_skipped_before_its_first_call() {
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    let wanted = Mutex::new(None);
+
+    let input = read_health(&gh, today(), 0, at(NOW), &wanted, &|_| {});
+
+    assert_eq!(input, Input::Health(today(), News::Abandoned));
+    assert!(gh.queries().is_empty());
+}
+
+#[test]
+fn a_reading_left_while_it_reads_is_abandoned_between_calls() {
+    let wanted = Arc::new(Mutex::new(Some(today())));
+    let left = Arc::clone(&wanted);
+    let gh = Searches::new(move |_, _| {
+        *left.lock().unwrap() = None;
+        Ok(page(150, Some("c1"), &[1]))
+    });
+
+    let input = read_health(&gh, today(), 0, at(NOW), &wanted, &|_| {});
+
+    assert_eq!(input, Input::Health(today(), News::Abandoned));
+    assert_eq!(gh.queries().len(), 1);
+}
+
+#[test]
+fn the_reading_on_screen_is_read_whole() {
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    let wanted = Mutex::new(Some(today()));
+
+    let input = read_health(&gh, today(), 0, at(NOW), &wanted, &|_| {});
+
+    let Input::Health(key, News::Read(Ok(pulls))) = input else {
+        panic!("not a reading: {input:?}");
+    };
+    assert_eq!(key, today());
+    assert_eq!(pulls.len(), 1);
+}
+
+#[test]
+fn last_year_is_read_up_to_its_end() {
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    let last_year = health_key(Period::LastYear, at(1_767_225_600));
+    let wanted = Mutex::new(Some(last_year.clone()));
+
+    read_health(&gh, last_year, 0, at(NOW), &wanted, &|_| {});
+
+    assert_eq!(
+        gh.queries()[0],
+        "repo:acme/webapp is:pr updated:>=2026-01-01T00:00:00+00:00 created:<=2027-01-01T00:00:00+00:00"
+    );
+}
+
+fn today() -> HealthKey {
+    health_key(Period::Today, midnight())
 }
 
 fn at(secs: u64) -> SystemTime {

@@ -26,6 +26,7 @@ impl HealthKey {
 pub enum News {
     Progress(usize, usize),
     Read(Result<Vec<Pull>, Failure>),
+    Abandoned,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,7 +90,17 @@ impl App {
         Action::Health(key)
     }
 
-    pub fn receive_health(&mut self, key: HealthKey, news: News) {
+    pub(super) fn want_health(&mut self) {
+        let shown = match &self.mode {
+            Mode::Health(view) => Some(view.key.clone()),
+            _ => None,
+        };
+        if let Ok(mut wanted) = self.health_wanted.lock() {
+            *wanted = shown;
+        }
+    }
+
+    pub fn receive_health(&mut self, key: HealthKey, news: News) -> Option<HealthKey> {
         match news {
             News::Progress(done, total) => {
                 if let Some(Reading::Loading { .. }) = self.health.get(&key) {
@@ -108,7 +119,19 @@ impl App {
             News::Read(Err(failure)) => {
                 self.health.insert(key, Reading::Failed(failure));
             }
+            News::Abandoned => {
+                if !matches!(self.health.get(&key), Some(Reading::Loading { .. })) {
+                    return None;
+                }
+                if matches!(&self.mode, Mode::Health(view) if view.key == key) {
+                    self.health
+                        .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+                    return Some(key);
+                }
+                self.health.remove(&key);
+            }
         }
+        None
     }
 
     pub(super) fn health_key(&mut self, key: KeyEvent) -> Action {

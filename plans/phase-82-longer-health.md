@@ -74,6 +74,13 @@ Taken by the builder (smallest reversible choice):
     whole whenever the demo runs; each pull request's number comes from its hour, and the demo
     answers a search with only the pull requests updated in its window and created by its bound,
     100 a page, with a cursor. A busier spell every few weeks gives the long periods some shape.
+13. **Only the period on screen is read** (review round 1). `App::health_wanted`, a shared
+    `Arc<Mutex<Option<HealthKey>>>`, holds the open popup's key, written by `run` after every
+    input; the worker checks it before each call and gives up with `News::Abandoned` when the key
+    is no longer the one shown or the popup is closed. An abandoned reading is never Ready with
+    partial data: the app drops it, or asks again when its period is back on screen. The other
+    designs (a cancel message per key, one worker per period) need more machinery for the same
+    guarantee.
 
 ### States: what the popup shows
 
@@ -167,3 +174,8 @@ Taken by the builder (smallest reversible choice):
   lands a year early; it now takes the start → code
 - `test-seam` Two tests pinned `too narrow` for a month at 36 and 38 columns, which the coarser
   steps made fit → code
+- `review-loop` Round 1 found that each `→` queued a read for every period it passed, so last
+  year waited behind this year's minutes of calls; the worker now reads only the period on
+  screen → code
+- `review-loop` Round 1 also found the tab bar dropping the first tab when the tabs fit exactly,
+  and demo spells still tied to the clock → code

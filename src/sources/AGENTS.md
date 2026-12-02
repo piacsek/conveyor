@@ -200,9 +200,12 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   A closed period (last year) adds ` created:<=<period end>` to every window (`until`), since a
   pull request with an event in it may have been updated after it ended: the windows still split
   on `updated` from the period start to now, so they cover every pull request with an event in
-  the period, and the bound only lowers each window's count. Measured 2026-12-02 on a public
-  repository: a page of this query takes 3 to 5 s (0.8 to 1 s without `timelineItems`), and the
-  calls run one after another, so a year on a busy queue (about 170 calls) takes minutes.
+  the period, and the bound only lowers each window's count. The calls run one after another, so
+  a year on a busy queue takes minutes (the numbers: `plans/phase-82-longer-health.md`).
+  `worker::read_health` reads a key only while it is `App::health_wanted`, the key of the popup
+  on screen, checked before every call: a read queued or in flight for a period left or a popup
+  closed ends as `News::Abandoned`, never as a partial reading, so a later read is not stuck
+  behind it.
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)
@@ -233,12 +236,11 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `gh`'s tab-separated shape.
 - **The health query** answers invented history for `acme/webapp` (`demo/health.rs`: up to
   three pull requests an hour over the two years before the call, so last year is always whole;
-  about 12% kicked, 40% in two flaky spells a few days back and two days in every 41), and no
-  pull request for any other repository. It honours the query as GitHub does: only the pull
-  requests updated in the `updated:` window and created by the `created:<=` bound, 100 a page,
-  the cursor being the offset, so `fetch_health` splits and pages it as it would a real queue
-  (a year: about 90 calls, 0.2 s in a release build). Hours are fixed in UTC and a pull
-  request's number comes from its hour, so two calls of one reading agree on it.
+  about 12% kicked, 40% in flaky spells fixed to UTC days), and no pull request for any other
+  repository. It honours the query as GitHub does: only the pull requests updated in the
+  `updated:` window and created by the `created:<=` bound, 100 a page, the cursor being the
+  offset, so `fetch_health` splits and pages it as it would a real queue. Every pull request,
+  its number and its events come from its UTC hour alone, so two calls of one reading agree.
 - **`demo::config` keeps the user's config and replaces `[prs]` and `[[repo]]`** with
   `demo/config.toml`; `[ui]` and `[keys]` still apply. The demo runs with `Log::default()`: no
   log file is opened, rotated or written.

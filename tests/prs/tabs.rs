@@ -311,6 +311,21 @@ fn a_bar_too_wide_for_the_column_drops_tabs_before_the_active_one() {
 }
 
 #[test]
+fn a_bar_that_exactly_fills_the_column_keeps_every_tab() {
+    let mut h = Harness::with_config(160, 12, fitting_tabs());
+
+    h.run(vec![prs_in(0, three()), key(KeyCode::Char('3'))])
+        .unwrap();
+
+    let screen = h.screen();
+    let bar = screen.lines().nth(1).unwrap();
+    assert!(
+        bar.starts_with("│first-tab │ second-tab-x │ third-tab-x│"),
+        "{screen}"
+    );
+}
+
+#[test]
 fn a_bar_of_wide_tab_names_too_wide_for_the_column_is_cut_with_an_ellipsis() {
     let mut h = Harness::with_config(160, 12, wide_tabs());
 
@@ -461,6 +476,12 @@ fn long_tabs() -> Config {
         tab("bravo-long-name"),
         tab("charlie-long-name"),
     ];
+    config
+}
+
+fn fitting_tabs() -> Config {
+    let mut config = Config::default();
+    config.prs.tab = vec![tab("first-tab"), tab("second-tab-x"), tab("third-tab-x")];
     config
 }
 

@@ -57,7 +57,7 @@ struct Pull {
     items: Vec<(Value, SystemTime)>,
 }
 
-pub(super) fn search(now: SystemTime, query: &str, after: Option<&str>) -> Value {
+pub fn search(now: SystemTime, query: &str, after: Option<&str>) -> Value {
     let search = Search::parse(query);
     let now_hour = hour_of(now);
     let first = now_hour
@@ -66,7 +66,7 @@ pub(super) fn search(now: SystemTime, query: &str, after: Option<&str>) -> Value
     let last = search.to.map_or(now_hour, |to| hour_of(to).min(now_hour));
     let found: Vec<Pull> = (first..=last)
         .flat_map(|hour| (0..queued_in(hour)).map(move |slot| (hour, slot)))
-        .filter_map(|(hour, slot)| pull(hour, slot, now_hour, now))
+        .filter_map(|(hour, slot)| pull(hour, slot, now))
         .filter(|pull| search.finds(pull))
         .collect();
     let skip = after.and_then(|after| after.parse().ok()).unwrap_or(0);
@@ -87,12 +87,12 @@ fn queued_in(hour: u64) -> u64 {
     [0, 1, 1, 2, 1, 0, 1, 1][usize::try_from((hour * 5 + 3) % 8).unwrap_or_default()]
 }
 
-fn flaky(hour: u64, now_hour: u64) -> bool {
-    let hours_ago = now_hour.saturating_sub(hour);
-    (60..100).contains(&hours_ago) || (200..215).contains(&hours_ago) || (hour / 24) % 41 < 2
+fn flaky(hour: u64) -> bool {
+    let day = hour / 24;
+    day % 41 < 2 || (day % 9 == 4 && hour % 24 < 16)
 }
 
-fn pull(hour: u64, slot: u64, now_hour: u64, now: SystemTime) -> Option<Pull> {
+fn pull(hour: u64, slot: u64, now: SystemTime) -> Option<Pull> {
     let queued = UNIX_EPOCH + Duration::from_secs(hour * 3600 + slot * 17 * 60);
     if queued > now {
         return None;
@@ -104,7 +104,7 @@ fn pull(hour: u64, slot: u64, now_hour: u64, now: SystemTime) -> Option<Pull> {
         commit(created),
         event("AddedToMergeQueueEvent", queued, None),
     ];
-    let kicked = seed % 100 < if flaky(hour, now_hour) { 40 } else { 12 };
+    let kicked = seed % 100 < if flaky(hour) { 40 } else { 12 };
     if kicked {
         items.push(event(
             "RemovedFromMergeQueueEvent",
