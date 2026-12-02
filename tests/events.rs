@@ -2,13 +2,12 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
-use std::thread;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::Input;
-use conveyor::events::{Clock, EventSource, Gate, Gated, forward};
+use conveyor::events::{Clock, EventSource, forward};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 #[test]
@@ -79,7 +78,7 @@ fn the_loop_ends_when_nobody_listens() {
     let (tx, rx) = mpsc::channel();
     drop(rx);
 
-    forward(&mut source, &Fake { elapsed }, &tx);
+    forward(&mut source, &Fake { elapsed }, &tx, &AtomicBool::new(false));
 
     assert_eq!(source.script.len(), 1);
 }
@@ -94,6 +93,7 @@ fn a_crash_in_the_events_loop_is_forwarded_as_an_error_that_ends_the_app() {
             elapsed: Rc::default(),
         },
         &tx,
+        &AtomicBool::new(false),
     );
     drop(tx);
     let inputs: Vec<io::Result<Input>> = rx.into_iter().collect();
@@ -106,54 +106,26 @@ fn a_crash_in_the_events_loop_is_forwarded_as_an_error_that_ends_the_app() {
 }
 
 #[test]
-fn a_held_gate_keeps_the_events_thread_from_reading_until_it_is_released() {
-    static GATE: Gate = Gate::new();
-    let held = GATE.pause();
+fn a_stop_request_ends_the_loop_after_the_poll_in_flight() {
+    let stop = AtomicBool::new(false);
+    let mut source = Stopping {
+        stop: &stop,
+        polls: 0,
+    };
     let (tx, rx) = mpsc::channel();
 
-    thread::spawn(move || {
-        let mut gated = Gated::new(Ready, &GATE);
-        let ready = gated.poll(Duration::from_millis(250)).unwrap();
-        let _ = tx.send((ready, gated.read().unwrap()));
-    });
+    forward(
+        &mut source,
+        &Fake {
+            elapsed: Rc::default(),
+        },
+        &tx,
+        &stop,
+    );
+    drop(tx);
 
-    assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
-    drop(held);
-    let (ready, event) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert!(ready);
-    assert_eq!(event, press('k'));
-}
-
-#[test]
-fn a_pause_takes_the_terminal_within_one_poll_and_no_poll_starts_while_paused() {
-    static GATE: Gate = Gate::new();
-    let polls = Arc::new(AtomicUsize::new(0));
-    thread::spawn({
-        let polls = polls.clone();
-        move || {
-            let mut gated = Gated::new(Slow { polls }, &GATE);
-            loop {
-                let _ = gated.poll(Duration::from_millis(250));
-            }
-        }
-    });
-    thread::sleep(Duration::from_millis(50));
-    let mut slowest = Duration::ZERO;
-    let mut polled_while_paused = 0;
-
-    for _ in 0..5 {
-        let asked = Instant::now();
-        let paused = GATE.pause();
-        slowest = slowest.max(asked.elapsed());
-        let before = polls.load(Ordering::SeqCst);
-        thread::sleep(Duration::from_millis(200));
-        polled_while_paused += polls.load(Ordering::SeqCst) - before;
-        drop(paused);
-        thread::sleep(Duration::from_millis(20));
-    }
-
-    assert!(slowest < Duration::from_millis(600), "{slowest:?}");
-    assert_eq!(polled_while_paused, 0);
+    assert_eq!(source.polls, 1);
+    assert_eq!(rx.into_iter().count(), 0);
 }
 
 fn forwarded(script: Vec<(u64, Event)>) -> Vec<io::Result<Input>> {
@@ -163,7 +135,7 @@ fn forwarded(script: Vec<(u64, Event)>) -> Vec<io::Result<Input>> {
         script: script.into(),
     };
     let (tx, rx) = mpsc::channel();
-    forward(&mut source, &Fake { elapsed }, &tx);
+    forward(&mut source, &Fake { elapsed }, &tx, &AtomicBool::new(false));
     drop(tx);
     rx.into_iter().collect()
 }
@@ -251,26 +223,18 @@ thread_local! {
     static START: Instant = Instant::now();
 }
 
-struct Ready;
+struct Stopping<'a> {
+    stop: &'a AtomicBool,
+    polls: usize,
+}
 
-impl EventSource for Ready {
+impl EventSource for Stopping<'_> {
     fn poll(&mut self, _: Duration) -> io::Result<bool> {
-        Ok(true)
-    }
-
-    fn read(&mut self) -> io::Result<Event> {
-        Ok(press('k'))
-    }
-}
-
-struct Slow {
-    polls: Arc<AtomicUsize>,
-}
-
-impl EventSource for Slow {
-    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
-        self.polls.fetch_add(1, Ordering::SeqCst);
-        thread::sleep(timeout);
+        self.polls += 1;
+        self.stop.store(true, Ordering::SeqCst);
+        if self.polls >= 3 {
+            return Err(io::Error::other("script over"));
+        }
         Ok(false)
     }
 

@@ -82,6 +82,33 @@ fn a_k9s_killed_in_raw_mode_leaves_the_shell_cooked_after_conveyor_quits() {
     assert!(words.contains(&"echo"), "{modes}");
 }
 
+#[test]
+#[ignore]
+fn ctrl_c_while_k9s_starts_stops_k9s_and_leaves_conveyor_running() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    k9s_shim(home.path(), "echo 'K9S IS STARTING'\nsleep 5");
+    let config = deploy_config(home.path());
+    let server = Server::sized("k9s-ctrl-c", "26");
+    server.respawn(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        env!("CARGO_BIN_EXE_conveyor"),
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    server.wait_for_screen("K9S IS STARTING");
+    server.send_keys(&["C-c"]);
+    let screen = server.wait_for_screen("k9s stopped by a signal");
+
+    assert!(screen.contains("Deployed api (2)"), "{screen}");
+}
+
 fn k9s_shim(home: &Path, script: &str) {
     let k9s = home.join("bin").join("k9s");
     fs::write(&k9s, format!("#!/bin/sh\n{script}\n")).unwrap();

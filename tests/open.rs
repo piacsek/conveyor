@@ -54,12 +54,13 @@ fn the_demo_never_runs_k9s() {
         namespace: "web".to_string(),
     };
 
-    let err = conveyor::open::DemoOpener::default()
-        .k9s(&target)
-        .unwrap_err()
-        .to_string();
+    let handover = conveyor::open::DemoOpener::default().k9s(&target);
 
-    assert_eq!(err, "demo: k9s is not run");
+    assert!(!handover.left);
+    assert_eq!(
+        handover.result.unwrap_err().to_string(),
+        "demo: k9s is not run"
+    );
 }
 
 #[test]

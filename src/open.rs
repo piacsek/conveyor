@@ -1,19 +1,27 @@
+use std::fs::File;
 use std::io;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{EnterAlternateScreen, enable_raw_mode};
 
 use crate::app::K9sTarget;
-use crate::events::TERMINAL;
+use crate::events;
 use crate::sources::spawning;
 
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
     fn copy(&self, text: &str) -> io::Result<()>;
-    fn k9s(&self, target: &K9sTarget) -> io::Result<()>;
+    fn k9s(&self, target: &K9sTarget) -> Handover;
+}
+
+pub struct Handover {
+    pub left: bool,
+    pub result: io::Result<()>,
 }
 
 pub struct SystemOpener {
@@ -100,32 +108,63 @@ pub fn k9s_command(target: &K9sTarget) -> Command {
     command
 }
 
-fn terminal_mode() -> io::Result<String> {
+fn terminal() -> Option<File> {
+    File::open("/dev/tty").ok()
+}
+
+fn terminal_mode() -> io::Result<Option<String>> {
+    let Some(tty) = terminal() else {
+        return Ok(None);
+    };
     let output = {
         let _alone = spawning();
         Command::new("stty")
             .arg("-g")
-            .stdin(Stdio::inherit())
+            .stdin(tty)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()?
     }
     .wait_with_output()?;
     check("stty", output.status)?;
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    Ok(Some(
+        String::from_utf8_lossy(&output.stdout).trim().to_string(),
+    ))
 }
 
 fn set_terminal_mode(mode: &str) -> io::Result<()> {
-    if mode.is_empty() {
+    let Some(tty) = terminal() else {
         return Ok(());
-    }
+    };
     let status = Command::new("stty")
         .arg(mode)
-        .stdin(Stdio::inherit())
+        .stdin(tty)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()?;
     check("stty", status)
+}
+
+static INTERRUPTS_KILL: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+
+struct InterruptsIgnored(&'static AtomicBool);
+
+fn ignore_interrupts() -> InterruptsIgnored {
+    let kill = INTERRUPTS_KILL.get_or_init(|| {
+        let kill = Arc::new(AtomicBool::new(true));
+        for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGQUIT] {
+            let _ = signal_hook::flag::register_conditional_default(signal, kill.clone());
+        }
+        kill
+    });
+    kill.store(false, Ordering::SeqCst);
+    InterruptsIgnored(kill)
+}
+
+impl Drop for InterruptsIgnored {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
@@ -168,17 +207,25 @@ impl Opener for SystemOpener {
         check(&args[0], child.wait()?)
     }
 
-    fn k9s(&self, target: &K9sTarget) -> io::Result<()> {
-        let _paused = TERMINAL.pause();
+    fn k9s(&self, target: &K9sTarget) -> Handover {
+        let suspended = events::suspend();
         let left = ratatui::try_restore();
         let (cooked, ran) = match &left {
-            Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
-            Err(_) => (Ok(String::new()), Ok(())),
+            Ok(()) => {
+                let cooked = terminal_mode();
+                let _ignored = ignore_interrupts();
+                (cooked, run_k9s(&mut k9s_command(target)))
+            }
+            Err(_) => (Ok(None), Ok(())),
         };
-        let restored = cooked.and_then(|mode| set_terminal_mode(&mode));
+        let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
         let screen = execute!(io::stdout(), EnterAlternateScreen);
-        left.and(ran).and(restored).and(raw).and(screen)
+        drop(suspended);
+        Handover {
+            left: true,
+            result: left.and(ran).and(restored).and(raw).and(screen),
+        }
     }
 }
 
@@ -198,7 +245,10 @@ impl Opener for DemoOpener {
         self.system.copy(text)
     }
 
-    fn k9s(&self, _: &K9sTarget) -> io::Result<()> {
-        Err(io::Error::other("demo: k9s is not run"))
+    fn k9s(&self, _: &K9sTarget) -> Handover {
+        Handover {
+            left: false,
+            result: Err(io::Error::other("demo: k9s is not run")),
+        }
     }
 }

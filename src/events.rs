@@ -1,6 +1,8 @@
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::crossterm::event::{self, Event};
@@ -10,82 +12,54 @@ use crate::crash;
 
 const TICK: Duration = Duration::from_millis(250);
 
-pub static TERMINAL: Gate = Gate::new();
+type Inputs = Sender<io::Result<Input>>;
 
-#[derive(Default)]
-struct GateState {
-    paused: bool,
-    reading: bool,
+struct Running {
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+    tx: Inputs,
 }
 
-pub struct Gate {
-    state: Mutex<GateState>,
-    changed: Condvar,
+static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+
+fn running() -> MutexGuard<'static, Option<Running>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub struct Paused<'a>(&'a Gate);
+pub fn start(tx: Inputs) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread = thread::Builder::new()
+        .name("terminal events".to_string())
+        .spawn({
+            let (stop, tx) = (stop.clone(), tx.clone());
+            move || forward(&mut Crossterm, &SystemClock, &tx, &stop)
+        })
+        .expect("the terminal events thread starts");
+    *running() = Some(Running { stop, thread, tx });
+}
 
-struct Reading<'a>(&'a Gate);
+pub struct Suspended(Option<Inputs>);
 
-impl Gate {
-    pub const fn new() -> Self {
-        Self {
-            state: Mutex::new(GateState {
-                paused: false,
-                reading: false,
-            }),
-            changed: Condvar::new(),
+pub fn suspend() -> Suspended {
+    let Some(events) = running().take() else {
+        return Suspended(None);
+    };
+    events.stop.store(true, Ordering::SeqCst);
+    let _ = events.thread.join();
+    while event::poll(Duration::ZERO).unwrap_or(false) {
+        if event::read().is_err() {
+            break;
         }
     }
-
-    pub fn pause(&self) -> Paused<'_> {
-        let mut state = self.wait_while(|state| state.paused);
-        state.paused = true;
-        drop(self.wait_on(state, |state| state.reading));
-        Paused(self)
-    }
-
-    fn reading(&self) -> Reading<'_> {
-        self.wait_while(|state| state.paused).reading = true;
-        Reading(self)
-    }
-
-    fn wait_while(&self, busy: impl Fn(&GateState) -> bool) -> MutexGuard<'_, GateState> {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        self.wait_on(state, busy)
-    }
-
-    fn wait_on<'a>(
-        &self,
-        state: MutexGuard<'a, GateState>,
-        busy: impl Fn(&GateState) -> bool,
-    ) -> MutexGuard<'a, GateState> {
-        self.changed
-            .wait_while(state, |state| busy(state))
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn update(&self, change: impl FnOnce(&mut GateState)) {
-        change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
-        self.changed.notify_all();
-    }
+    Suspended(Some(events.tx))
 }
 
-impl Default for Gate {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Drop for Paused<'_> {
+impl Drop for Suspended {
     fn drop(&mut self) {
-        self.0.update(|state| state.paused = false);
-    }
-}
-
-impl Drop for Reading<'_> {
-    fn drop(&mut self) {
-        self.0.update(|state| state.reading = false);
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(Ok(Input::Resumed));
+            start(tx);
+        }
     }
 }
 
@@ -111,42 +85,6 @@ impl EventSource for Crossterm {
     }
 }
 
-pub struct Gated<S> {
-    source: S,
-    gate: &'static Gate,
-    ready: Option<Event>,
-}
-
-impl<S: EventSource> Gated<S> {
-    pub fn new(source: S, gate: &'static Gate) -> Self {
-        Self {
-            source,
-            gate,
-            ready: None,
-        }
-    }
-}
-
-impl<S: EventSource> EventSource for Gated<S> {
-    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
-        if self.ready.is_some() {
-            return Ok(true);
-        }
-        let _reading = self.gate.reading();
-        if self.source.poll(timeout)? {
-            self.ready = Some(self.source.read()?);
-        }
-        Ok(self.ready.is_some())
-    }
-
-    fn read(&mut self) -> io::Result<Event> {
-        match self.ready.take() {
-            Some(event) => Ok(event),
-            None => self.source.read(),
-        }
-    }
-}
-
 pub struct SystemClock;
 
 impl Clock for SystemClock {
@@ -159,8 +97,8 @@ impl Clock for SystemClock {
     }
 }
 
-pub fn forward(source: &mut impl EventSource, clock: &impl Clock, tx: &Sender<io::Result<Input>>) {
-    if let Err(failure) = crash::catch(|| forward_until_stopped(source, clock, tx)) {
+pub fn forward(source: &mut impl EventSource, clock: &impl Clock, tx: &Inputs, stop: &AtomicBool) {
+    if let Err(failure) = crash::catch(|| forward_until_stopped(source, clock, tx, stop)) {
         let _ = tx.send(Err(io::Error::other(format!(
             "terminal events stopped: {failure}"
         ))));
@@ -170,10 +108,14 @@ pub fn forward(source: &mut impl EventSource, clock: &impl Clock, tx: &Sender<io
 fn forward_until_stopped(
     source: &mut impl EventSource,
     clock: &impl Clock,
-    tx: &Sender<io::Result<Input>>,
+    tx: &Inputs,
+    stop: &AtomicBool,
 ) {
     let mut deadline = clock.instant() + TICK;
     loop {
+        if stop.load(Ordering::SeqCst) {
+            return;
+        }
         let now = clock.instant();
         let input = if now >= deadline {
             deadline = now + TICK;

@@ -1,4 +1,4 @@
-use conveyor::app::Stage;
+use conveyor::app::{Input, Stage};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::tall;
@@ -105,6 +105,38 @@ fn a_k9s_that_could_not_run_says_why_in_the_footer() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn keys_read_before_conveyor_takes_the_terminal_back_are_dropped() {
+    let mut h = tall();
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('k')),
+        key(KeyCode::Char('q')),
+        Ok(Input::Resumed),
+        key(KeyCode::Char('?')),
+    ]))
+    .unwrap();
+
+    assert!(h.screen().contains("focus column"), "{}", h.screen());
+}
+
+#[test]
+fn a_k9s_that_never_left_the_terminal_keeps_the_next_key() {
+    let mut h = tall();
+    h.opener.keep_the_terminal();
+    h.opener.fail_next("demo: k9s is not run");
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('k')),
+        key(KeyCode::Char('?')),
+    ]))
+    .unwrap();
+
+    assert!(h.screen().contains("focus column"), "{}", h.screen());
 }
 
 fn on_deployed(

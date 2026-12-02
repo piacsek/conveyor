@@ -15,7 +15,7 @@ use conveyor::model::deployed::{Condition, Deployed, Deployment, Waiting};
 use conveyor::model::jobs::Job;
 use conveyor::model::prs::{CheckState, PullRequest, StatusChange};
 use conveyor::model::queue::{Queue, QueueEntry, QueueState};
-use conveyor::open::Opener;
+use conveyor::open::{Handover, Opener};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -27,6 +27,7 @@ pub struct FakeOpener {
     opened: RefCell<Vec<String>>,
     copied: RefCell<Vec<String>>,
     k9s: RefCell<Vec<K9sTarget>>,
+    stays: RefCell<bool>,
     failure: RefCell<Option<String>>,
 }
 
@@ -41,6 +42,10 @@ impl FakeOpener {
 
     pub fn k9s_targets(&self) -> Vec<K9sTarget> {
         self.k9s.borrow().clone()
+    }
+
+    pub fn keep_the_terminal(&self) {
+        *self.stays.borrow_mut() = true;
     }
 
     pub fn fail_next(&self, message: &str) {
@@ -68,10 +73,12 @@ impl Opener for FakeOpener {
         Ok(())
     }
 
-    fn k9s(&self, target: &K9sTarget) -> io::Result<()> {
-        self.maybe_fail()?;
+    fn k9s(&self, target: &K9sTarget) -> Handover {
         self.k9s.borrow_mut().push(target.clone());
-        Ok(())
+        Handover {
+            left: !*self.stays.borrow(),
+            result: self.maybe_fail(),
+        }
     }
 }
 

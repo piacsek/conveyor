@@ -46,29 +46,29 @@ k9s on that environment's pods and takes it back when k9s quits.
 2. `DeployedStage::menu` returns the popup; the offer is `Choice::K9s(K9sTarget { context,
    namespace })`. Choosing it returns `Action::K9s(target)`: no worker, since `run()` owns the
    terminal.
-3. `Opener` gains `k9s(&self, &K9sTarget) -> io::Result<()>`, beside `open` and `copy`: the
-   same OS seam, already passed to `run()`, so no new parameter. `run()` calls it, puts an error
-   in the footer, then `terminal.clear()` so the next draw repaints everything. Tests use
-   `FakeOpener`, which records the target; `DemoOpener` refuses.
-4. `SystemOpener::k9s`: pause the events gate, `ratatui::try_restore()`, save the cooked
-   terminal mode (`stty -g`), run k9s with the terminal inherited (spawned under
-   `sources::spawning()`, like every long-lived child), put the saved mode back (k9s killed in
-   raw mode would otherwise become the "original" mode that conveyor's last restore returns to),
-   then enable raw mode and enter the alternate screen again through
-   crossterm (not `ratatui::init()`: it stacks a panic hook that restores the terminal, which
-   would undo `crash.rs` leaving the terminal alone on a worker's caught panic), release the gate.
-   Every step back is attempted and the first error is reported.
-   Spawning and judging the exit status is `open::run_k9s(program, target)`, testable without a
-   terminal; the handover itself is proved by an e2e test under tmux.
-5. The events gate: `events::TERMINAL`, a `Gate` (a pause flag and a reading flag under one
-   mutex and condvar), and `events::Gated`, an `EventSource` that marks each `poll` and the
-   `read` that follows as reading and waits while paused. `main` wraps `Crossterm` in it.
-   `SystemOpener::k9s` pauses the gate before leaving the terminal: no new poll starts and the
-   pause waits only for the poll in flight. A plain mutex was the first cut; it is not fair, and
-   the events thread took it back within microseconds of each poll, so the handover waited
-   seconds while keys were still read (review round 1). The events thread stops at its next poll (at most 250 ms)
-   and never reads k9s's keys. Ticks pause too; the first tick after k9s exits catches the
-   clock up.
+3. `Opener` gains `k9s(&self, &K9sTarget) -> Handover`, beside `open` and `copy`: the same OS
+   seam, already passed to `run()`, so no new parameter. `Handover` says whether the terminal was
+   left and how k9s ended. `run()` puts an error in the footer; only when the terminal was left
+   does it call `terminal.clear()` and drop every key until `Input::Resumed`. Tests use
+   `FakeOpener`, which records the target; `DemoOpener` refuses without leaving.
+4. `SystemOpener::k9s`, in order: stop the events thread (`events::suspend`: a stop flag the loop
+   checks before each poll, the thread joined, then crossterm's pending events drained), leave
+   raw mode and the alternate screen, save the mode of `/dev/tty` (`stty -g` with it as stdin;
+   skipped when there is no `/dev/tty`), ignore SIGINT and SIGQUIT as system(3) does (through
+   `signal-hook`, already in the tree under crossterm, since `unsafe` is forbidden), run k9s
+   under `sources::spawning()`, put the signals and the saved mode back, enter raw mode and the
+   alternate screen through crossterm (not `ratatui::init()`: it stacks a panic hook that
+   restores the terminal, undoing `crash.rs` leaving it alone on a worker's caught panic), and
+   start a fresh events thread, which sends `Input::Resumed` first. Every step back is attempted
+   and the first error is reported. `open::run_k9s` spawns and judges the exit status without a
+   terminal; the handover itself is proved by e2e tests under tmux.
+5. History of the handover. Round 1 replaced a plain mutex around each poll (not fair: the
+   events thread took it back within microseconds, so the handover waited seconds while keys
+   were still read) with a pause flag and condvar. Round 2 found more holes in the same
+   mechanism (keys read before the pause, Ctrl-C during k9s's start killing conveyor, `stty` on
+   the wrong terminal, a clear after a refusal), so by "two strikes, then redesign" the gate went
+   and the events thread is stopped and restarted instead: nothing on the poll path is shared
+   with the handover any more. Ticks stop too; the first tick after k9s catches the clock up.
 6. Fetches keep running while k9s is open. Their inputs queue on the channel and are drawn on
    return. `gh` and `kubectl` never inherit the terminal (`src/sources/AGENTS.md`), so they do
    not write over k9s.
@@ -88,7 +88,10 @@ k9s on that environment's pods and takes it back when k9s quits.
 | k9s exits non-zero (bad context, k9s's own error) | conveyor comes back; footer: `k9s exited with <code>`; the reason is in k9s's own log |
 | k9s killed by a signal | conveyor comes back; footer: `k9s stopped by a signal` |
 | k9s dies with the terminal raw (`kill -9`, a crash) | the saved cooked mode is put back before conveyor re-enters raw mode, so quitting conveyor leaves the shell cooked |
-| `--demo` | footer: `demo: k9s is not run`; the terminal is never left |
+| Ctrl-C or Ctrl-\ before k9s takes the terminal (a slow start) | k9s gets the signal, conveyor ignores it and comes back; footer: `k9s stopped by a signal` |
+| Keys typed between `k` and the handover | dropped: they were meant for k9s |
+| No `/dev/tty` | the mode is neither saved nor put back |
+| `--demo` | footer: `demo: k9s is not run`; the terminal is never left, nothing is cleared and no key is dropped |
 | A fetch lands while k9s is open | drawn when conveyor comes back |
 | The terminal is resized while k9s is open | the first draw after k9s reads the new size |
 | Keys typed while k9s runs | k9s reads them; conveyor never sees them (no quit on a `q` meant for k9s) |
@@ -100,7 +103,7 @@ k9s on that environment's pods and takes it back when k9s quits.
 | `k9s` on `PATH` | footer `k9s not found on PATH` | resolved at each `k`, so a fresh install works without a restart | none |
 | `context` and `namespace` from `[[repo.deploy.env]]` | empty: its flag is left out | config is read once at start, as for the fetch | none |
 | The kubeconfig context k9s is handed | k9s shows its own error; quitting returns, footer `k9s exited with <code>` when it exits non-zero | k9s reads it at its start | the same kubeconfig as the fetch's `kubectl`; conveyor writes nothing to it |
-| The terminal | n/a | resized while away: redrawn at the new size | the events thread pauses on the gate; fetch threads keep running with piped output; a worker panic is logged and leaves the terminal alone |
+| The terminal (`/dev/tty`) | the mode is not saved | resized while away: redrawn at the new size | the events thread is stopped and restarted; fetch threads keep running with piped output; a worker panic is logged and leaves the terminal alone |
 
 ### Drawn text
 
@@ -116,7 +119,7 @@ k9s on that environment's pods and takes it back when k9s quits.
    message go.
 3. Choosing it calls `Opener::k9s` from `run()` with the right target and clears the terminal;
    a failure lands in the footer; `--demo` refuses.
-4. The events gate: `Gated` stops reading while `TERMINAL` is paused, and a pause is prompt.
+4. The events thread stops on request and restarts after k9s; keys read before the handover are dropped.
 5. `run_k9s`: the arguments, `not found`, the exit code, the signal; `SystemOpener::k9s` leaves
    the terminal, runs it, comes back (e2e under tmux with a `k9s` shim).
 6. Docs: `src/app/AGENTS.md` (the action and the `k` exception), `README.md` (k9s under

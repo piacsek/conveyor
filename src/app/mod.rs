@@ -49,6 +49,7 @@ pub enum Input {
     CheckedOut(CheckoutTarget, Result<(), crate::sources::failure::Failure>),
     Tick(SystemTime),
     Resize,
+    Resumed,
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -109,10 +109,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   reason after a `·` (`m  merge · #12 is a draft`), and its letter does nothing, so the popup
   explains itself instead of hiding actions. Any key that is not an offer closes it (`nothing
   changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i`) avoid every
-  Normal-mode key, so a press from habit closes the popup instead of writing. `c` is the one
-  exception, and the user's choice: it is the changelog key in Normal mode, and in the popup it
-  checks the pull request out, which writes nothing to GitHub and is undone with `git switch -`.
-  `k` (Deployed, the move-up key in Normal mode) is the second, chosen in #152: k9s writes nothing.
+  Normal-mode key, so a press from habit closes the popup instead of writing. There are two
+  exceptions, both because they write nothing: `c` (the changelog key in Normal mode) checks the
+  pull request out, undone with `git switch -`, and `k` (move up in Normal mode) opens k9s.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
   older than they look), on the selected row while a write started on it is in flight (the
@@ -242,23 +241,20 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `S` stays refused on that pull request while it runs. The e2e test puts a `git` shim next to the
   `gh` one and logs `pr checkout …` argv with its working directory.
 - **`k` opens k9s on the environment's pods.** It acts on the letter (no confirm: opening k9s
-  writes nothing) and returns `Action::K9s(K9sTarget)`
-  with the row's `context` and `namespace`, copied from `[[repo.deploy.env]]` by the fetch, so a
-  row whose kubectl failed still offers it. `run()` hands it to `Opener::k9s`, not a worker,
-  because it owns the terminal, then clears the terminal so the next draw repaints everything.
-  `SystemOpener::k9s` pauses `events::TERMINAL`, leaves raw mode and the alternate screen, saves
-  the cooked mode with `stty -g`, runs
-  `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
-  kubeconfig) with the terminal inherited, spawned under `sources::spawning()`, puts the saved
-  mode back (a k9s killed in raw mode left the shell raw after conveyor quit), then enters raw
-  mode and the alternate screen again through crossterm, every step tried, not
-  `ratatui::init()`, which would stack a panic hook that restores the terminal on a worker's
-  caught panic. The events thread reads through `events::Gated`, which waits while the gate is
-  paused and marks each poll and its read, so a pause waits only for the poll in flight (a plain
-  mutex is not fair: the events thread took it back for seconds) and k9s's keys are never read (a `q` meant for k9s once quit
-  conveyor in the e2e test without it). Fetches keep running and are drawn on return. The
-  footer says `k9s not found on PATH`, `k9s exited with <code>` or `k9s stopped by a signal`;
-  `DemoOpener` refuses with `demo: k9s is not run`.
+  writes nothing) and returns `Action::K9s(K9sTarget)` with the row's `context` and `namespace`,
+  copied from `[[repo.deploy.env]]` by the fetch, so a row whose kubectl failed still offers it.
+  `run()` calls `Opener::k9s`, not a worker, because it owns the terminal. `SystemOpener::k9s`
+  stops the terminal events thread (`events::suspend`, joined, crossterm's pending events
+  drained), leaves raw mode and the alternate screen, saves the mode of `/dev/tty` with
+  `stty -g`, runs `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its
+  flag to the kubeconfig) under `sources::spawning()` with SIGINT and SIGQUIT ignored while it
+  waits, puts the saved mode back, enters raw mode and the alternate screen through crossterm
+  (not `ratatui::init()`, which stacks a terminal-restoring panic hook), and starts a fresh
+  events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
+  `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches
+  conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code>`, `k9s stopped by a signal`;
+  `DemoOpener` refuses with `demo: k9s is not run` and never leaves the terminal. Why each step:
+  `plans/phase-78-k9s.md`.
 - **`f` reruns failed jobs.** It reruns failed jobs with
   `gh run rerun <run> --failed -R <repo>`: in Main builds the selected run, only when it is the
   newest main build (highest `run_number`) and has settled as a failure or a cancellation.

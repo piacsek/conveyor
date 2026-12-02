@@ -29,6 +29,7 @@ where
     R: FnMut(Request),
 {
     let mut inputs = inputs;
+    let mut resuming = false;
     loop {
         terminal
             .draw(|frame| ui::draw(frame, app))
@@ -44,6 +45,8 @@ where
                 }
             }
             Input::Resize => {}
+            Input::Resumed => resuming = false,
+            Input::Key(_) if resuming => {}
             Input::Fetching(stage, tab) => app.fetching(stage, tab),
             Input::Data(stage, tab, data) => app.receive(stage, tab, data),
             Input::Jobs(run_id, result) => app.receive_jobs(run_id, result),
@@ -88,8 +91,12 @@ where
                 Action::Open(url) => attempt(app, opener.open(&url)),
                 Action::Copy(text) => attempt(app, opener.copy(&text)),
                 Action::K9s(target) => {
-                    attempt(app, opener.k9s(&target));
-                    terminal.clear().map_err(io::Error::other)?;
+                    let handover = opener.k9s(&target);
+                    attempt(app, handover.result);
+                    if handover.left {
+                        terminal.clear().map_err(io::Error::other)?;
+                        resuming = true;
+                    }
                 }
                 Action::Refresh(stage) => request(app.refresh_request(stage)),
                 Action::RefreshEach(stages) => {
