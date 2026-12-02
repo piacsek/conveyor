@@ -8,7 +8,9 @@ start. Questions and requests for a new deploy source go to
 
 ## Before you change anything
 
-- Read [`AGENTS.md`](../AGENTS.md): the rules, the layout, and how work is tested and shipped.
+- Read [`AGENTS.md`](../AGENTS.md): the rules and a map of the rest. How work is tested and
+  shipped is in [`scripts/AGENTS.md`](../scripts/AGENTS.md) and
+  [`docs/process.md`](../docs/process.md).
   Start with [This repository is public](../AGENTS.md#this-repository-is-public), which holds for
   issues and screenshots too.
 - Before touching a part of the code, read the `AGENTS.md` that the
@@ -16,7 +18,9 @@ start. Questions and requests for a new deploy source go to
 
 ## Checks and shipping
 
-- [`scripts/gates.sh`](../scripts/gates.sh) runs every check a change must pass.
+- [`scripts/gates.sh`](../scripts/gates.sh) runs every check a change must pass. It runs the
+  tests under [cargo-nextest](https://nexte.st), so install it first
+  (`cargo install cargo-nextest --locked`).
 - [`scripts/ship.sh`](../scripts/ship.sh) is the maintainer's: after the checks it
   installs `~/.local/bin/conveyor-dev`, commits everything with `git add -A`, pushes, and opens
   a draft pull request assigned to whoever runs it. From a fork, `scripts/gates.sh` and an

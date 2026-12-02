@@ -2,13 +2,26 @@
 
 The CI workflows and the branch protection around them, the issue forms, and the release
 internals (Releasing internals, below). What a pull request author needs to release is in Releasing in the root
-`AGENTS.md`.
+`AGENTS.md`, in full under "Releasing, in full" in `docs/process.md`.
+
+## Layout
+
+```
+.github/AGENTS.md             this guide: CI, the ruleset, the issue forms and Discussions, the release internals
+.github/CLAUDE.md             a symlink to this file, so it loads when work touches .github/
+.github/pull_request_template.md  `## Summary` and `## Changes`: the body scripts/ship.sh opens a draft PR with
+.github/ISSUE_TEMPLATE/       the bug report and feature request forms, and a config sending questions to Discussions
+.github/nextest.toml          the cargo-nextest settings CI and scripts/gates.sh share: a minimum nextest version, the `e2e` target first and at two threads, no retries, a hung test ended after 3 min, a JUnit report
+.github/workflows/            ci, version, release, sweep and delete-closed-branch, each a bullet below
+.github/CONTRIBUTING.md       where a newcomer starts: points here, to the gates, ship and the fragment rule, restates none of them
+```
 
 ## CI
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a `check` job
-(fmt, clippy `-D warnings`, `cargo test -- --include-ignored`, both with `--locked`, with tmux installed for the e2e
-suite), an `audit` job (`cargo audit`), and the flake build behind its `paths` and `flake-ok`
+(fmt, clippy `-D warnings`, `cargo nextest run --run-ignored all` and `cargo test --doc`, all
+with `--locked`, with tmux installed for the e2e suite), the `test-speed` and `test-speed-deploy`
+jobs after it on a push to `main`, an `audit` job (`cargo audit`), and the flake build behind its `paths` and `flake-ok`
 jobs (below). Learnings from the 2026-09-14 speed-up, when the
 pipeline went from ~3 min 20 s to 37 s:
 
@@ -24,8 +37,35 @@ pipeline went from ~3 min 20 s to 37 s:
 - **Do not build what another workflow already builds.** `check` ran `cargo build --release`
   (14 s) although nothing consumed it: the e2e tests take the debug binary from
   `CARGO_BIN_EXE_conveyor`, and `release.yml` is what proves the release profile.
-- **One test invocation.** `cargo test -- --include-ignored` runs the unit, TUI and e2e suites in
-  one pass; two invocations rebuilt the test harness twice for nothing.
+- **One nextest pool, one job.** `cargo nextest run --locked --config-file .github/nextest.toml
+  --run-ignored all` runs the unit, TUI, script and e2e suites in one pool, nextest installed by
+  `taiki-e/install-action` at a pinned version; nextest runs no doctests, so `cargo test --doc`
+  follows it. nextest runs each test in a process of its own, which ends the fork race of
+  `tests/AGENTS.md` in CI. `.github/nextest.toml`, shared with the local gates, starts the `e2e`
+  target first and holds it to two threads, retries nothing (a flaky test fails the run and is
+  fixed rather than hidden), runs every test before failing, and ends a test hung past 3 min.
+  One job stays: the test step is a small part of `check` (measured in
+  `plans/phase-79-harbour-process.md`).
+- **Flaky and slow tests are tracked by Codecov Test Analytics.** nextest writes
+  `target/nextest/default/junit.xml`, and the job's last steps (`if: ${{ !cancelled() }}`, so a
+  failed run reports too) upload it with `codecov/codecov-action` (`report_type: test_results`,
+  the `CODECOV_TOKEN` secret). The step has `continue-on-error: true` and the action's
+  `fail_ci_if_error` stays `false`, so a Codecov outage or a missing secret never turns `check`
+  red; it and the `junit` upload each give up after `timeout-minutes: 2`, so a hung upload cannot
+  run into the job's own bound and fail `check` (`tests/workflows.rs` pins both).
+- **A test speed chart is drawn on every push to `main`.** On a push, `check` keeps its
+  `junit.xml` as the artifact `junit` for a day. The `test-speed` job (`needs: check`, only on a
+  push and only when `check` succeeded) runs `python3 scripts/test-speed.py` over it into
+  `site/test-speed.svg` and uploads `site/` with `actions/upload-pages-artifact`; the
+  `test-speed-deploy` job deploys it with `actions/deploy-pages` to GitHub Pages
+  (`concurrency: pages` without cancelling), which serves it at
+  `https://piacsek.github.io/conveyor/test-speed.svg`. The chart lives on Pages only, never in the README; it draws its own background, light or dark with `prefers-color-scheme` like its text, so it reads when opened on its own. Upload and deploy are two jobs, as
+  GitHub's Pages starter workflow has them, since one job that did both missed its own upload. Only the deploy job holds `pages: write` and
+  `id-token: write`, and it checks out and runs nothing of the repository. Both have
+  `continue-on-error: true` and neither is a required check, so a Pages outage or Pages not set
+  up yet never turns a run red or holds a merge.
+- **Every job has a `timeout-minutes`**, a few times its normal run and at least 5, so a hung
+  tmux test or a stalled runner cannot hold a runner for GitHub's 6-hour default.
 - **The floor is setup.** In the 33 s `check` job, about 16 s is job setup + checkout +
   toolchain + `Swatinem/rust-cache` restore and 6 s is `apt-get install tmux`; fmt + clippy +
   tests are about 8 s. Shaving further means caching the apt package or a container image, not touching
@@ -41,7 +81,7 @@ pipeline went from ~3 min 20 s to 37 s:
   (`needs: [paths, flake]`, `if: always()`) runs `scripts/flake-ok.sh` and passes only when the
   build succeeded, or was skipped because `paths` succeeded and said `false`. A failed or
   cancelled leg fails it, and so does a run cancelled before the build. The inputs are the one
-  list in `scripts/flake-inputs.sh`: `src/`, `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`,
+  list in `scripts/flake-inputs.sh`: `src/` (but its `AGENTS.md` and `CLAUDE.md` guides, which the flake's fileset leaves out too), `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`,
   `rust-toolchain.toml`, `flake.nix`, `flake.lock`, `ci.yml` and the three flake scripts;
   `tests/scripts/flake_inputs.rs` fails while a path `flake.nix` names is missing from it, or
   while `flake.nix` names `./.` anywhere but the fileset's `root` or builds a path with
@@ -242,7 +282,12 @@ pipeline went from ~3 min 20 s to 37 s:
   version below the formula's. Concurrency alone
   could not keep the formula from going back (a rerun of an old `tap` after a newer release),
   nor repair a run cancelled between `publish` and `tap`. It still runs one at a time
-  (`concurrency: tap`, `cancel-in-progress: false`), so two writes never race.
+  (`concurrency: tap`, `cancel-in-progress: false`), so two writes never race. It pushes with
+  the `TAP_TOKEN` secret of the `homebrew-tap` environment, whose deployment branches are limited
+  to `main`: that branch policy is the guard, refusing the job to a run on any other branch
+  before a step runs (a dispatched run takes its YAML from its own branch, so a pin in the YAML
+  could not be one). Both its checkouts pin `ref: main`, which keeps the job on `main`'s current
+  scripts, a rerun of an old run included. `tests/workflows.rs` pins both.
 - **The `stable-build` and `stable` jobs of `release.yml` reconcile too.** They move the
   `stable` branch, which `nix profile install github:piacsek/conveyor/stable` reads, to the
   commit of the newest release, in two jobs so the one that runs the tag's code holds no write
@@ -400,7 +445,9 @@ request, naming the file and what to do instead, when:
   entry behind a decoy the check reads, pass, and then fail the release's
   `cargo build --locked`; the refusal says to regenerate it with cargo
   (`cargo update --workspace`);
-- it changes `CHANGELOG.md` at all;
+- it changes `CHANGELOG.md`, unless it trims it to its `# Changelog` heading alone (the step
+  issue #118 asks for); the trim still feeds the binary (`include_str!`), so its pull request
+  adds an `internal` fragment;
 - it edits, deletes or renames a file under `changes/`, or renames a file into it;
 - a fragment it adds is not a direct child `changes/<name>.md`, its name is already on the tip
   of `main` (a branch behind `main` re-adding a fragment `main` gained later; it does not count
@@ -426,7 +473,7 @@ request, naming the file and what to do instead, when:
   copy that judges is the one on `main`, so the rule applies to pull requests whose check runs
   after phase 52 merged, not to one checked before;
 - a path it changes feeds the binary (`scripts/feeds-binary.sh`, a rename counting both of its
-  paths, `CHANGELOG.md` left out since it is refused anyway) and it adds no fragment.
+  paths, `CHANGELOG.md` left out unless it is the trim to the heading) and it adds no fragment.
 
 Past the control character check it reports every refusal, not only the first. Every line it
 writes to stderr starts with `version check: `, the lines of the `scripts/fragments.sh`
@@ -514,8 +561,8 @@ or resumed an older tag records a `main` commit that can be further from what wa
 `Formula/conveyor.rb` in `github.com/piacsek/homebrew-tap` (local clone
 `~/projects/homebrew-tap`) names an older version (or the file is missing) does the job
 regenerate it with `scripts/homebrew-formula.sh <version>` and push it with the `TAP_TOKEN`
-repo secret (fine-grained PAT, contents:write on homebrew-tap; set with
-`gh secret set TAP_TOKEN --repo piacsek/conveyor`). `tap` runs only in `piacsek/conveyor` and
+secret of the `homebrew-tap` environment (fine-grained PAT, contents:write on homebrew-tap; see
+Owner steps). `tap` runs only in `piacsek/conveyor` and
 the attestation only in a public repository, so the same file can be proven in a private
 throwaway one. The formula never goes backwards: a run cancelled between `publish` and `tap`
 is repaired by the next run, and an old `tap` job run again finds a formula already at or past
@@ -565,14 +612,51 @@ The first command only applies when a draft exists.
 Every action is pinned to a commit SHA with the tag in a trailing comment; bump pins with
 `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`. Workflows default to `contents: read`; only
 the `tag` job (pushes the tag), `stable` (pushes the `stable` branch, while `stable-build` that
-builds the tag stays read-only) and `publish` (`contents: write`, `id-token` and
-`attestations: write` for `actions/attest-build-provenance`) get more. CI also runs
+builds the tag stays read-only), `publish` (`contents: write`, `id-token` and
+`attestations: write` for `actions/attest-build-provenance`) and the `test-speed-deploy` job of
+`ci.yml` (`pages: write` and `id-token: write`) get more. CI also runs
 `cargo audit` (a prebuilt binary via `taiki-e/install-action`; the `rustsec/audit-check` action
 compiled cargo-audit from source on every run, ~3 min of a ~3.5 min pipeline). The `check` job
-runs `cargo test -- --include-ignored` in one pass; the e2e tests take the debug binary from
+runs every test in one nextest pool; the e2e tests take the debug binary from
 `CARGO_BIN_EXE_conveyor`, so no release build there.
 
 Installed copies: Homebrew puts the release binary in `$(brew --prefix)/bin/conveyor`;
 dev builds are only reachable as `conveyor-dev`. `rustsec/audit-check` v2.0.0 (latest as of
 2026-09-10) still targets Node 20 and CI prints a deprecation annotation; bump the pin when a
 newer release exists.
+
+## Owner steps
+
+Steps only the owner takes, by hand, outside this repository:
+
+- Move `TAP_TOKEN` into the `homebrew-tap` environment, limited to `main`. Until then the `tap`
+  job, which now names that environment, still reads the repository-level secret, and GitHub
+  creates the environment with no branch policy on the first run. Create the environment with
+  deployment limited to chosen branches:
+
+  ```bash
+  gh api -X PUT repos/<owner>/<repo>/environments/homebrew-tap -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+  ```
+
+  Allow `main` only:
+
+  ```bash
+  gh api -X POST repos/<owner>/<repo>/environments/homebrew-tap/deployment-branch-policies -f name=main -f type=branch
+  ```
+
+  Then set the secret in it, pasting the token when asked:
+
+  ```bash
+  gh secret set TAP_TOKEN --env homebrew-tap --repo <owner>/<repo>
+  ```
+
+  Delete the repository-level `TAP_TOKEN` once one release run has updated the tap through the
+  environment; deleting it earlier fails the `tap` job of a release in between.
+- For Codecov Test Analytics: install the Codecov GitHub app on this repository and set the
+  `CODECOV_TOKEN` secret to its upload token. Until then the upload step logs an error and
+  `check` stays green.
+- For the test speed chart: under Settings, Pages, set Source to GitHub Actions; that creates the
+  `github-pages` environment `test-speed-deploy` deploys to. Until then that job fails, without
+  failing the run, on every push to `main`.
+- For the local gates: install cargo-nextest (`cargo install cargo-nextest --locked`, or
+  `brew install cargo-nextest`); `scripts/gates.sh` refuses to run without it.

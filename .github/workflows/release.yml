@@ -34,6 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release-tag.sh >> "$GITHUB_OUTPUT"
+    timeout-minutes: 5
 
   build:
     needs: tag
@@ -91,6 +92,7 @@ jobs:
         with:
           name: ${{ matrix.os }}
           path: conveyor-*.tar.gz*
+    timeout-minutes: 20
 
   publish:
     needs: [tag, build]
@@ -133,17 +135,20 @@ jobs:
           files: dist/*
           generate_release_notes: true
           previous_tag: ${{ steps.previous.outputs.previous_tag }}
+    timeout-minutes: 10
 
   tap:
     needs: [tag, publish]
     if: ${{ !cancelled() && github.repository == 'piacsek/conveyor' }}
     runs-on: ubuntu-latest
+    environment: homebrew-tap
     concurrency:
       group: tap
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: main
           sparse-checkout: scripts
       - name: Pick the version the formula should name
         id: formula
@@ -154,6 +159,7 @@ jobs:
         if: steps.formula.outputs.version != ''
         with:
           repository: piacsek/homebrew-tap
+          ref: main
           token: ${{ secrets.TAP_TOKEN }}
           path: tap
       - name: Update formula
@@ -161,6 +167,7 @@ jobs:
         env:
           VERSION: ${{ steps.formula.outputs.version }}
         run: |
+          mkdir -p tap/Formula
           scripts/homebrew-formula.sh "$VERSION" > tap/Formula/conveyor.rb
           cd tap
           git config user.name "github-actions[bot]"
@@ -168,6 +175,7 @@ jobs:
           git add Formula/conveyor.rb
           git diff --cached --quiet || git commit -m "conveyor $VERSION"
           git push
+    timeout-minutes: 5
 
   stable-build:
     needs: [tag, publish]
@@ -205,6 +213,7 @@ jobs:
           printed="$(./result/bin/conveyor --version)"
           test "$printed" = "conveyor $VERSION" || { echo "the flake at v$VERSION prints $printed"; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+    timeout-minutes: 15
 
   stable:
     needs: [stable-build]
@@ -233,3 +242,4 @@ jobs:
       - name: Point stable at the tag
         if: steps.stable.outputs.version == needs.stable-build.outputs.version
         run: git -C release push origin "+HEAD:refs/heads/stable"
+    timeout-minutes: 5

@@ -258,6 +258,31 @@ fn a_scratch_directory_whose_path_holds_a_space_still_finds_the_root_package() {
     assert_eq!(stderr(&output), "");
 }
 
+#[test]
+fn a_lock_whose_conveyor_entry_is_far_above_its_end_passes() {
+    let output = checked_lock(&lock_with_conveyor_first(3000));
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+}
+
+#[test]
+fn a_hand_edited_line_far_above_the_end_of_the_lock_is_refused_by_line() {
+    let lock = lock_with_conveyor_first(3000).replacen(
+        "version = 4\n",
+        "version = 4\nname = \"acme crate\"\n",
+        1,
+    );
+
+    let output = checked_lock(&lock);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "version check: Cargo.lock line 2 is a `name` or quoted key other than `name = \"<crate>\"` (letters, digits, `_` and `-`): cargo writes Cargo.lock in one shape, so regenerate it with cargo (`cargo update --workspace`) instead of editing it by hand\n"
+    );
+}
+
 fn version_check_with_tmpdir(work: &Path, tmpdir: &Path) -> Output {
     git(work, &["checkout", "-q", "main"]);
     isolated(
@@ -285,4 +310,15 @@ pub fn checked_manifest(manifest: &str) -> Output {
     committed(&work, "Cargo.toml", manifest);
     fragment(&work, "topic", "kind: internal\n");
     version_check(&work)
+}
+
+fn lock_with_conveyor_first(crates: usize) -> String {
+    let mut lock =
+        String::from("version = 4\n\n[[package]]\nname = \"conveyor\"\nversion = \"0.0.0\"\n");
+    for crate_number in 0..crates {
+        lock.push_str(&format!(
+            "\n[[package]]\nname = \"acme-crate-{crate_number}\"\nversion = \"1.0.{crate_number}\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"8c1f2a7d4e5b6c9a0f1e2d3c4b5a69788c1f2a7d4e5b6c9a0f1e2d3c4b5a6978\"\n"
+        ));
+    }
+    lock
 }

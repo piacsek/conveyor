@@ -63,10 +63,11 @@ fn numbers(version: &str) -> Vec<u64> {
 
 pub fn check(text: &str, version: &str) -> Result<(), String> {
     let sections = sections(text);
-    let newest = sections.first().map_or("none", |section| section.version);
-    if version != UNRELEASED && newest != version {
+    let newest = sections.first().map(|section| section.version);
+    if version != UNRELEASED && newest != Some(version) {
+        let found = newest.map_or("no entry".to_string(), |newest| format!("v{newest}"));
         return Err(format!(
-            "CHANGELOG.md has no entry for v{version} at the top (found v{newest})"
+            "CHANGELOG.md has no entry for v{version} at the top (found {found})"
         ));
     }
     if let Some(section) = sections.iter().find(|section| !dated(section.heading)) {
