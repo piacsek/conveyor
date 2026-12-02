@@ -4,6 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
 use crate::config::MergeMethod;
+use crate::model::health::EventKind;
 use crate::model::prs::{
     CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
 };
@@ -40,7 +41,11 @@ pub struct Watch {
 enum Verdict {
     Wait,
     Rerun(Vec<u64>),
-    Merge { node_id: String, queue: bool },
+    Merge {
+        node_id: String,
+        queue: bool,
+        requeue: bool,
+    },
     End(String, bool),
 }
 
@@ -57,9 +62,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
             Verdict::End("new commits were pushed".to_string(), false)
         }
         PrState::Open if pr.is_draft => Verdict::End("it is a draft".to_string(), false),
-        PrState::Open if pr.queue_position.is_some() => {
-            Verdict::End("it joined the merge queue".to_string(), false)
-        }
+        PrState::Open if pr.queue_position.is_some() => Verdict::Wait,
         PrState::Open if pr.merge_state == MergeState::Dirty => {
             Verdict::End("has conflicts with its base".to_string(), true)
         }
@@ -90,21 +93,35 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
                 Verdict::Rerun(runs)
             }
         }
-        PrState::Open => settle(pr),
+        PrState::Open => settle(watch, pr, budget),
     }
 }
 
-fn settle(pr: &PullRequest) -> Verdict {
+fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
     let mergeable = matches!(
         pr.merge_state,
         MergeState::Clean | MergeState::HasHooks | MergeState::Unstable
     );
-    if pr.auto_merge || !mergeable {
-        return Verdict::Wait;
-    }
-    Verdict::Merge {
+    let merge = |requeue| Verdict::Merge {
         node_id: pr.node_id.clone(),
-        queue: pr.merge_queue_enabled,
+        queue: pr.merge_queue_enabled || requeue,
+        requeue,
+    };
+    let left = pr
+        .queue_event
+        .as_ref()
+        .filter(|event| event.kind == EventKind::Queued || event.at > watch.since)
+        .map(|event| event.kind);
+    match left {
+        Some(EventKind::Kicked) if watch.retries >= budget => Verdict::End(
+            "kicked from the merge queue, no retries left".to_string(),
+            true,
+        ),
+        Some(EventKind::Kicked) if mergeable => merge(true),
+        Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
+        Some(_) => Verdict::Wait,
+        None if pr.auto_merge || !mergeable => Verdict::Wait,
+        None => merge(false),
     }
 }
 
@@ -130,9 +147,6 @@ pub(in crate::app) fn watch_offer(pr: &PullRequest, watched: bool, method: Merge
         PrState::Merged => Some(format!("#{number} is merged")),
         PrState::Closed => Some(format!("#{number} is closed")),
         PrState::Open if pr.is_draft => Some(format!("#{number} is a draft")),
-        PrState::Open if pr.queue_position.is_some() => {
-            Some(format!("#{number} is in the merge queue"))
-        }
         PrState::Open if pr.merge_state == MergeState::Dirty => {
             Some(format!("#{number} has conflicts with its base"))
         }
@@ -251,7 +265,11 @@ impl App {
             match verdict {
                 Verdict::Wait => {}
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
-                Verdict::Merge { node_id, queue } => self.watch_merge(key, node_id, queue),
+                Verdict::Merge {
+                    node_id,
+                    queue,
+                    requeue,
+                } => self.watch_merge(key, node_id, queue, requeue),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
             }
         }
@@ -281,7 +299,7 @@ impl App {
         self.outbox.push(Request::Rerun { repo, run_ids });
     }
 
-    fn watch_merge(&mut self, key: u64, node_id: String, queue: bool) {
+    fn watch_merge(&mut self, key: u64, node_id: String, queue: bool, requeue: bool) {
         let Some(index) = self
             .watches
             .iter()
@@ -289,6 +307,9 @@ impl App {
         else {
             return;
         };
+        if requeue {
+            self.watches[index].retries += 1;
+        }
         let target = self.watches[index].target.clone();
         let tab = self.watches[index].tab;
         let (kind, request) = if queue {

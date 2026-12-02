@@ -550,21 +550,3 @@ fn a_pull_request_turned_into_a_draft_ends_the_watch() {
     );
     assert!(!h.screen().contains("watch failed"), "{}", h.screen());
 }
-
-#[test]
-fn a_pull_request_that_joined_the_merge_queue_ends_the_watch() {
-    let mut queued = failing_pr(&[70]);
-    queued.queue_position = Some(1);
-    let mut h = tall();
-    watched(&mut h, watchable(4821, "Retry hooks"));
-
-    h.run(vec![prs(vec![queued])]).unwrap();
-
-    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
-    assert!(
-        footer(&h).contains("stopped watching #4821: it joined the merge queue"),
-        "{}",
-        footer(&h)
-    );
-    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
-}

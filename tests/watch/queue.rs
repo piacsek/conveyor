@@ -1,0 +1,178 @@
+use std::time::{Duration, UNIX_EPOCH};
+
+use conveyor::config::Config;
+use conveyor::model::health::{Event, EventKind};
+use conveyor::model::prs::{MergeState, PullRequest, StatusChange};
+use ratatui::crossterm::event::KeyCode;
+
+use crate::helpers::{
+    failing_pr, footer, reruns, status_answer, statuses, still_watching, tall, watchable, watched,
+};
+use crate::support::{Harness, NOW, fetching, key, prs, tick_at};
+use conveyor::app::Stage;
+
+#[test]
+fn the_popup_offers_to_watch_a_queued_pull_request() {
+    let mut h = Harness::with_size(160, 30);
+
+    h.run(vec![prs(vec![queued()]), key(KeyCode::Char('S'))])
+        .unwrap();
+
+    assert!(h.screen().contains("w  watch"), "{}", h.screen());
+    assert!(!h.screen().contains("w  watch ·"), "{}", h.screen());
+}
+
+#[test]
+fn a_watched_pull_request_in_the_merge_queue_keeps_being_watched() {
+    let mut queued_failing = failing_pr(&[70]);
+    queued_failing.queue_position = Some(1);
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![queued_failing])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_kick_by_failing_checks_adds_it_back_to_the_merge_queue() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![left(EventKind::Kicked, NOW + 60)])])
+        .unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_kick_with_no_retries_left_ends_the_watch_with_a_mark() {
+    let mut h = with_retries(1);
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(enqueue(), Ok(())),
+        tick_at(NOW + 120),
+        fetching(Stage::Prs),
+        prs(vec![queued()]),
+        fetching(Stage::Prs),
+        prs(vec![left(EventKind::Kicked, NOW + 180)]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+    assert!(
+        footer(&h).contains("stopped watching #4821: kicked from the merge queue, no retries left"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! watch failed: kicked from the m…"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn with_retries_off_a_kick_ends_the_watch() {
+    let mut h = with_retries(0);
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![left(EventKind::Kicked, NOW + 60)])])
+        .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn a_removal_for_any_other_reason_ends_the_watch_without_a_mark() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![left(EventKind::Removed, NOW + 60)])])
+        .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: it left the merge queue"),
+        "{}",
+        footer(&h)
+    );
+    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
+}
+
+#[test]
+fn a_kick_from_before_the_watch_started_spends_no_retry() {
+    let mut h = with_retries(0);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![left(EventKind::Kicked, NOW - 60)])])
+        .unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_last_queue_event_that_is_an_add_waits() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![left(EventKind::Queued, NOW + 60)])])
+        .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_kicked_pull_request_that_is_not_mergeable_waits() {
+    let mut blocked = left(EventKind::Kicked, NOW + 60);
+    blocked.merge_state = MergeState::Blocked;
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![blocked])]).unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+fn with_retries(retries: u32) -> Harness {
+    let mut config = Config::default();
+    config.prs.watch_retries = retries;
+    Harness::with_config(160, 20, config)
+}
+
+fn queued() -> PullRequest {
+    let mut pull = watchable(4821, "Retry hooks");
+    pull.node_id = "PR_kwDOAcme4821".to_string();
+    pull.merge_state = MergeState::Clean;
+    pull.merge_queue_enabled = true;
+    pull.queue_position = Some(1);
+    pull
+}
+
+fn left(kind: EventKind, at: u64) -> PullRequest {
+    let mut pull = queued();
+    pull.queue_position = None;
+    pull.queue_event = Some(Event {
+        at: UNIX_EPOCH + Duration::from_secs(at),
+        kind,
+    });
+    pull
+}
+
+fn enqueue() -> StatusChange {
+    StatusChange::Enqueue {
+        node_id: "PR_kwDOAcme4821".to_string(),
+        head_oid: "8c1f2a7d4821".to_string(),
+        jump: false,
+    }
+}
