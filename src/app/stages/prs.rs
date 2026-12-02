@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use crate::app::actions::{conflicts, offer, rerun_offer};
+use crate::app::actions::{conflicts, offer, rerun_offer, watch_offer};
 use crate::app::{
     CheckoutTarget, Choice, Column, Listing, Menu, MergeTarget, Offer, Rerun, Row, StatusTarget,
     UpdateTarget,
@@ -29,6 +29,10 @@ impl PrsStage {
 
     pub fn column(&self) -> &Column<PullRequest> {
         &self.tabs[self.active]
+    }
+
+    pub fn tab(&self, tab: usize) -> Option<&Column<PullRequest>> {
+        self.tabs.get(tab)
     }
 
     pub fn column_mut(&mut self) -> &mut Column<PullRequest> {
@@ -227,6 +231,7 @@ impl PrsStage {
             ),
             offer('x', "close PR", status(StatusChange::Close)),
             offer('v', "approve", approve),
+            watch_offer(pr, context.watching(pr.key())),
         ]
     }
 

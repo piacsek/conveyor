@@ -69,6 +69,19 @@ fn config_prints_the_effective_defaults_as_toml() {
     assert!(stdout.contains("merge_method = \"squash\""), "{stdout}");
     assert!(stdout.contains("update_method = \"merge\""), "{stdout}");
     assert!(stdout.contains("background_tabs = true"), "{stdout}");
+    assert!(stdout.contains("watch_retries = 5"), "{stdout}");
+}
+
+#[test]
+fn config_prints_the_watch_retries_it_was_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_config(&dir, "[prs]\nwatch_retries = 0\n");
+
+    let out = config_command(&path);
+
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("watch_retries = 0"), "{stdout}");
 }
 
 #[test]
@@ -162,7 +175,7 @@ fn a_config_written_before_tabs_loads_and_prints_back_unchanged() {
         CONFIG_V0
             .replace(
                 "update_method = \"rebase\"\n",
-                "update_method = \"rebase\"\nbackground_tabs = true\n"
+                "update_method = \"rebase\"\nbackground_tabs = true\nwatch_retries = 5\n"
             )
             .replace(
                 "details_percent = 30\n",
@@ -534,6 +547,7 @@ refresh_secs = 60
 merge_method = \"squash\"
 update_method = \"merge\"
 background_tabs = true
+watch_retries = 5
 
 [[prs.tab]]
 name = \"mine\"

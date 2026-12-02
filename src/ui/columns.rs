@@ -8,7 +8,7 @@ use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
 use crate::text::{cells, display_width, short_repo, take_width};
 use crate::ui::help::{column_name, custom_title};
 use crate::ui::link::link;
-use crate::ui::rows::{build_row, deployed_row, pr_row, queue_row};
+use crate::ui::rows::{PrIcons, build_row, deployed_row, pr_row, queue_row};
 use crate::ui::style::{ACCENT, dim};
 
 type Pull = Option<(u64, String)>;
@@ -164,6 +164,13 @@ pub(crate) fn draw_column(
                 .iter()
                 .map(|pr| app.write_on(Stage::Prs, pr.key()).map(Write::word))
                 .collect();
+            let watched: Vec<bool> = app
+                .prs
+                .column()
+                .visible()
+                .iter()
+                .map(|pr| app.watching(pr.key()))
+                .collect();
             let failures = marks(app, Stage::Prs, app.prs.column());
             draw_list(
                 frame,
@@ -177,6 +184,10 @@ pub(crate) fn draw_column(
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let pull = linked.then(|| (pr.number, pr.url.clone()));
                     let failure = failures.get(i).and_then(Option::as_ref);
+                    let icons = PrIcons {
+                        set: icons,
+                        watched: watched.get(i).copied().unwrap_or(false),
+                    };
                     (pr_row(pr, icons, busy, failure, now, on, w), pull)
                 },
             )

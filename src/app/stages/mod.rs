@@ -7,7 +7,7 @@ use crate::model::prs::PullRequest;
 use crate::model::queue::Queue;
 use crate::sources::failure::Failure;
 
-use super::{App, Listing, Menu};
+use super::{App, Listing, Menu, Watch};
 
 mod builds;
 mod deployed;
@@ -86,6 +86,7 @@ pub struct Context<'a> {
     pub config: &'a Config,
     pub builds: &'a BuildsStage,
     pub merge_landing: &'a [(u64, usize, bool)],
+    pub watches: &'a [Watch],
     pub deploy: Option<&'a Repo>,
 }
 
@@ -109,6 +110,10 @@ impl<'a> Context<'a> {
             .all()
             .iter()
             .find(|build| build.sha == sha)
+    }
+
+    pub fn watching(&self, key: u64) -> bool {
+        self.watches.iter().any(|watch| watch.target.key() == key)
     }
 
     pub fn landing(&self, key: u64) -> bool {
@@ -217,6 +222,7 @@ impl App {
             config: &self.config,
             builds: &self.builds,
             merge_landing: &self.merge_landing,
+            watches: &self.watches,
             deploy: self
                 .config
                 .deploys()
@@ -248,6 +254,9 @@ impl App {
                 self.stage_mut(stage).receive(tab, rows, now);
                 self.age_jobs(stage, tab);
                 self.prune_failures(stage);
+                if stage == Stage::Prs {
+                    self.judge_watches(tab);
+                }
             }
             Ok(_) => {}
             Err(failure) => {

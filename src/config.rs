@@ -24,6 +24,7 @@ pub struct Prs {
     pub merge_method: MergeMethod,
     pub update_method: UpdateMethod,
     pub background_tabs: bool,
+    pub watch_retries: u32,
     pub tab: Vec<PrsTab>,
 }
 
@@ -45,6 +46,7 @@ struct PrsToml {
     merge_method: MergeMethod,
     update_method: UpdateMethod,
     background_tabs: bool,
+    watch_retries: u32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tab: Vec<PrsTab>,
 }
@@ -77,6 +79,7 @@ impl From<Prs> for PrsToml {
             merge_method: prs.merge_method,
             update_method: prs.update_method,
             background_tabs: prs.background_tabs,
+            watch_retries: prs.watch_retries,
             tab: prs.tab,
         }
     }
@@ -108,6 +111,7 @@ impl Default for Prs {
             merge_method: MergeMethod::default(),
             update_method: UpdateMethod::default(),
             background_tabs: true,
+            watch_retries: 5,
             tab: Vec::new(),
         }
     }

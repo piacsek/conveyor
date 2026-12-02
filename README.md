@@ -60,7 +60,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | `y/Y` | copy pull request / build URL |
 | `d C-d/C-u` | details / scroll them |
 | `L/H` | log of the failed step / merge queue health |
-| `S` | manage: merge, update, rerun, status, approve, checkout, k9s |
+| `S` | manage: merge, update, rerun, status, approve, checkout, k9s, watch |
 | `z` | zoom the column |
 | `Esc` | close details / zoom, dismiss a failed action's error, clear the filter |
 | `/` | filter (Enter keeps, Esc clears) |
@@ -82,6 +82,7 @@ refresh_secs = 60             # 5 or more, like every refresh_secs
 merge_method = "squash"
 update_method = "merge"
 background_tabs = true        # every My PRs tab refreshes on the interval, not only the one shown
+watch_retries = 5             # how often a watched pull request's failed checks are rerun before the watch gives up
 
 # [[prs.tab]]                 # optional, instead of query; one My PRs tab each
 # name = "review"
