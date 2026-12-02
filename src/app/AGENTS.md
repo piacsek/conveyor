@@ -104,7 +104,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
 - **`S` is the one write key.** It opens `Mode::Manage(Menu)`: a popup titled `Manage #N`
   (My PRs; `Manage infra#N`, the short repository name, while the active tab lists more than one
   repository, its filter ignored, and the full `owner/name` when two of those repositories share
-  a short name: `PrsStage::label`), `Manage #N` (Merge queue) or `Manage run N` (Main builds) with one `Offer` per action, `key  label`, built by
+  a short name: `PrsStage::label`), `Manage #N` (Merge queue), `Manage run N` (Main builds) or `Manage <env>` (Deployed) with one `Offer` per action, `key  label`, built by
   `App::menu` from the rows on screen. An offer that does not apply keeps its line, dim, with the
   reason after a `·` (`m  merge · #12 is a draft`), and its letter does nothing, so the popup
   explains itself instead of hiding actions. Any key that is not an offer closes it (`nothing
@@ -112,13 +112,13 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   Normal-mode key, so a press from habit closes the popup instead of writing. `c` is the one
   exception, and the user's choice: it is the changelog key in Normal mode, and in the popup it
   checks the pull request out, which writes nothing to GitHub and is undone with `git switch -`.
+  `k` (Deployed, the move-up key in Normal mode) is the second, chosen in #152: k9s writes nothing.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
   older than they look), on the selected row while a write started on it is in flight (the
   footer repeats that write's progress line, `marking #N ready…`; a write on a pull request
   holds it busy in both My PRs and the Merge queue, `Stage::pull_group`, and both cards show
-  its word), and in Deployed (`S manages
-  My PRs, Merge queue and Main builds`). Every other row opens the popup, so several
+  its word), and with no row selected (`nothing selected`). Every other row opens the popup, so several
   pull requests can each have a write running. `App::writes` holds one `Write` per write in
   flight (`src/app/actions/writes.rs`): the row key it was started on (`subject`), the stage,
   the tab it was started in and the kind, which owns the footer `progress` and the card `word`; each result removes its
@@ -143,6 +143,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
     merge queue, `c` check out locally, `x` close PR, `v` approve. Main builds: `f` only.
+    Deployed: `k` only (below).
   - Merge queue: `e` remove from the merge queue (`StatusChange::Dequeue`) and `i` move to the
     front (`StatusChange::Enqueue { jump: true }`: `enqueuePullRequest` with `jump: true` and the
     head as `expectedHeadOid`), both asking `y`: the pull request may be someone else's, and a
@@ -240,6 +241,20 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   <reason>` in the footer and refreshes nothing, since a checkout changes nothing on GitHub.
   `S` stays refused on that pull request while it runs. The e2e test puts a `git` shim next to the
   `gh` one and logs `pr checkout …` argv with its working directory.
+- **`k` opens k9s on the environment's pods.** It acts on the letter (no confirm: opening k9s
+  writes nothing) and returns `Action::K9s(K9sTarget)`
+  with the row's `context` and `namespace`, copied from `[[repo.deploy.env]]` by the fetch, so a
+  row whose kubectl failed still offers it. `run()` hands it to `Opener::k9s`, not a worker,
+  because it owns the terminal, then clears the terminal so the next draw repaints everything.
+  `SystemOpener::k9s` takes `events::TERMINAL`, leaves raw mode and the alternate screen, runs
+  `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
+  kubeconfig) with the terminal inherited, then enters both again through crossterm, not
+  `ratatui::init()`, which would stack a panic hook that restores the terminal on a worker's
+  caught panic. The events thread reads through `events::Gated`, which holds the same lock
+  around each poll and its read, so it never reads k9s's keys (a `q` meant for k9s once quit
+  conveyor in the e2e test without it). Fetches keep running and are drawn on return. The
+  footer says `k9s not found on PATH`, `k9s exited with <code>` or `k9s stopped by a signal`;
+  `DemoOpener` refuses with `demo: k9s is not run`.
 - **`f` reruns failed jobs.** It reruns failed jobs with
   `gh run rerun <run> --failed -R <repo>`: in Main builds the selected run, only when it is the
   newest main build (highest `run_number`) and has settled as a failure or a cancellation.
@@ -357,7 +372,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   applies it again as the last line before the spawn.
 - **The demo opens nothing.** Under `--demo`, `main` passes `run()` an `open::DemoOpener`:
   `open` fails with `demo: acme/* is made up, so nothing was opened` (the footer notice), `copy`
-  copies as usual. Writes fail in `Demo` itself, so they leave the usual failed-write mark.
+  copies as usual, `k9s` fails with `demo: k9s is not run`. Writes fail in `Demo` itself, so they leave the usual failed-write mark.
 - **Zoom.** `z` toggles `App::zoom`; `ui::draw` then renders only `app.focus` across the whole
   body and skips the column bar check, so the narrow layout is unaffected. Nothing else reads the flag.
 - **The details pane scrolls, the columns do not.** `Ctrl-d`/`Ctrl-u` move `App::details_scroll`
