@@ -154,7 +154,7 @@ fn an_edited_changelog_is_refused_by_file() {
 }
 
 #[test]
-fn a_changelog_trimmed_to_its_heading_passes() {
+fn a_changelog_trimmed_to_its_heading_is_refused_by_file() {
     let dir = tempfile::tempdir().unwrap();
     let work = main_with_a_release(dir.path());
     committed(&work, "CHANGELOG.md", "# Changelog\n");
@@ -162,8 +162,11 @@ fn a_changelog_trimmed_to_its_heading_passes() {
 
     let output = version_check(&work);
 
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(stderr(&output), "");
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "version check: CHANGELOG.md is changed: leave it as main has it, the release workflow writes it from the fragments in changes/ (add one there instead)\n"
+    );
 }
 
 #[test]

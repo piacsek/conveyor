@@ -285,8 +285,8 @@ the root only when it must hold on every turn.
   judged.
 - **Two binaries.** `conveyor` on PATH is the Homebrew release; `conveyor-dev` is a working
   tree (`scripts/dev-install.sh`). Never `cargo install` the crate into a PATH directory. A build from a working tree (`conveyor-dev`, CI) reads `v0.0.0` in the footer and in
-  `--version`, and its `c` pane shows the changelog as frozen on `main`, not the newest
-  release: that is expected, only a release commit carries a real version.
+  `--version`, and its `c` pane shows only the `# Changelog` heading `main` holds, not the
+  releases: that is expected, only a release commit carries a real version.
 - **Plan before code, plans in the repo.** Each phase starts from a written plan, re-planned
   after the previous retro, with its "Verified facts" checked against live tools before use.
   Plans are versioned here: write each one to its own file under `plans/` (for example
@@ -308,8 +308,8 @@ the root only when it must hold on every turn.
 ## Releasing, in full
 
 The pipeline picks the version; a pull request never does. `main` carries the constant
-`version = "0.0.0"` in `Cargo.toml` and a `CHANGELOG.md` frozen at the last hand-made entry
-(v0.24.1); neither is edited by a pull request. The version lives in the `v*` tags.
+`version = "0.0.0"` in `Cargo.toml` and a `CHANGELOG.md` holding only its `# Changelog`
+heading; neither is edited by a pull request. Each release commit writes the full changelog. The version lives in the `v*` tags.
 
 **A pull request says what kind of change it is in a fragment**, one added file
 `changes/<branch>.md` (a branch name holding `/` uses `-`):
@@ -341,7 +341,7 @@ kind: fix
 **The `version` check enforces these rules on every pull request into `main`.** It is a required
 check, so a pull request it refuses cannot merge. It refuses one that sets the version in
 `Cargo.toml` or `Cargo.lock` or leaves either in a shape the release cannot rewrite, changes
-`CHANGELOG.md` (but a trim to its `# Changelog` heading alone), edits, deletes or renames a fragment, adds a malformed or repeated one, changes
+`CHANGELOG.md`, edits, deletes or renames a fragment, adds a malformed or repeated one, changes
 the Rust channel of `rust-toolchain.toml` without moving the locked `rust-overlay` of
 `flake.lock`, or feeds the binary without one, naming the file and what to do instead. The full list, how it reads a
 pull request without running it, the release run, and what to do when a run fails or a tag can
