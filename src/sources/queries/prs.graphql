@@ -46,6 +46,9 @@ query($q: String!, $first: Int!) {
           nodes { requestedReviewer { ... on User { login } ... on Team { name } } }
         }
         comments { totalCount }
+        timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+          nodes { __typename ... on AddedToMergeQueueEvent { createdAt } ... on RemovedFromMergeQueueEvent { reason createdAt } }
+        }
       }
     }
   }
