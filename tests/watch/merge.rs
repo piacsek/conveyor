@@ -1,12 +1,15 @@
 use std::io;
 
-use conveyor::app::{Input, Request, StatusTarget};
+use conveyor::app::{Input, MergeTarget, Request, Stage};
 use conveyor::config::Config;
-use conveyor::model::prs::{PullRequest, StatusChange};
+use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision, StatusChange};
+use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{footer, still_watching, tall, watchable};
-use crate::support::{key, prs};
+use crate::helpers::{
+    footer, status_answer, statuses, still_watching, tall, two_tabs, watchable, watched,
+};
+use crate::support::{Harness, key, merge_target, prs, prs_in};
 
 #[test]
 fn starting_a_watch_turns_auto_merge_on_where_github_allows_it() {
@@ -127,8 +130,155 @@ fn auto_merge_enabled_at_the_start_keeps_watching() {
     assert!(still_watching(&mut h));
 }
 
-fn conveyor_harness(config: Config) -> crate::support::Harness {
-    crate::support::Harness::with_config(160, 20, config)
+#[test]
+fn a_green_mergeable_watched_pull_request_is_merged_pinned_to_its_head() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![ready()])]).unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].number, 4821);
+    assert_eq!(sent[0].head_oid, "8c1f2a7d4821");
+    assert_eq!(
+        sent[0].method,
+        Config::default().merge_method("acme/webapp")
+    );
+    assert!(footer(&h).contains("merging #4821…"), "{}", footer(&h));
+}
+
+#[test]
+fn on_a_merge_queue_base_the_watch_adds_it_to_the_queue_instead() {
+    let mut queue_base = ready();
+    queue_base.merge_queue_enabled = true;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![queue_base])]).unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_review_still_required_keeps_the_watch_from_merging() {
+    let mut blocked = ready();
+    blocked.merge_state = MergeState::Blocked;
+    blocked.review = ReviewDecision::ReviewRequired;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![blocked])]).unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn with_auto_merge_on_the_watch_leaves_the_merge_to_github() {
+    let mut auto = ready();
+    auto.auto_merge = true;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![auto])]).unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn the_watch_s_merge_going_through_ends_the_watch() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![ready()]), merge_answer(Ok(()))])
+        .unwrap();
+
+    assert!(
+        footer(&h).starts_with("#4821 merged by its watch "),
+        "{}",
+        footer(&h)
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn the_watch_s_merge_refused_ends_the_watch_with_the_merge_s_mark() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        merge_answer(Err("Head branch was modified".to_string().into())),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: its merge failed"),
+        "{}",
+        footer(&h)
+    );
+    assert!(h.screen().contains("! merge failed"), "{}", h.screen());
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn the_watch_s_merge_timing_out_keeps_watching() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        merge_answer(Err(Failure::unanswered("may be merged", 60))),
+    ])
+    .unwrap();
+
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_result_fetched_before_the_watch_s_enqueue_answered_sends_nothing_more() {
+    let mut queue_base = ready();
+    queue_base.merge_queue_enabled = true;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![queue_base.clone()]),
+        status_answer(enqueue(), Ok(())),
+        prs(vec![queue_base]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+}
+
+#[test]
+fn a_watch_on_a_hidden_tab_waits_for_a_fetch_of_its_own_tab_after_its_enqueue() {
+    let mut queue_base = ready();
+    queue_base.merge_queue_enabled = true;
+    let mut h = Harness::with_config(160, 20, two_tabs(true));
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        key(KeyCode::Char('2')),
+        prs_in(0, vec![queue_base.clone()]),
+        status_answer(enqueue(), Ok(())),
+        Ok(Input::Fetching(Stage::Prs, 1)),
+        prs_in(1, vec![]),
+        prs_in(0, vec![queue_base]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+}
+
+fn conveyor_harness(config: Config) -> Harness {
+    Harness::with_config(160, 20, config)
 }
 
 fn auto_mergeable() -> PullRequest {
@@ -146,24 +296,30 @@ fn enable() -> StatusChange {
     }
 }
 
-fn status_answer(change: StatusChange, result: Result<(), &str>) -> io::Result<Input> {
-    Ok(Input::StatusChanged(
-        StatusTarget {
-            number: 4821,
-            repo: "acme/webapp".to_string(),
-            title: "Retry hooks".to_string(),
-            head_oid: "8c1f2a7d4821".to_string(),
-            change,
-        },
-        result.map_err(|err| err.to_string().into()),
-    ))
+fn ready() -> PullRequest {
+    let mut pull = watchable(4821, "Retry hooks");
+    pull.node_id = "PR_kwDOAcme4821".to_string();
+    pull.merge_state = MergeState::Clean;
+    pull
 }
 
-fn statuses(h: &crate::support::Harness) -> Vec<StatusTarget> {
+fn enqueue() -> StatusChange {
+    StatusChange::Enqueue {
+        node_id: "PR_kwDOAcme4821".to_string(),
+        head_oid: "8c1f2a7d4821".to_string(),
+        jump: false,
+    }
+}
+
+fn merge_answer(result: Result<(), Failure>) -> io::Result<Input> {
+    Ok(Input::Merged(merge_target(4821, "Retry hooks"), result))
+}
+
+fn merges(h: &Harness) -> Vec<MergeTarget> {
     h.requests
         .iter()
         .filter_map(|request| match request {
-            Request::ChangeStatus(target) => Some(target.clone()),
+            Request::Merge(target) => Some(target.clone()),
             _ => None,
         })
         .collect()

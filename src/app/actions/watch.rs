@@ -9,7 +9,7 @@ use crate::model::prs::{
 };
 use crate::sources::failure::FailureKind;
 
-use super::{Choice, Failure, Offer, StatusTarget, WriteKind, offer};
+use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -34,11 +34,13 @@ pub struct Watch {
     sent: Option<WriteKind>,
     quiet_until: Option<SystemTime>,
     ask_at: SystemTime,
+    since: SystemTime,
 }
 
 enum Verdict {
     Wait,
     Rerun(Vec<u64>),
+    Merge { node_id: String, queue: bool },
     End(String, bool),
 }
 
@@ -88,7 +90,21 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
                 Verdict::Rerun(runs)
             }
         }
-        PrState::Open => Verdict::Wait,
+        PrState::Open => settle(pr),
+    }
+}
+
+fn settle(pr: &PullRequest) -> Verdict {
+    let mergeable = matches!(
+        pr.merge_state,
+        MergeState::Clean | MergeState::HasHooks | MergeState::Unstable
+    );
+    if pr.auto_merge || !mergeable {
+        return Verdict::Wait;
+    }
+    Verdict::Merge {
+        node_id: pr.node_id.clone(),
+        queue: pr.merge_queue_enabled,
     }
 }
 
@@ -169,6 +185,7 @@ impl App {
             sent,
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
+            since: self.now,
         });
         enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
     }
@@ -221,6 +238,10 @@ impl App {
                 };
                 let busy = quiet
                     || asking
+                    || self
+                        .merge_landing
+                        .iter()
+                        .any(|(landing, _, _)| *landing == key)
                     || watch.sent.is_some()
                     || self.write_on(Stage::Prs, key).is_some();
                 (key, verdict(watch, pr, busy, budget))
@@ -230,6 +251,7 @@ impl App {
             match verdict {
                 Verdict::Wait => {}
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
+                Verdict::Merge { node_id, queue } => self.watch_merge(key, node_id, queue),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
             }
         }
@@ -257,6 +279,51 @@ impl App {
         watch.sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(Request::Rerun { repo, run_ids });
+    }
+
+    fn watch_merge(&mut self, key: u64, node_id: String, queue: bool) {
+        let Some(index) = self
+            .watches
+            .iter()
+            .position(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        let target = self.watches[index].target.clone();
+        let tab = self.watches[index].tab;
+        let (kind, request) = if queue {
+            let change = StatusChange::Enqueue {
+                node_id,
+                head_oid: target.head_oid.clone(),
+                jump: false,
+            };
+            self.watches[index].since = self.now;
+            (
+                WriteKind::Status(target.number, change.clone()),
+                Request::ChangeStatus(StatusTarget {
+                    number: target.number,
+                    repo: target.repo,
+                    title: target.title,
+                    head_oid: target.head_oid,
+                    change,
+                }),
+            )
+        } else {
+            let method = self.config.merge_method(&target.repo);
+            (
+                WriteKind::Merge(target.number),
+                Request::Merge(MergeTarget {
+                    number: target.number,
+                    repo: target.repo,
+                    title: target.title,
+                    head_oid: target.head_oid,
+                    method,
+                }),
+            )
+        };
+        self.watches[index].sent = Some(kind.clone());
+        self.start_write_in(Stage::Prs, tab, key, kind);
+        self.outbox.push(request);
     }
 
     fn end_watch(&mut self, key: u64, reason: &str, marks: bool) {
@@ -327,9 +394,17 @@ impl App {
             return;
         };
         watch.sent = None;
+        let (number, tab) = (watch.target.number, watch.tab);
         match result {
+            Ok(()) if matches!(kind, WriteKind::Merge(_)) => {
+                self.watches.retain(|watch| watch.target.key() != key);
+                self.notice = Some(format!("#{number} merged by its watch"));
+            }
             Err(failure) if failure.kind() != FailureKind::TimedOut => {
                 self.end_watch(key, &refused(kind), false);
+            }
+            _ if tab != self.stage(Stage::Prs).active_tab() => {
+                self.merge_landing.push((key, tab, false));
             }
             _ => {}
         }

@@ -100,3 +100,29 @@ pub fn two_tabs(background: bool) -> conveyor::config::Config {
         .collect();
     config
 }
+
+pub fn status_answer(
+    change: conveyor::model::prs::StatusChange,
+    result: Result<(), &str>,
+) -> std::io::Result<conveyor::app::Input> {
+    Ok(conveyor::app::Input::StatusChanged(
+        conveyor::app::StatusTarget {
+            number: 4821,
+            repo: "acme/webapp".to_string(),
+            title: "Retry hooks".to_string(),
+            head_oid: "8c1f2a7d4821".to_string(),
+            change,
+        },
+        result.map_err(|err| err.to_string().into()),
+    ))
+}
+
+pub fn statuses(h: &crate::support::Harness) -> Vec<conveyor::app::StatusTarget> {
+    h.requests
+        .iter()
+        .filter_map(|request| match request {
+            conveyor::app::Request::ChangeStatus(target) => Some(target.clone()),
+            _ => None,
+        })
+        .collect()
+}
