@@ -83,7 +83,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 77 | [the focused column's border has the colour of the selected card's bar](plans/phase-77-focused-border.md) | v0.41.0 |
 | 78 | [open k9s on an environment's pods from the Deployed column (#152)](plans/phase-78-k9s.md) | v0.42.0 |
 | 79 | [the development process of harbour, brought back](plans/phase-79-harbour-process.md) | v0.41.1 |
-| 81 | [how often failing builds kick pull requests out of the merge queue (#157)](plans/phase-81-queue-health.md) | |
+| 81 | [how often failing builds kick pull requests out of the merge queue (#157)](plans/phase-81-queue-health.md) | v0.43.0 |
+| 82 | [merge queue health over this quarter, this year and last year (#160)](plans/phase-82-longer-health.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
