@@ -347,7 +347,9 @@ fn dates(
     let (every, count, format) = match view.key.period {
         Period::Today => (Duration::from_secs(6 * 3600), 4, "%H:%M"),
         Period::Week => (Duration::from_secs(2 * 86_400), 4, "%a %-d"),
-        Period::Month => (Duration::from_secs(7 * 86_400), 5, "%b %-d"),
+        Period::Month | Period::Quarter | Period::Year | Period::LastYear => {
+            (Duration::from_secs(7 * 86_400), 5, "%b %-d")
+        }
     };
     let mut text = String::new();
     for i in 0..count {
