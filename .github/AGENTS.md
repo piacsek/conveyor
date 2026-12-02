@@ -19,8 +19,9 @@ internals (Releasing internals, below). What a pull request author needs to rele
 ## CI
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a `check` job
-(fmt, clippy `-D warnings`, `cargo test -- --include-ignored`, both with `--locked`, with tmux installed for the e2e
-suite), an `audit` job (`cargo audit`), and the flake build behind its `paths` and `flake-ok`
+(fmt, clippy `-D warnings`, `cargo nextest run --run-ignored all` and `cargo test --doc`, all
+with `--locked`, with tmux installed for the e2e suite), the `test-speed` and `test-speed-deploy`
+jobs after it on a push to `main`, an `audit` job (`cargo audit`), and the flake build behind its `paths` and `flake-ok`
 jobs (below). Learnings from the 2026-09-14 speed-up, when the
 pipeline went from ~3 min 20 s to 37 s:
 
@@ -36,8 +37,35 @@ pipeline went from ~3 min 20 s to 37 s:
 - **Do not build what another workflow already builds.** `check` ran `cargo build --release`
   (14 s) although nothing consumed it: the e2e tests take the debug binary from
   `CARGO_BIN_EXE_conveyor`, and `release.yml` is what proves the release profile.
-- **One test invocation.** `cargo test -- --include-ignored` runs the unit, TUI and e2e suites in
-  one pass; two invocations rebuilt the test harness twice for nothing.
+- **One nextest pool, one job.** `cargo nextest run --locked --config-file .github/nextest.toml
+  --run-ignored all` runs the unit, TUI, script and e2e suites in one pool, nextest installed by
+  `taiki-e/install-action` at a pinned version; nextest runs no doctests, so `cargo test --doc`
+  follows it. nextest runs each test in a process of its own, which ends the fork race of
+  `tests/AGENTS.md` in CI. `.github/nextest.toml`, shared with the local gates, starts the `e2e`
+  target first and holds it to two threads, retries nothing (a flaky test fails the run and is
+  fixed rather than hidden), runs every test before failing, and ends a test hung past 3 min.
+  Harbour split its suite into two shards under one `check` gate; here the test step took about
+  15 s of a 69 s `check` in November 2026, so one job stays.
+- **Flaky and slow tests are tracked by Codecov Test Analytics.** nextest writes
+  `target/nextest/default/junit.xml`, and the job's last steps (`if: ${{ !cancelled() }}`, so a
+  failed run reports too) upload it with `codecov/codecov-action` (`report_type: test_results`,
+  the `CODECOV_TOKEN` secret). The step has `continue-on-error: true` and the action's
+  `fail_ci_if_error` stays `false`, so a Codecov outage or a missing secret never turns `check`
+  red.
+- **A test speed chart is drawn on every push to `main`.** On a push, `check` keeps its
+  `junit.xml` as the artifact `junit` for a day. The `test-speed` job (`needs: check`, only on a
+  push and only when `check` succeeded) runs `python3 scripts/test-speed.py` over it into
+  `site/test-speed.svg` and uploads `site/` with `actions/upload-pages-artifact`; the
+  `test-speed-deploy` job deploys it with `actions/deploy-pages` to GitHub Pages
+  (`concurrency: pages` without cancelling), which serves it at
+  `https://piacsek.github.io/conveyor/test-speed.svg`. Upload and deploy are two jobs, as
+  GitHub's Pages starter workflow has them: in harbour, one job's `deploy-pages` did not find the
+  `github-pages` artifact it had just uploaded. Only the deploy job holds `pages: write` and
+  `id-token: write`, and it checks out and runs nothing of the repository. Both have
+  `continue-on-error: true` and neither is a required check, so a Pages outage or Pages not set
+  up yet never turns a run red or holds a merge.
+- **Every job has a `timeout-minutes`**, a few times its normal run and at least 5, so a hung
+  tmux test or a stalled runner cannot hold a runner for GitHub's 6-hour default.
 - **The floor is setup.** In the 33 s `check` job, about 16 s is job setup + checkout +
   toolchain + `Swatinem/rust-cache` restore and 6 s is `apt-get install tmux`; fmt + clippy +
   tests are about 8 s. Shaving further means caching the apt package or a container image, not touching
@@ -577,11 +605,12 @@ The first command only applies when a draft exists.
 Every action is pinned to a commit SHA with the tag in a trailing comment; bump pins with
 `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`. Workflows default to `contents: read`; only
 the `tag` job (pushes the tag), `stable` (pushes the `stable` branch, while `stable-build` that
-builds the tag stays read-only) and `publish` (`contents: write`, `id-token` and
-`attestations: write` for `actions/attest-build-provenance`) get more. CI also runs
+builds the tag stays read-only), `publish` (`contents: write`, `id-token` and
+`attestations: write` for `actions/attest-build-provenance`) and the `test-speed-deploy` job of
+`ci.yml` (`pages: write` and `id-token: write`) get more. CI also runs
 `cargo audit` (a prebuilt binary via `taiki-e/install-action`; the `rustsec/audit-check` action
 compiled cargo-audit from source on every run, ~3 min of a ~3.5 min pipeline). The `check` job
-runs `cargo test -- --include-ignored` in one pass; the e2e tests take the debug binary from
+runs every test in one nextest pool; the e2e tests take the debug binary from
 `CARGO_BIN_EXE_conveyor`, so no release build there.
 
 Installed copies: Homebrew puts the release binary in `$(brew --prefix)/bin/conveyor`;

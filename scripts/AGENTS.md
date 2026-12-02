@@ -33,6 +33,7 @@ scripts/stable-version.sh     the `stable-build` and `stable` jobs' decision: th
 scripts/sweep-report.sh       `[<first phase>]`: the sweep's data from `plans/`, as Markdown; counts and groups, judges nothing
 scripts/sweep-issue.sh        the `issue` job of `.github/workflows/sweep.yml`: opens "Sweep due before phase N" once the next phase is a multiple of 5
 scripts/screenshots.sh        renders docs/details.png and one `shoot` per extra view from `conveyor --demo`; how: src/ui/AGENTS.md
+scripts/test-speed.py         `<junit.xml>...`: the `test-speed` job of `.github/workflows/ci.yml`; prints an SVG of the 15 slowest tests and the count and sum of all
 scripts/truecolor.py          converts the ANSI colours of a capture for scripts/screenshots.sh
 scripts/demo.sh               records docs/demo.gif from scripts/demo.tape
 ```
@@ -43,7 +44,7 @@ scripts/demo.sh               records docs/demo.gif from scripts/demo.tape
 CHANGELOG.md                  the changelog the binary bundles (`include_str!`); frozen at v0.24.1 on `main`, each release commit writes its sections
 CLAUDE.md                     a symlink to `AGENTS.md`, for tools that read only that name
 rust-toolchain.toml           the one Rust version (rustfmt and clippy with it) that local gates and CI run; see Gates, ship and install
-flake.nix, flake.lock         the Nix flake: the binary built from `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` and `src/` with the Rust `rust-toolchain.toml` names, through the locked `rust-overlay`; feeds the binary
+flake.nix, flake.lock         the Nix flake: the binary built from `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` and `src/` with the Rust `rust-toolchain.toml` names, through the locked `rust-overlay`, without the components it lists (rustfmt, clippy); feeds the binary
 ```
 
 ## The scrub check
@@ -120,8 +121,9 @@ The `tag` job of `release.yml` stays on the runner image's `stable` on purpose (
 The Nix flake reads the same file: `fromRustupToolchainFile ./rust-toolchain.toml` from its
 locked `rust-overlay`, so `flake.nix` names no version and a bump needs no hash, but the overlay
 only knows the Rust releases up to its locked commit, hence the lock update in every bump.
-`tests/toolchain.rs` fails while `flake.nix` stops reading the file or names any Rust version
-itself, or the file loses `profile = "minimal"` (the default profile's `rust-docs` slows the
+`tests/toolchain.rs` fails while `flake.nix` stops reading the file, stops leaving out its
+`components` (`.override { extensions = [ ]; }`: the build never runs rustfmt or clippy) or names
+any Rust version itself, or the file loses `profile = "minimal"` (the default profile's `rust-docs` slows the
 macOS `flake` job).
 
 Outside CI (`CI` unset), `gates.sh` runs one at a time per repository, so two ships on one

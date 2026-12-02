@@ -23,6 +23,7 @@ mod scrub_list;
 mod ship;
 mod stable_version;
 mod sweep;
+mod test_speed;
 mod version_check;
 mod version_check_cargo;
 mod version_check_head;
