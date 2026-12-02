@@ -59,7 +59,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | `b` | open build |
 | `y/Y` | copy pull request / build URL |
 | `d C-d/C-u` | details / scroll them |
-| `L` | log of the failed step |
+| `L/H` | log of the failed step / merge queue health |
 | `S` | manage: merge, update, rerun, status, approve, checkout, k9s |
 | `z` | zoom the column |
 | `Esc` | close details / zoom, dismiss a failed action's error, clear the filter |

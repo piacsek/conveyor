@@ -18,7 +18,7 @@ pub const KEYS: [(&str, &str); 15] = [
     ("b", "open build"),
     ("y/Y", "copy pull request / build URL"),
     ("d C-d/C-u", "details / scroll them"),
-    ("L", "log of the failed step"),
+    ("L/H", "log of the failed step / merge queue health"),
     (
         "S",
         "manage: merge, update, rerun, status, approve, checkout, k9s",

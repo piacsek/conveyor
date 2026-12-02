@@ -13,6 +13,7 @@ use crate::model::prs::BranchUpdate;
 mod actions;
 mod browser;
 mod column;
+mod health;
 mod jobs;
 mod keymap;
 mod navigation;
@@ -25,6 +26,7 @@ pub use actions::{
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
+pub use health::{HealthKey, HealthView, News, Reading};
 pub use jobs::{JobsState, LogState};
 pub use run::run;
 pub use stages::{
@@ -47,6 +49,7 @@ pub enum Input {
     ),
     StatusChanged(StatusTarget, Result<(), crate::sources::failure::Failure>),
     CheckedOut(CheckoutTarget, Result<(), crate::sources::failure::Failure>),
+    Health(HealthKey, News),
     Tick(SystemTime),
     Resize,
     Resumed,
@@ -74,6 +77,7 @@ pub enum Action {
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
     K9s(K9sTarget),
+    Health(HealthKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +101,7 @@ pub enum Request {
     UpdateBranch(UpdateTarget),
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
+    Health(HealthKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -108,6 +113,7 @@ pub enum Mode {
     Changelog,
     Confirm(Pending),
     Manage(Menu),
+    Health(HealthView),
 }
 
 pub struct App {
@@ -140,6 +146,8 @@ pub struct App {
     pub log_page: u16,
     /// The live filter applied to every column; `Mode::Filter` means it is being edited.
     pub query: Option<String>,
+    pub health: HashMap<HealthKey, Reading>,
+    pub health_plot: u16,
     writes: Vec<Write>,
     failures: Vec<Failure>,
     pending_g: bool,
@@ -184,6 +192,8 @@ impl App {
             log_scroll: u16::MAX,
             log_page: 0,
             query: None,
+            health: HashMap::new(),
+            health_plot: 0,
             writes: Vec::new(),
             failures: Vec::new(),
             pending_g: false,

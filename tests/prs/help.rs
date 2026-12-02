@@ -147,3 +147,17 @@ fn cell_of(screen: &str, text: &str) -> usize {
         .expect("a line with that text");
     line[..line.find(text).unwrap()].chars().count()
 }
+
+#[test]
+fn the_help_names_capital_h_beside_the_log() {
+    let mut h = Harness::with_size(160, 18);
+
+    h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("L/H"), "{screen}");
+    assert!(
+        screen.contains("log of the failed step / merge queue health"),
+        "{screen}"
+    );
+}
