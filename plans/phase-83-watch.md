@@ -174,10 +174,23 @@ Decided by the builder (smallest option, reversible by a later pull request):
 - `scripts/screenshots.sh` watches `#4821` (`j S w y`) before the `details` and `plain` shots;
   the first demo card is the queued `#4827`, which `w` refuses. `docs/demo.gif` was recorded
   again, since its `S` popup gained the `w` line.
-- Tests: `tests/watch/` (popup, judgement, tabs, card), `tests/cli.rs` (the key in `conveyor
+- Review: three rounds, closed at the owner's three-round limit with no must left. Round 1: the
+  watch gave up on a failed check whose run had not concluded (must), a rerun sent by hand did
+  not quiet it, a hidden tab's rerun answer moved the fetcher, unwatch was unreachable during the
+  watch's rerun. Round 2 found a second hole where the watch's writes meet the user's, so it was
+  fixed by design: a popup letter or a confirm `y` is refused while any write runs on its row,
+  and the watch starts no write while the popup or the dialog is open on its row. Round 3's
+  should (a watch waiting forever behind a job waiting for an approval) is #170; its minors are
+  listed in the pull request under "Not fixed here".
+- CI's `check` failed once on `queue_tabs::a_rerun_landing_after_a_queue_switch_refreshes_the_repository_it_started_on`:
+  round 1's hidden-tab `RefreshOnce` applied to every stage, so a Main builds rerun landing on
+  a hidden tab sent `RefreshOnce` where that test pins `Refresh`. It now applies to My PRs only.
+- Tests: `tests/watch/` (popup, judgement, tabs, card, busy), `tests/cli.rs` (the key in `conveyor
   config`), `tests/parse_prs.rs` (`state`), the help and two snapshots.
 
 ## Hurdles
 
 - `process` The worktree was created before the sweep (#166) merged; nothing was pushed yet, so it was fast-forwarded to `origin/main` before the first push → none
+- `review-loop` Round 2 found a second hole where the watch's background writes met the user's writes; patched twice, then fixed by design (refuse any letter or `y` on a busy row, no watch write while a prompt targets its row) → code
+- `process` The full suite with `--run-ignored all` ran locally only after CI failed: a round 1 fix had changed a Main builds behaviour pinned by `tests/queue_tabs`, since the override runs only the touched tests → none
 - `tooling` The first screenshot run watched the queued first demo card, which `w` refuses, so no eye showed; the keys now select `#4821` first → code

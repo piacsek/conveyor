@@ -86,7 +86,7 @@ where
             }
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
-                    if tab == app.stage(stage).active_tab() {
+                    if stage != Stage::Prs || tab == app.stage(stage).active_tab() {
                         request(Request::Refresh(stage, tab));
                     } else {
                         request(Request::RefreshOnce(stage, tab));
