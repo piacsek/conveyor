@@ -10,7 +10,8 @@ fn right_switches_to_this_week_and_asks_for_it() {
 
     h.run(vec![key(KeyCode::Right)]).unwrap();
 
-    assert_eq!(h.requests, vec![asked(this_week())]);
+    assert_eq!(h.requests.len(), 1);
+    assert_eq!(h.requests[0], asked(this_week()));
 }
 
 #[test]
@@ -20,7 +21,8 @@ fn left_goes_back_to_today_without_asking_again() {
     h.run(vec![key(KeyCode::Right), key(KeyCode::Left)])
         .unwrap();
 
-    assert_eq!(h.requests, vec![asked(this_week())]);
+    assert_eq!(h.requests.len(), 1);
+    assert_eq!(h.requests[0], asked(this_week()));
     assert!(h.screen().contains("queued 7"), "{}", h.screen());
 }
 
@@ -40,7 +42,8 @@ fn r_reads_the_period_again() {
 
     h.run(vec![key(KeyCode::Char('r'))]).unwrap();
 
-    assert_eq!(h.requests, vec![asked(today())]);
+    assert_eq!(h.requests.len(), 1);
+    assert_eq!(h.requests[0], asked(today()));
     assert!(
         h.screen().contains("reading pull requests…"),
         "{}",
@@ -269,6 +272,32 @@ fn b_after_a_failed_reading_says_r_reads_it_again() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn esc_after_r_on_a_selected_bar_closes_the_popup() {
+    let mut h = read_today();
+
+    h.run(vec![
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('r')),
+        key(KeyCode::Esc),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.mode, Mode::Normal);
+}
+
+#[test]
+fn esc_on_a_chart_too_narrow_to_show_its_bar_closes_the_popup() {
+    let mut h = read_today();
+    h.run(vec![key(KeyCode::Char('h'))]).unwrap();
+    h.terminal.backend_mut().resize(7, 34);
+    h.run(vec![Ok(Input::Resize)]).unwrap();
+
+    h.run(vec![key(KeyCode::Esc)]).unwrap();
+
+    assert_eq!(h.app.mode, Mode::Normal);
 }
 
 fn narrowed(h: &mut Harness) {

@@ -9,7 +9,8 @@ use crate::support::{Harness, key, no_queue_in, queue};
 fn capital_h_on_the_merge_queue_asks_for_today_of_its_repository() {
     let h = opened();
 
-    assert_eq!(h.requests, vec![asked(today())]);
+    assert_eq!(h.requests.len(), 1);
+    assert_eq!(h.requests[0], asked(today()));
 }
 
 #[test]

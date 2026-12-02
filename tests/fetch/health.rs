@@ -13,6 +13,128 @@ const NOW: u64 = 1_800_000_000;
 const SINCE: &str = "2027-01-15T00:00:00+00:00";
 const MID: &str = "2027-01-15T04:00:00+00:00";
 
+#[test]
+fn a_period_under_the_search_cap_is_read_page_by_page() {
+    let gh = Searches::new(|_, after| match after {
+        None => Ok(page(150, Some("c1"), &[1, 2])),
+        Some(_) => Ok(page(150, None, &[3])),
+    });
+    let mut progress = Vec::new();
+
+    let pulls = fetch_health(
+        &gh,
+        "acme/webapp",
+        midnight(),
+        at(NOW),
+        &mut |done, total| {
+            progress.push((done, total));
+        },
+    )
+    .unwrap();
+
+    let asked = gh.asked.borrow().clone();
+    assert_eq!(pulls.len(), 3);
+    assert_eq!(pulls[0].number, 1);
+    assert_eq!(pulls[1].number, 2);
+    assert_eq!(pulls[2].number, 3);
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        asked[0],
+        (format!("repo:acme/webapp is:pr updated:>={SINCE}"), None)
+    );
+    assert_eq!(
+        asked[1],
+        (
+            format!("repo:acme/webapp is:pr updated:>={SINCE}"),
+            Some("c1".to_string())
+        )
+    );
+    assert_eq!(progress.len(), 2);
+    assert_eq!(progress[0], (1, 2));
+    assert_eq!(progress[1], (2, 2));
+}
+
+#[test]
+fn a_window_over_the_search_cap_is_split_in_two_newest_first() {
+    let gh = Searches::new(|q, _| {
+        if q.ends_with(&format!(">={SINCE}")) {
+            Ok(page(1500, Some("c1"), &[1]))
+        } else if q.ends_with(&format!(">={MID}")) {
+            Ok(page(1, None, &[2]))
+        } else {
+            Ok(page(1, None, &[3]))
+        }
+    });
+    let mut progress = Vec::new();
+
+    let pulls = fetch_health(
+        &gh,
+        "acme/webapp",
+        midnight(),
+        at(NOW),
+        &mut |done, total| {
+            progress.push((done, total));
+        },
+    )
+    .unwrap();
+
+    let queries = gh.queries();
+    assert_eq!(pulls.len(), 2);
+    assert_eq!(pulls[0].number, 2);
+    assert_eq!(pulls[1].number, 3);
+    assert_eq!(queries.len(), 3);
+    assert_eq!(
+        queries[0],
+        format!("repo:acme/webapp is:pr updated:>={SINCE}")
+    );
+    assert_eq!(
+        queries[1],
+        format!("repo:acme/webapp is:pr updated:>={MID}")
+    );
+    assert_eq!(
+        queries[2],
+        format!("repo:acme/webapp is:pr updated:{SINCE}..{MID}")
+    );
+    assert_eq!(progress.len(), 3);
+    assert_eq!(progress[0], (1, 3));
+    assert_eq!(progress[1], (2, 3));
+    assert_eq!(progress[2], (3, 3));
+}
+
+#[test]
+fn a_pull_request_found_in_two_windows_is_read_once() {
+    let gh = Searches::new(|q, _| {
+        if q.ends_with(&format!(">={SINCE}")) {
+            Ok(page(1500, None, &[]))
+        } else {
+            Ok(page(1, None, &[7]))
+        }
+    });
+
+    let pulls = fetch_health(&gh, "acme/webapp", midnight(), at(NOW), &mut |_, _| {}).unwrap();
+
+    assert_eq!(pulls.len(), 1);
+    assert_eq!(pulls[0].number, 7);
+}
+
+#[test]
+fn a_window_of_a_minute_is_not_split_and_stops_at_ten_pages() {
+    let gh = Searches::new(|_, _| Ok(page(5000, Some("more"), &[1])));
+
+    fetch_health(&gh, "acme/webapp", at(NOW - 30), at(NOW), &mut |_, _| {}).unwrap();
+
+    assert_eq!(gh.queries().len(), 10);
+}
+
+#[test]
+fn a_failed_call_fails_the_reading() {
+    let gh = Searches::new(|_, _| Err("HTTP 502".to_string().into()));
+
+    let result = fetch_health(&gh, "acme/webapp", midnight(), at(NOW), &mut |_, _| {});
+
+    assert_eq!(result.unwrap_err().to_string(), "HTTP 502");
+}
+
 fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(secs)
 }
@@ -101,110 +223,4 @@ fn page(count: u64, after: Option<&str>, numbers: &[u64]) -> Value {
     json!({"data": {"search": {"issueCount": count,
         "pageInfo": {"hasNextPage": after.is_some(), "endCursor": after},
         "nodes": nodes}}})
-}
-
-fn numbers(pulls: &[conveyor::model::health::Pull]) -> Vec<u64> {
-    pulls.iter().map(|pull| pull.number).collect()
-}
-
-#[test]
-fn a_period_under_the_search_cap_is_read_page_by_page() {
-    let gh = Searches::new(|_, after| match after {
-        None => Ok(page(150, Some("c1"), &[1, 2])),
-        Some(_) => Ok(page(150, None, &[3])),
-    });
-    let mut progress = Vec::new();
-
-    let pulls = fetch_health(
-        &gh,
-        "acme/webapp",
-        midnight(),
-        at(NOW),
-        &mut |done, total| {
-            progress.push((done, total));
-        },
-    )
-    .unwrap();
-
-    assert_eq!(numbers(&pulls), vec![1, 2, 3]);
-    assert_eq!(
-        gh.asked.borrow().clone(),
-        vec![
-            (format!("repo:acme/webapp is:pr updated:>={SINCE}"), None),
-            (
-                format!("repo:acme/webapp is:pr updated:>={SINCE}"),
-                Some("c1".to_string())
-            ),
-        ]
-    );
-    assert_eq!(progress, vec![(1, 2), (2, 2)]);
-}
-
-#[test]
-fn a_window_over_the_search_cap_is_split_in_two_newest_first() {
-    let gh = Searches::new(|q, _| {
-        if q.ends_with(&format!(">={SINCE}")) {
-            Ok(page(1500, Some("c1"), &[1]))
-        } else if q.ends_with(&format!(">={MID}")) {
-            Ok(page(1, None, &[2]))
-        } else {
-            Ok(page(1, None, &[3]))
-        }
-    });
-    let mut progress = Vec::new();
-
-    let pulls = fetch_health(
-        &gh,
-        "acme/webapp",
-        midnight(),
-        at(NOW),
-        &mut |done, total| {
-            progress.push((done, total));
-        },
-    )
-    .unwrap();
-
-    assert_eq!(numbers(&pulls), vec![2, 3]);
-    assert_eq!(
-        gh.queries(),
-        vec![
-            format!("repo:acme/webapp is:pr updated:>={SINCE}"),
-            format!("repo:acme/webapp is:pr updated:>={MID}"),
-            format!("repo:acme/webapp is:pr updated:{SINCE}..{MID}"),
-        ]
-    );
-    assert_eq!(progress, vec![(1, 3), (2, 3), (3, 3)]);
-}
-
-#[test]
-fn a_pull_request_found_in_two_windows_is_read_once() {
-    let gh = Searches::new(|q, _| {
-        if q.ends_with(&format!(">={SINCE}")) {
-            Ok(page(1500, None, &[]))
-        } else {
-            Ok(page(1, None, &[7]))
-        }
-    });
-
-    let pulls = fetch_health(&gh, "acme/webapp", midnight(), at(NOW), &mut |_, _| {}).unwrap();
-
-    assert_eq!(numbers(&pulls), vec![7]);
-}
-
-#[test]
-fn a_window_of_a_minute_is_not_split_and_stops_at_ten_pages() {
-    let gh = Searches::new(|_, _| Ok(page(5000, Some("more"), &[1])));
-
-    fetch_health(&gh, "acme/webapp", at(NOW - 30), at(NOW), &mut |_, _| {}).unwrap();
-
-    assert_eq!(gh.queries().len(), 10);
-}
-
-#[test]
-fn a_failed_call_fails_the_reading() {
-    let gh = Searches::new(|_, _| Err("HTTP 502".to_string().into()));
-
-    let result = fetch_health(&gh, "acme/webapp", midnight(), at(NOW), &mut |_, _| {});
-
-    assert_eq!(result.unwrap_err().to_string(), "HTTP 502");
 }

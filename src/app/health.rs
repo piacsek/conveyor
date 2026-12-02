@@ -106,7 +106,7 @@ impl App {
         };
         let view = view.clone();
         match key.code {
-            KeyCode::Esc if view.bar.is_some() => self.select_bar(None),
+            KeyCode::Esc if self.health_bar(&view).is_some() => self.select_bar(None),
             KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
             KeyCode::Left | KeyCode::Right => {
                 let now = Period::ALL
@@ -198,6 +198,9 @@ impl App {
     }
 
     pub fn health_bar(&self, view: &HealthView) -> Option<usize> {
+        if !self.ready(&view.key) {
+            return None;
+        }
         let now = self.bar_of_now(&view.key)?;
         view.bar.map(|bar| bar.min(now))
     }

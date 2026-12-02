@@ -465,31 +465,6 @@ fn the_failed_demo_step_has_a_log() {
     );
 }
 
-fn demo_deployed() -> conveyor::model::deployed::Deployed {
-    demo_deployed_in(0)
-}
-
-fn demo_deployed_in(tab: usize) -> conveyor::model::deployed::Deployed {
-    let config = demo::config(Config::default());
-    let (repo, deploy) = config.deploys().nth(tab).unwrap();
-    let mut source = DeploySource::new(repo.name.clone(), deploy.clone());
-    source.fetch(&Demo, &Demo, SystemTime::now())
-}
-
-fn within(at: Option<SystemTime>, run: &conveyor::model::builds::Build) -> bool {
-    let slack = Duration::from_secs(1);
-    let Some(at) = at else {
-        return true;
-    };
-    let after_start = run.started_at.is_some_and(|start| at + slack >= start);
-    let before_end = !run.is_settled() || run.finished_at.is_none_or(|end| at <= end + slack);
-    after_start && before_end
-}
-
-fn nothing_changed(result: Result<(), conveyor::sources::failure::Failure>) -> String {
-    result.unwrap_err().message().to_string()
-}
-
 #[test]
 fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
     use conveyor::model::health::{EventKind, Period, totals};
@@ -541,4 +516,29 @@ fn the_demo_has_no_merge_queue_history_for_other_repositories() {
     .unwrap();
 
     assert!(pulls.is_empty());
+}
+
+fn demo_deployed() -> conveyor::model::deployed::Deployed {
+    demo_deployed_in(0)
+}
+
+fn demo_deployed_in(tab: usize) -> conveyor::model::deployed::Deployed {
+    let config = demo::config(Config::default());
+    let (repo, deploy) = config.deploys().nth(tab).unwrap();
+    let mut source = DeploySource::new(repo.name.clone(), deploy.clone());
+    source.fetch(&Demo, &Demo, SystemTime::now())
+}
+
+fn within(at: Option<SystemTime>, run: &conveyor::model::builds::Build) -> bool {
+    let slack = Duration::from_secs(1);
+    let Some(at) = at else {
+        return true;
+    };
+    let after_start = run.started_at.is_some_and(|start| at + slack >= start);
+    let before_end = !run.is_settled() || run.finished_at.is_none_or(|end| at <= end + slack);
+    after_start && before_end
+}
+
+fn nothing_changed(result: Result<(), conveyor::sources::failure::Failure>) -> String {
+    result.unwrap_err().message().to_string()
 }

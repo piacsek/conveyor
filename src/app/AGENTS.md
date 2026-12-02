@@ -97,7 +97,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
   never passes it), `b` opens the pull request kicked last in the bar or the period (`no pull request
   was kicked then`), `r` reads the period again (nothing while it is reading), `Esc` clears the
-  bar and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
+  bar while one shows and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
   `HealthKey` (repository, period, period start) in `App::health` and kept for the session, so
   reopening or coming back to a period sends nothing; a new day is a new key. One `health
   worker` (`worker::spawn_reporting`) reads one key at a time and sends

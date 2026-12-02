@@ -161,8 +161,10 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   the axis with an accent `▲` under the selected bar, 4 or 5 date labels, a blank line, the
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
   day), and the totals flowed into the width, an item wider than it wrapped. The plot width is
-  worked out before the bars (the tick labels' width depends on the tallest bar) and written to
-  `App::health_plot`. No step fits: `too narrow for the chart`; no row
+  worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`
+  widens the labels until the tallest bar at the step the rest of the width allows fits them, so
+  every row is exactly the width; one pass over the kicks buckets them per bar. The width is
+  written to `App::health_plot`. No step fits: `too narrow for the chart`; no row
   for a bar: `too short for the chart`; the totals still drawn either way.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while

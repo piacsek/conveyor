@@ -194,3 +194,6 @@ Taken by the builder (the owner asked for the smallest reversible choice, writte
 - `review-loop` Round 1 found the states the plan's table missed: a popup that narrows under a
   selected bar, `h/l` while reading or after a failure, a popup too short for a bar, and `H`
   free to bind as a tab key in `[ui.keys]` → code
+- `review-loop` The plot width took two rounds: two fixed passes could settle on a step whose
+  tick labels were wider than the ones that set the width (a month at 34 columns clipped its
+  last day); it became one loop that widens the labels until they fit → code

@@ -1,34 +1,9 @@
-use conveyor::app::HealthKey;
-use conveyor::model::health::Period;
+use conveyor::app::{HealthKey, Input, News};
+use conveyor::model::health::{Event, EventKind, Period, Pull};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{DAY, midnight, opened, progress, read, read_today, today};
 use crate::support::{Harness, entry, key, queue_in, tick_at_ms};
-
-fn line_with(screen: &str, needle: &str) -> String {
-    screen
-        .lines()
-        .find(|line| line.contains(needle))
-        .unwrap_or_default()
-        .to_string()
-}
-
-fn above(screen: &str, needle: &str) -> String {
-    let lines: Vec<&str> = screen.lines().collect();
-    let at = lines
-        .iter()
-        .position(|line| line.contains(needle))
-        .unwrap_or_default();
-    lines[at.saturating_sub(1)].to_string()
-}
-
-fn this_month() -> HealthKey {
-    HealthKey {
-        period: Period::Month,
-        since: midnight() - std::time::Duration::from_secs(14 * DAY),
-        ..today()
-    }
-}
 
 #[test]
 fn the_y_axis_has_round_ticks_up_to_the_most_kicks_in_a_bar() {
@@ -110,6 +85,25 @@ fn this_month_labels_a_week_apart() {
 }
 
 #[test]
+fn a_month_whose_tick_labels_leave_too_few_columns_for_its_days_says_so() {
+    let mut h = Harness::with_size(38, 40);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+        key(KeyCode::Right),
+        key(KeyCode::Right),
+        Ok(Input::Health(this_month(), News::Read(Ok(nine_kicks())))),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("too narrow for the chart"), "{screen}");
+    assert!(screen.contains("kicked 9"), "{screen}");
+}
+
+#[test]
 fn a_month_too_wide_for_the_popup_says_so_and_keeps_the_totals() {
     let mut h = Harness::with_size(36, 40);
     h.run(vec![
@@ -157,4 +151,41 @@ fn a_popup_too_short_for_the_chart_says_so_and_keeps_the_totals() {
     let screen = h.screen();
     assert!(screen.contains("too short for the chart"), "{screen}");
     assert!(screen.contains("queued 7"), "{screen}");
+}
+
+fn line_with(screen: &str, needle: &str) -> String {
+    screen
+        .lines()
+        .find(|line| line.contains(needle))
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn above(screen: &str, needle: &str) -> String {
+    let lines: Vec<&str> = screen.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.contains(needle))
+        .unwrap_or_default();
+    lines[at.saturating_sub(1)].to_string()
+}
+
+fn this_month() -> HealthKey {
+    HealthKey {
+        period: Period::Month,
+        since: midnight() - std::time::Duration::from_secs(14 * DAY),
+        ..today()
+    }
+}
+
+fn nine_kicks() -> Vec<Pull> {
+    let kick = Event {
+        at: midnight() - std::time::Duration::from_secs(5 * DAY),
+        kind: EventKind::Kicked,
+    };
+    vec![Pull {
+        number: 9,
+        url: "https://github.com/acme/webapp/pull/9".to_string(),
+        events: vec![kick; 9],
+    }]
 }
