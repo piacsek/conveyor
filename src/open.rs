@@ -9,14 +9,17 @@ use std::sync::{Arc, OnceLock};
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::cursor::{MoveTo, position};
-use ratatui::crossterm::queue;
-use ratatui::crossterm::terminal::{EnterAlternateScreen, disable_raw_mode, enable_raw_mode, size};
+use ratatui::crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, size,
+};
+use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 
 use crate::app::K9sTarget;
 use crate::events;
 use crate::sources::spawning;
+use crate::text::strip_ansi;
 use crate::ui::splash::Splash;
 
 pub trait Opener {
@@ -32,7 +35,6 @@ pub struct Handover {
 
 pub struct SystemOpener {
     open_program: PathBuf,
-    shell_cursor: Option<(u16, u16)>,
 }
 
 impl Default for SystemOpener {
@@ -63,17 +65,7 @@ impl SystemOpener {
     /// The browser launcher to spawn instead of the platform's `open`/`xdg-open`; tests
     /// point it at a program that does not exist so nothing is ever launched.
     pub fn with_open_program(open_program: PathBuf) -> Self {
-        Self {
-            open_program,
-            shell_cursor: None,
-        }
-    }
-
-    pub fn remembering_the_shell_cursor(self) -> Self {
-        Self {
-            shell_cursor: position().ok(),
-            ..self
-        }
+        Self { open_program }
     }
 
     fn default_open_program() -> &'static str {
@@ -201,6 +193,16 @@ fn draw_splash_on_screen(target: &K9sTarget) -> io::Result<()> {
     draw_splash(io::stdout(), Rect::new(0, 0, width, height), target)
 }
 
+pub fn peek_at_the_shell(
+    out: &mut impl Write,
+    query: impl FnOnce() -> io::Result<(u16, u16)>,
+) -> io::Result<Option<(u16, u16)>> {
+    execute!(out, LeaveAlternateScreen)?;
+    let cursor = query().ok();
+    execute!(out, EnterAlternateScreen)?;
+    Ok(cursor)
+}
+
 pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::Result<()> {
     if let Some((column, row)) = shell_cursor {
         queue!(out, MoveTo(column, row))?;
@@ -210,17 +212,27 @@ pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::
 }
 
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
-    let mut child = {
+    let child = {
         let _alone = spawning();
-        command.spawn().map_err(|err| not_found("k9s", err))?
+        command
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|err| not_found("k9s", err))?
     };
-    let status = child.wait()?;
-    match status.code() {
-        Some(0) => Ok(()),
-        Some(code) => Err(io::Error::other(format!(
+    let output = child.wait_with_output()?;
+    let said = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .map(|line| strip_ansi(line).trim().to_string())
+        .find(|line| !line.is_empty());
+    match (output.status.code(), said) {
+        (Some(0), _) => Ok(()),
+        (Some(code), Some(said)) => {
+            Err(io::Error::other(format!("k9s exited with {code}: {said}")))
+        }
+        (Some(code), None) => Err(io::Error::other(format!(
             "k9s exited with {code} (see its log: k9s info)"
         ))),
-        None => Err(io::Error::other("k9s stopped by a signal")),
+        (None, _) => Err(io::Error::other("k9s stopped by a signal")),
     }
 }
 
@@ -254,6 +266,8 @@ impl Opener for SystemOpener {
     fn k9s(&self, target: &K9sTarget) -> Handover {
         let suspended = events::suspend();
         let ignored = ignore_interrupts();
+        let peeked = peek_at_the_shell(&mut io::stdout(), position);
+        let shell_cursor = peeked.as_ref().ok().copied().flatten();
         let splash = draw_splash_on_screen(target);
         let left = disable_raw_mode();
         let (cooked, ran) = match &left {
@@ -262,12 +276,18 @@ impl Opener for SystemOpener {
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
-        let screen = take_back(&mut io::stdout(), self.shell_cursor);
+        let screen = take_back(&mut io::stdout(), shell_cursor);
         drop(ignored);
         drop(suspended);
         Handover {
             left: true,
-            result: splash.and(left).and(ran).and(restored).and(raw).and(screen),
+            result: peeked
+                .and(splash)
+                .and(left)
+                .and(ran)
+                .and(restored)
+                .and(raw)
+                .and(screen),
         }
     }
 }
