@@ -191,9 +191,17 @@ pub fn draw_splash(out: impl Write, area: Rect, target: &K9sTarget) -> io::Resul
     Backend::flush(&mut backend)
 }
 
-fn draw_splash_on_screen(target: &K9sTarget) -> io::Result<()> {
+pub fn make_way_for_k9s(
+    out: &mut impl Write,
+    shell_cursor: Option<(u16, u16)>,
+    target: &K9sTarget,
+    size: impl FnOnce() -> io::Result<(u16, u16)>,
+) -> io::Result<()> {
+    if shell_cursor.is_none() {
+        return execute!(out, LeaveAlternateScreen);
+    }
     let (width, height) = size()?;
-    draw_splash(io::stdout(), Rect::new(0, 0, width, height), target)
+    draw_splash(out, Rect::new(0, 0, width, height), target)
 }
 
 pub fn peek_at_the_shell(
@@ -207,9 +215,8 @@ pub fn peek_at_the_shell(
 }
 
 pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::Result<()> {
-    match shell_cursor {
-        Some((column, row)) => queue!(out, MoveTo(column, row))?,
-        None => queue!(out, LeaveAlternateScreen)?,
+    if let Some((column, row)) = shell_cursor {
+        queue!(out, MoveTo(column, row))?;
     }
     queue!(out, EnterAlternateScreen)?;
     out.flush()
@@ -321,7 +328,7 @@ impl Opener for SystemOpener {
         let ignored = ignore_interrupts();
         let peeked = peek_at_the_shell(&mut io::stdout(), position);
         let shell_cursor = peeked.as_ref().ok().copied().flatten();
-        let splash = draw_splash_on_screen(target);
+        let splash = make_way_for_k9s(&mut io::stdout(), shell_cursor, target, size);
         let left = disable_raw_mode();
         let (cooked, ran) = match &left {
             Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),

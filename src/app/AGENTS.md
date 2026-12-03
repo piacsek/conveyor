@@ -308,7 +308,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   drained), ignores SIGINT and SIGQUIT until it is back in raw mode, leaves the alternate screen
   for a moment to read where the shell's cursor is now (`open::peek_at_the_shell`), draws the splash
   (`Opening k9s on <env>`, then `<context> / <namespace>`), leaves raw mode only and keeps the
-  alternate screen, so the splash stays up until k9s draws its own, saves the mode of `/dev/tty`
+  alternate screen, so the splash stays up until k9s draws its own (`open::make_way_for_k9s`; when
+  the cursor query got no answer it leaves the alternate screen instead and shows no splash, so
+  k9s's own switch saves the shell's cursor, #181), saves the mode of `/dev/tty`
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
   kubeconfig) under `sources::spawning()` with stdin, stdout and stderr inherited, puts the saved
@@ -317,8 +319,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   for one key press and clears that line, so the reason k9s wrote stays readable (redirecting k9s's
   stderr would hide the prompts of the credential helpers and plugins it starts; a signal exit is
   not held, since it is usually the user's own Ctrl-C); then it moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
-  saved), or leaves the alternate screen when the cursor query got no answer, so entering it again
-  saves the shell's cursor (#181), and enters the alternate screen (k9s
+  saved) and enters the alternate screen (k9s
   left it as it quit, or never entered it) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
