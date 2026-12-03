@@ -87,7 +87,7 @@ impl Rollout {
     fn done(&self) -> bool {
         self.observed_generation >= self.generation
             && self.replicas == self.updated
-            && (self.updated > 0 || self.desired == 0)
+            && self.available > 0
             && self.conditions.iter().any(|condition| {
                 condition.kind == "Progressing" && condition.reason == "NewReplicaSetAvailable"
             })

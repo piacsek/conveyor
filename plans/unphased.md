@@ -49,7 +49,7 @@ from their fragment.
 - Rolling out once a rollout is done (#188, fragment `fix-188-rollout-steady.md`, `kind: fix`):
   a Deployment is done when its generation is observed, its `Progressing` reason is
   `NewReplicaSetAvailable`, no old-ReplicaSet pod is left (`replicas == updated`) and some pod is
-  updated (`updated > 0`, or `desired == 0`); a done Deployment is never rolling out. The
+  available (`available > 0`); a done Deployment is never rolling out. The
   crash-loop excuse matches the template sha only when there is one. The states, with `U`
   updated, `D` desired, `R` `status.replicas` and `A` available:
 
@@ -63,6 +63,8 @@ from their fragment.
   | Rollout in flight | `ReplicaSetUpdated` | `◐ rolling out U/D` | `a_deployment_with_fewer_updated_replicas_than_desired_is_rolling_out` |
   | Rollback to an existing ReplicaSet | stale `NewReplicaSetAvailable`, `U == 0`, `R == D` | `◐ rolling out 0/D` | `a_rollback_to_an_existing_replica_set_is_rolling_out` |
   | Recreate mid-way | stale `NewReplicaSetAvailable`, `R == U == 0` | `◐ rolling out 0/D` | `a_recreate_with_no_pod_left_is_rolling_out` |
+  | Recreate back to an existing ReplicaSet, its pods up, none available | stale `NewReplicaSetAvailable`, `R == U == D`, `A == 0` | `◐ rolling out D/D` | `a_recreate_back_to_an_existing_replica_set_with_nothing_available_is_rolling_out` |
+  | Steady, every pod unready | done but for `A == 0` | `◐ rolling out D/D` beside the red `‼ 0 of D available`; accepted, the health says it | none |
   | Crash loop of an older template, image without a sha | in flight, `A < U` | `◐ rolling out U/D` | `a_template_without_a_sha_never_excuses_a_crash_loop_without_one` |
   | Paused | `spec.paused` or `DeploymentPaused` | its marker | `a_paused_deployment_is_not_rolling_out` |
   | Stalled | `ProgressDeadlineExceeded` | its marker, `⚠ rollout stalled` | `a_stalled_rollout_is_not_rolling_out` |

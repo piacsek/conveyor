@@ -537,6 +537,14 @@ fn a_recreate_with_no_pod_left_is_rolling_out() {
     assert_eq!(rollout.rolling_out(&[]), Some((0, 4)));
 }
 
+#[test]
+fn a_recreate_back_to_an_existing_replica_set_with_nothing_available_is_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-recreate-reused.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), Some((4, 4)));
+}
+
 fn in_flight(json: &str) -> Rollout {
     let mut rollout = parse_deployment(json).unwrap();
     for condition in &mut rollout.conditions {

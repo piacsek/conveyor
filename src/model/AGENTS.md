@@ -131,11 +131,13 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   never matches), that `health` flags as stuck (the shared `failing`), since a crash loop is
   health, not progress. A stalled or paused Deployment is not rolling out, and neither is a done
   one (#188): its generation observed, its `Progressing` reason `NewReplicaSetAvailable`,
-  `replicas == updated` and `updated > 0` (or `desired == 0`). The controller sets that reason
-  when a rollout completes and keeps it through scale-ups and pods turning unready, which are not
-  shown as a rollout, pods read or not; the counts guard against the reason left stale by a
-  rollback to an existing ReplicaSet or a Recreate between ReplicaSets. The states and what the
-  card shows: the #188 entry of `plans/unphased.md`. Why it is not the issue's ready count: Decided in
+  `replicas == updated` and `available > 0`. The controller sets that reason when a rollout
+  completes and keeps it through scale-ups and pods turning unready, which are not shown as a
+  rollout, pods read or not. A rollback to an existing ReplicaSet can keep the reason stale for
+  its whole rollout; the counts still show it while old pods remain or nothing is available, and
+  a rollback that already has new pods available reads done. A steady Deployment with every pod
+  unready therefore reads rolling out, beside its red health. The states and what the card
+  shows: the #188 entry of `plans/unphased.md`. Why it is not the issue's ready count: Decided in
   `plans/phase-92-rollout-progress.md`.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
