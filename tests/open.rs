@@ -253,16 +253,16 @@ fn an_unanswered_cursor_query_still_brings_the_prompt_back_to_the_shell_cursor()
 #[test]
 fn a_known_shell_cursor_keeps_the_splash_up_until_k9s_draws() {
     let mut out = Vec::new();
+    let staging = K9sTarget {
+        env: "acme-staging".to_string(),
+        ..target("acme-staging", "acme-web")
+    };
 
-    make_way_for_k9s(
-        &mut out,
-        Some((3, 12)),
-        &target("acme-staging", "acme-web"),
-        || Ok((80, 24)),
-    )
-    .unwrap();
+    make_way_for_k9s(&mut out, Some((3, 12)), &staging, || Ok((80, 24))).unwrap();
 
-    assert!(!String::from_utf8(out).unwrap().contains("\x1b[?1049l"));
+    let written = String::from_utf8(out).unwrap();
+    assert!(written.contains("Opening"));
+    assert!(!written.contains("\x1b[?1049l"));
 }
 
 #[test]
