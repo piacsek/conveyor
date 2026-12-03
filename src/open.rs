@@ -12,7 +12,8 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::cursor::{MoveTo, position};
 use ratatui::crossterm::event::Event;
 use ratatui::crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, size,
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
+    enable_raw_mode, size,
 };
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
@@ -230,12 +231,12 @@ impl K9sExit {
     }
 
     pub fn result(&self) -> io::Result<()> {
-        match self {
-            Self::Quit => Ok(()),
-            Self::Exited(code) => Err(io::Error::other(format!(
-                "k9s exited with {code} (see its log: k9s info)"
+        match (self, self.reason()) {
+            (Self::Exited(_), Some(reason)) => Err(io::Error::other(format!(
+                "{reason} (see its log: k9s info)"
             ))),
-            Self::Stopped => Err(io::Error::other("k9s stopped by a signal")),
+            (_, Some(reason)) => Err(io::Error::other(reason)),
+            (_, None) => Ok(()),
         }
     }
 }
@@ -257,9 +258,20 @@ pub fn hold_after_k9s(
     keys: &mut impl EventSource,
     exit: &K9sExit,
 ) -> io::Result<()> {
-    let Some(reason) = exit.reason() else {
-        return Ok(());
+    let result = exit.result();
+    let (K9sExit::Exited(_), Some(reason), Err(failed)) = (exit, exit.reason(), &result) else {
+        return result;
     };
+    wait_for_a_key(out, keys, &reason)
+        .map_err(|held| io::Error::other(format!("{failed}; {held}")))
+        .and(result)
+}
+
+fn wait_for_a_key(
+    out: &mut impl Write,
+    keys: &mut impl EventSource,
+    reason: &str,
+) -> io::Result<()> {
     while keys.poll(Duration::ZERO)? {
         keys.read()?;
     }
@@ -269,9 +281,11 @@ pub fn hold_after_k9s(
         if let Event::Key(key) = keys.read()?
             && key.is_press()
         {
-            return Ok(());
+            break;
         }
     }
+    write!(out, "\r")?;
+    execute!(out, Clear(ClearType::CurrentLine))
 }
 
 impl Opener for SystemOpener {
@@ -314,12 +328,9 @@ impl Opener for SystemOpener {
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
-        let ran = ran.and_then(|exit| {
-            let held = match raw {
-                Ok(()) => hold_after_k9s(&mut io::stdout(), &mut Crossterm, &exit),
-                Err(_) => Ok(()),
-            };
-            exit.result().and(held)
+        let ran = ran.and_then(|exit| match raw {
+            Ok(()) => hold_after_k9s(&mut io::stdout(), &mut Crossterm, &exit),
+            Err(_) => exit.result(),
         });
         let screen = take_back(&mut io::stdout(), shell_cursor);
         drop(ignored);

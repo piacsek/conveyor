@@ -150,28 +150,30 @@ fn a_failing_k9s_holds_its_output_until_a_key_typed_after_the_prompt() {
     );
     let mut out = Vec::new();
 
-    hold_after_k9s(&mut out, &mut keys, &K9sExit::Exited(3)).unwrap();
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Exited(3));
 
     assert_eq!(
+        held.unwrap_err().to_string(),
+        "k9s exited with 3 (see its log: k9s info)"
+    );
+    assert_eq!(
         String::from_utf8(out).unwrap(),
-        "\r\nk9s exited with 3: press any key to go back"
+        "\r\nk9s exited with 3: press any key to go back\r\x1b[2K"
     );
     assert_eq!(keys.after.len(), 1);
     assert_eq!(keys.after[0], press('y'));
 }
 
 #[test]
-fn a_k9s_stopped_by_a_signal_holds_with_its_own_line() {
+fn a_k9s_stopped_by_a_signal_is_not_held() {
     let mut keys = Keys::new(vec![], vec![press('x')]);
     let mut out = Vec::new();
 
-    hold_after_k9s(&mut out, &mut keys, &K9sExit::Stopped).unwrap();
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Stopped);
 
-    assert_eq!(
-        String::from_utf8(out).unwrap(),
-        "\r\nk9s stopped by a signal: press any key to go back"
-    );
-    assert!(keys.after.is_empty());
+    assert_eq!(held.unwrap_err().to_string(), "k9s stopped by a signal");
+    assert!(out.is_empty());
+    assert_eq!(keys.after.len(), 1);
 }
 
 #[test]
@@ -179,20 +181,24 @@ fn a_k9s_that_quits_cleanly_is_not_held() {
     let mut keys = Keys::new(vec![], vec![press('x')]);
     let mut out = Vec::new();
 
-    hold_after_k9s(&mut out, &mut keys, &K9sExit::Quit).unwrap();
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Quit);
 
+    assert!(held.is_ok());
     assert!(out.is_empty());
     assert_eq!(keys.after.len(), 1);
 }
 
 #[test]
-fn a_terminal_that_stops_answering_ends_the_hold() {
+fn a_terminal_that_stops_answering_ends_the_hold_and_says_so_after_the_exit() {
     let mut keys = Keys::new(vec![], vec![]);
     let mut out = Vec::new();
 
     let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Exited(1));
 
-    assert!(held.is_err());
+    assert_eq!(
+        held.unwrap_err().to_string(),
+        "k9s exited with 1 (see its log: k9s info); no terminal"
+    );
 }
 
 #[test]

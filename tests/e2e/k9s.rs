@@ -73,9 +73,7 @@ fn a_k9s_killed_in_raw_mode_leaves_the_shell_cooked_after_conveyor_quits() {
     server.wait_for_screen("Deployed api (2)");
 
     server.send_keys(&["l", "l", "l", "S", "k"]);
-    server.wait_for_screen("k9s stopped by a signal: press any key to go back");
-    server.send_keys(&["x"]);
-    server.wait_for_screen("Deployed api (2)");
+    server.wait_for_screen("k9s stopped by a signal");
     server.send_keys(&["q"]);
     let modes = wait_for_file_line(&stty, "icanon");
     let words: Vec<&str> = modes.split_whitespace().collect();
@@ -143,11 +141,9 @@ fn ctrl_c_while_k9s_starts_stops_k9s_and_leaves_conveyor_running() {
     server.send_keys(&["l", "l", "l", "S", "k"]);
     server.wait_for_screen("K9S IS STARTING");
     server.send_keys(&["C-c"]);
-    server.wait_for_screen("k9s stopped by a signal: press any key to go back");
-    server.send_keys(&["x"]);
-    let screen = server.wait_for_screen("Deployed api (2)");
+    let screen = server.wait_for_screen("k9s stopped by a signal");
 
-    assert!(screen.contains("k9s stopped by a signal"), "{screen}");
+    assert!(screen.contains("Deployed api (2)"), "{screen}");
     assert!(!screen.contains("press any key"), "{screen}");
 }
 

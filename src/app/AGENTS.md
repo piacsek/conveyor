@@ -312,11 +312,11 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
   kubeconfig) under `sources::spawning()` with stdin, stdout and stderr inherited, puts the saved
-  mode back, enters raw mode; when k9s exited non-zero or by a signal, `open::hold_after_k9s` drops
-  the keys already typed, writes `k9s exited with <code>: press any key to go back` (or `k9s stopped
-  by a signal: …`) after k9s's output and waits for one key press, so the reason k9s wrote stays
-  readable (redirecting k9s's stderr would hide the prompts of the credential helpers and plugins
-  it starts); then it moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
+  mode back, enters raw mode; when k9s exited non-zero, `open::hold_after_k9s` drops the keys
+  already typed, writes `k9s exited with <code>: press any key to go back` after k9s's output, waits
+  for one key press and clears that line, so the reason k9s wrote stays readable (redirecting k9s's
+  stderr would hide the prompts of the credential helpers and plugins it starts; a signal exit is
+  not held, since it is usually the user's own Ctrl-C); then it moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
   saved) and enters the alternate screen (k9s
   left it as it quit, or never entered it) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
