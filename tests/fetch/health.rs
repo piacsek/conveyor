@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -270,6 +270,42 @@ fn the_worker_keeps_the_months_it_read_whole() {
     );
 
     assert!(dir.path().join("acme/webapp/2026-12.json").exists());
+}
+
+#[test]
+fn the_reading_is_shown_before_the_worker_looks_for_pull_requests_updated_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let shown = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&shown);
+    let shown_first = Arc::new(Mutex::new(None));
+    let first = Arc::clone(&shown_first);
+    let gh = Searches::new(move |q, _| {
+        if q.contains("updated:>=2027-01-15T08:00:00+00:00") {
+            *first.lock().unwrap() = Some(seen.load(Ordering::SeqCst));
+        }
+        Ok(page(1, None, &[1]))
+    });
+    let last_year = health_key(Period::LastYear, at(1_767_225_600));
+    let latest = Mutex::new(Some(last_year.clone()));
+
+    let input = read_health(
+        &gh,
+        last_year.clone(),
+        0,
+        &Pacing {
+            cache: Some(&cache),
+            ..pacing(&latest, &Mutex::default())
+        },
+        &|input| {
+            if matches!(input, Input::Health(_, News::Read(Ok(_)))) {
+                shown.store(true, Ordering::SeqCst);
+            }
+        },
+    );
+
+    assert_eq!(*shown_first.lock().unwrap(), Some(true));
+    assert_eq!(input, Input::Health(last_year, News::Kept));
 }
 
 #[test]

@@ -130,7 +130,7 @@ fn a_file_of_another_version_is_ignored() {
     let file = dir.path().join("acme/webapp/2027-02.json");
     let older = fs::read_to_string(&file)
         .unwrap()
-        .replace("\"version\":1", "\"version\":0");
+        .replace("\"version\":2", "\"version\":1");
     fs::write(&file, older).unwrap();
 
     assert_eq!(cache.load("acme/webapp", february()), None);

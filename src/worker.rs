@@ -11,7 +11,7 @@ use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
 use crate::sources::health::{Pace, RateLimit, Search};
-use crate::sources::health_cache::{HealthCache, read_cached};
+use crate::sources::health_cache::{Cached, HealthCache, read_cached};
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -143,6 +143,18 @@ pub fn read_health(
     pacing: &Pacing,
     report: &dyn Fn(Input),
 ) -> Input {
+    let still_latest = || {
+        pacing
+            .latest
+            .lock()
+            .is_ok_and(|newest| newest.as_ref() == Some(&key))
+    };
+    let pace = Pace {
+        still_latest: &still_latest,
+        wait: pacing.wait,
+        now: pacing.now,
+        rate_limit: pacing.rate_limit,
+    };
     let result = read_cached(
         gh,
         pacing.cache,
@@ -152,22 +164,20 @@ pub fn read_health(
             until: key.until(offset_secs),
             now: (pacing.now)(),
         },
-        &Pace {
-            still_latest: &|| {
-                pacing
-                    .latest
-                    .lock()
-                    .is_ok_and(|newest| newest.as_ref() == Some(&key))
-            },
-            wait: pacing.wait,
-            now: pacing.now,
-            rate_limit: pacing.rate_limit,
-        },
+        &pace,
         &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
     );
     match result {
-        Ok(Some(pulls)) => Input::Health(key, News::Read(Ok(pulls))),
-        Ok(None) => Input::Health(key, News::Abandoned),
-        Err(failure) => Input::Health(key, News::Read(Err(failure))),
+        Ok(Some(Cached { pulls, keep: None })) => Input::Health(key.clone(), News::Read(Ok(pulls))),
+        Ok(Some(Cached {
+            pulls,
+            keep: Some(keep),
+        })) => {
+            report(Input::Health(key.clone(), News::Read(Ok(pulls))));
+            keep.write(gh, &pace);
+            Input::Health(key.clone(), News::Kept)
+        }
+        Ok(None) => Input::Health(key.clone(), News::Abandoned),
+        Err(failure) => Input::Health(key.clone(), News::Read(Err(failure))),
     }
 }

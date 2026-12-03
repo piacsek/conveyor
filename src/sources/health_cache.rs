@@ -14,7 +14,7 @@ use crate::sources::failure::Failure;
 use crate::sources::github::Github;
 use crate::sources::health::{Pace, Progress, Search, fetch_health};
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const MARGIN: Duration = Duration::from_secs(24 * 3600);
 
 pub fn root(xdg_cache_home: Option<PathBuf>, home: &Path) -> Option<PathBuf> {
@@ -174,10 +174,8 @@ impl HealthCache {
         let pulls = pulls
             .iter()
             .filter_map(|pull| {
-                let events: Vec<Stamp> = pull
-                    .events
-                    .iter()
-                    .filter(|event| month.holds(event.at))
+                let events: Vec<Stamp> = kept_in(month, &pull.events)
+                    .into_iter()
                     .map(|event| Stamp {
                         kind: event.kind.into(),
                         at: DateTime::<Utc>::from(event.at)
@@ -235,6 +233,29 @@ impl HealthCache {
     }
 }
 
+fn kept_in(month: Month, events: &[Event]) -> Vec<&Event> {
+    let mut kept: Vec<&Event> = Vec::new();
+    for (i, event) in events.iter().enumerate() {
+        if !month.holds(event.at) {
+            continue;
+        }
+        kept.push(event);
+        if event.kind != EventKind::Kicked {
+            continue;
+        }
+        let next = events[i + 1..]
+            .iter()
+            .find(|after| matches!(after.kind, EventKind::Merged | EventKind::Pushed))
+            .filter(|after| !month.holds(after.at));
+        if let Some(next) = next
+            && !kept.contains(&next)
+        {
+            kept.push(next);
+        }
+    }
+    kept
+}
+
 fn link(repo: &str, number: u64) -> String {
     format!("https://github.com/{repo}/pull/{number}")
 }
@@ -245,10 +266,14 @@ pub fn read_cached(
     search: &Search,
     pace: &Pace,
     progress: &mut dyn FnMut(Progress),
-) -> Result<Option<Vec<Pull>>, Failure> {
+) -> Result<Option<Cached>, Failure> {
     let Some(cache) = cache else {
-        return fetch_health(gh, search, pace, progress)
-            .map(|found| found.map(|found| found.pulls));
+        return fetch_health(gh, search, pace, progress).map(|found| {
+            found.map(|found| Cached {
+                pulls: found.pulls,
+                keep: None,
+            })
+        });
     };
     let repo = search.repo;
     let closed = |month: Month| month.end() + MARGIN <= search.now;
@@ -264,7 +289,10 @@ pub fn read_cached(
         month = month.next();
     }
     if month.start() >= end {
-        return Ok(Some(merge(pulls, Vec::new())));
+        return Ok(Some(Cached {
+            pulls: merge(pulls, Vec::new()),
+            keep: None,
+        }));
     }
     let from = if month == first && !closed(month) {
         search.since
@@ -281,50 +309,63 @@ pub fn read_cached(
         until,
         now: search.now,
     };
-    let mut last = Progress {
-        done: 0,
-        total: 0,
-        waiting: false,
-    };
-    let Some(found) = fetch_health(gh, &live, pace, &mut |step| {
-        last = step;
-        progress(step);
-    })?
-    else {
+    let Some(found) = fetch_health(gh, &live, pace, progress)? else {
         return Ok(None);
     };
     let months: Vec<Month> =
         std::iter::successors(Some(Month::of(from)), |month| Some(month.next()))
             .take_while(|month| closed(*month) && until.is_none_or(|until| month.end() <= until))
             .collect();
-    if !found.whole || months.is_empty() {
-        return Ok(Some(merge(pulls, found.pulls)));
-    }
-    let moved = Search {
-        repo,
+    let read = merge(found.pulls, Vec::new());
+    let keep = (found.whole && !months.is_empty()).then(|| Keep {
+        cache: cache.clone(),
+        repo: repo.to_string(),
         since: search.now,
         until,
-        now: (pace.now)(),
-    };
-    let caught = fetch_health(gh, &moved, pace, &mut |step| {
-        progress(Progress {
-            done: last.done + step.done,
-            total: last.done + step.total,
-            waiting: step.waiting,
-        });
+        months,
+        read: read.clone(),
     });
-    let read = merge(found.pulls, Vec::new());
-    let read = match caught {
-        Ok(Some(caught)) if caught.whole => {
-            let read = merge(read, caught.pulls);
-            for month in months {
-                cache.store(repo, month, &read);
-            }
-            read
+    Ok(Some(Cached {
+        pulls: merge(pulls, read),
+        keep,
+    }))
+}
+
+#[derive(Debug)]
+pub struct Cached {
+    pub pulls: Vec<Pull>,
+    pub keep: Option<Keep>,
+}
+
+#[derive(Debug)]
+pub struct Keep {
+    cache: HealthCache,
+    repo: String,
+    since: SystemTime,
+    until: Option<SystemTime>,
+    months: Vec<Month>,
+    read: Vec<Pull>,
+}
+
+impl Keep {
+    pub fn write(self, gh: &(impl Github + Sync), pace: &Pace) {
+        let moved = Search {
+            repo: &self.repo,
+            since: self.since,
+            until: self.until,
+            now: (pace.now)(),
+        };
+        let Ok(Some(caught)) = fetch_health(gh, &moved, pace, &mut |_| {}) else {
+            return;
+        };
+        if !caught.whole {
+            return;
         }
-        _ => read,
-    };
-    Ok(Some(merge(pulls, read)))
+        let read = merge(self.read, caught.pulls);
+        for month in self.months {
+            self.cache.store(&self.repo, month, &read);
+        }
+    }
 }
 
 fn merge(cached: Vec<Pull>, live: Vec<Pull>) -> Vec<Pull> {

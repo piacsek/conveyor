@@ -38,9 +38,11 @@ fn a_period_takes_its_ended_months_from_disk_and_asks_github_only_for_the_rest()
     .unwrap()
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 1);
     assert_eq!(
-        gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00".to_string()]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00"
     );
     assert_eq!(pulls.len(), 2);
     assert_eq!(pulls[0].number, 7);
@@ -147,9 +149,11 @@ fn a_month_that_ended_less_than_a_day_ago_is_asked_of_github_even_when_on_disk()
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 1);
     assert_eq!(
-        gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00".to_string()]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00"
     );
 }
 
@@ -172,9 +176,11 @@ fn a_month_that_ended_a_full_day_ago_is_read_from_disk() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 1);
     assert_eq!(
-        gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00".to_string()]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00"
     );
 }
 
@@ -192,12 +198,15 @@ fn a_period_starting_inside_an_ended_utc_month_reads_that_month_whole() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 2);
     assert_eq!(
-        gh.queries(),
-        vec![
-            "repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00".to_string(),
-            "repo:acme/webapp is:pr updated:>=2027-05-10T00:00:00+00:00".to_string()
-        ]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00"
+    );
+    assert_eq!(
+        queries[1],
+        "repo:acme/webapp is:pr updated:>=2027-05-10T00:00:00+00:00"
     );
     assert_eq!(
         cache
@@ -239,9 +248,11 @@ fn a_period_starting_inside_an_ended_utc_month_reuses_it_next_time() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 1);
     assert_eq!(
-        gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-05-01T00:00:00+00:00".to_string()]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-05-01T00:00:00+00:00"
     );
 }
 
@@ -259,9 +270,11 @@ fn a_period_starting_inside_a_month_still_running_is_searched_from_its_start() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 1);
     assert_eq!(
-        gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-05-09T22:00:00+00:00".to_string()]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-05-09T22:00:00+00:00"
     );
 }
 
@@ -279,12 +292,15 @@ fn a_closed_period_ending_inside_a_utc_month_reads_that_month_whole() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 2);
     assert_eq!(
-        gh.queries(),
-        vec![
-            "repo:acme/webapp is:pr updated:>=2025-12-01T00:00:00+00:00 created:<=2027-01-01T00:00:00+00:00".to_string(),
-            "repo:acme/webapp is:pr updated:>=2027-01-15T08:00:00+00:00 created:<=2027-01-01T00:00:00+00:00".to_string()
-        ]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2025-12-01T00:00:00+00:00 created:<=2027-01-01T00:00:00+00:00"
+    );
+    assert_eq!(
+        queries[1],
+        "repo:acme/webapp is:pr updated:>=2027-01-15T08:00:00+00:00 created:<=2027-01-01T00:00:00+00:00"
     );
     assert_eq!(
         cache
@@ -486,7 +502,7 @@ fn a_file_of_another_version_is_read_again_and_rewritten() {
     let file = dir.path().join("acme/webapp/2027-02.json");
     let older = fs::read_to_string(&file)
         .unwrap()
-        .replace("\"version\":1", "\"version\":0");
+        .replace("\"version\":2", "\"version\":1");
     fs::write(&file, older).unwrap();
     let gh = answering(&[(7, &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")])]);
 
@@ -499,12 +515,15 @@ fn a_file_of_another_version_is_read_again_and_rewritten() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 2);
     assert_eq!(
-        gh.queries(),
-        vec![
-            "repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00".to_string(),
-            "repo:acme/webapp is:pr updated:>=2027-03-10T00:00:00+00:00".to_string()
-        ]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00"
+    );
+    assert_eq!(
+        queries[1],
+        "repo:acme/webapp is:pr updated:>=2027-03-10T00:00:00+00:00"
     );
     assert_eq!(
         cache
@@ -528,19 +547,21 @@ fn without_a_cache_a_period_is_searched_from_its_own_start() {
     )
     .unwrap();
 
+    let queries = gh.queries();
+    assert_eq!(queries.len(), 1);
     assert_eq!(
-        gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-03-31T22:00:00+00:00".to_string()]
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-03-31T22:00:00+00:00"
     );
 }
 
-fn cache() -> (TempDir, HealthCache) {
+pub fn cache() -> (TempDir, HealthCache) {
     let dir = tempfile::tempdir().unwrap();
     let cache = HealthCache::new(dir.path().to_path_buf());
     (dir, cache)
 }
 
-fn read(
+pub fn read(
     gh: &Searches,
     cache: Option<&HealthCache>,
     since: &str,
@@ -559,7 +580,13 @@ fn read_pacing(
     still_latest: &(dyn Fn() -> bool + Sync),
 ) -> Result<Option<Vec<Pull>>, Failure> {
     let now = time(now);
-    read_cached(
+    let pace = Pace {
+        still_latest,
+        wait: &|_| {},
+        now: &|| now,
+        rate_limit: &Mutex::default(),
+    };
+    let cached = read_cached(
         gh,
         cache,
         &Search {
@@ -568,21 +595,22 @@ fn read_pacing(
             until: until.map(time),
             now,
         },
-        &Pace {
-            still_latest,
-            wait: &|_| {},
-            now: &|| now,
-            rate_limit: &Mutex::default(),
-        },
+        &pace,
         &mut |_| {},
-    )
+    )?;
+    Ok(cached.map(|cached| {
+        if let Some(keep) = cached.keep {
+            keep.write(gh, &pace);
+        }
+        cached.pulls
+    }))
 }
 
-fn answering(pulls: &'static [(u64, &'static [(&'static str, &'static str)])]) -> Searches {
+pub fn answering(pulls: &'static [(u64, &'static [(&'static str, &'static str)])]) -> Searches {
     Searches::new(move |_, _| Ok(events_page(pulls)))
 }
 
-fn events_page(pulls: &[(u64, &[(&str, &str)])]) -> Value {
+pub fn events_page(pulls: &[(u64, &[(&str, &str)])]) -> Value {
     let nodes: Vec<Value> = pulls
         .iter()
         .map(|(number, events)| {
@@ -602,11 +630,11 @@ fn search(count: u64, after: Option<&str>, numbers: &[u64]) -> Value {
     crate::health_fake::page(count, after, numbers)
 }
 
-fn time(at: &str) -> SystemTime {
+pub fn time(at: &str) -> SystemTime {
     parse_timestamp(at).unwrap()
 }
 
-fn month(at: &str) -> Month {
+pub fn month(at: &str) -> Month {
     Month::of(time(at))
 }
 

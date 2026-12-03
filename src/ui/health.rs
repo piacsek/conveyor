@@ -39,7 +39,7 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
     let height = usize::from(inner.height);
     let hint: Vec<Line> = if view.asking {
         let question = format!(
-            "re-read {} from GitHub, dropping its cached months? y/n",
+            "y/n: re-read {} from GitHub, dropping its cached months?",
             view.key.period.label()
         );
         wrap(&question, width, 2)

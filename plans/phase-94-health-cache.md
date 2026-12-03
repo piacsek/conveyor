@@ -58,10 +58,14 @@ Decided by the builder:
    and sorted, so a kick in a cached month and its merge in the live part still count as merged
    unchanged. A cached pull request's link is `https://github.com/<owner>/<repo>/pull/<N>`, as
    `model::builds` builds one; a live one keeps GitHub's.
-7. **The file** is `{"version": 1, "pulls": [{"number": N, "events": [{"kind": "kicked", "at":
-   "<RFC 3339>"}]}]}`. `VERSION` is bumped by hand with any change to the health query or its
-   parser; a file of another version is ignored and read again from GitHub, which rewrites it.
-8. **`R`** shows the question in place of the hint line, not dimmed; `y` deletes the files of
+7. **The file** is `{"version": 2, "pulls": [{"number": N, "events": [{"kind": "kicked", "at":
+   "<RFC 3339>"}]}]}`. `VERSION` is bumped by hand with any change to the health query, its
+   parser or what a file keeps; a file of another version is ignored and read again from GitHub,
+   which rewrites it. Besides its own events, a month keeps, for each kick in it, the pull
+   request's first merge or push after the kick even when it falls in a later month, so "merged
+   unchanged" reads the same from disk as live (review round 2, `VERSION` 2).
+8. **`R`** shows `y/n: re-read <period> from GitHub, dropping its cached months?` in place of
+   the hint line, not dimmed, the keys first so a narrow popup never cuts them (review round 2); `y` deletes the files of
    every UTC month the period overlaps and reads it (`Request::RereadHealth`), any other key
    cancels and does nothing else. `R` does nothing while the period is reading, as `r`. The files
    are deleted by `main` before the request reaches the health worker.
@@ -70,6 +74,9 @@ Decided by the builder:
 10. Accepted (from the issue): a pull request deleted, or a repository transferred, after its
     month was written still counts there. At a negative UTC offset last year overlaps the first
     hours of this January, so in January and on 1 February it still asks GitHub for those hours.
+11. **The reading shows before the months are written** (review round 2): the worker sends
+   `News::Read` first, then runs the search for pull requests updated meanwhile and the writes
+   (`Keep::write`), and ends with `News::Kept`, which the app ignores.
 
 ## Design
 
@@ -160,3 +167,5 @@ flowchart LR
 - `review-loop` round 1 found that a pull request moving between search windows mid-reading
   would be missing from a month written for good, and that last year's rounded bound read every
   pull request created in a January still running → code
+- `review-loop` round 2 found that a month file dropped the merge after a kick when it fell in the
+  next month, and that a whole reading waited for its second search before it showed → code

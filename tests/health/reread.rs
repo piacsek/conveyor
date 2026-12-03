@@ -2,9 +2,9 @@ use conveyor::app::{Mode, Request};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{count, last_year, opened, read, read_today, rights, today};
-use crate::support::key;
+use crate::support::{Harness, entry, key, queue};
 
-const QUESTION: &str = "re-read today from GitHub, dropping its cached months? y/n";
+const QUESTION: &str = "y/n: re-read today from GitHub, dropping its cached months?";
 
 #[test]
 fn the_hint_line_shows_r_for_re_read() {
@@ -24,6 +24,21 @@ fn capital_r_asks_before_dropping_the_cached_months() {
 }
 
 #[test]
+fn a_narrow_popup_never_cuts_the_keys_of_the_question() {
+    let mut h = Harness::with_size(30, 34);
+    h.run(vec![
+        queue(vec![entry(1, 12, "alice", "Retry webhooks")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+        key(KeyCode::Char('R')),
+    ])
+    .unwrap();
+
+    assert!(h.screen().contains("y/n:"), "{}", h.screen());
+}
+
+#[test]
 fn capital_r_names_the_period_on_screen() {
     let mut h = read_today();
     h.run(rights(5)).unwrap();
@@ -33,7 +48,7 @@ fn capital_r_names_the_period_on_screen() {
 
     assert!(
         h.screen()
-            .contains("re-read last year from GitHub, dropping its cached months? y/n"),
+            .contains("y/n: re-read last year from GitHub, dropping its cached months?"),
         "{}",
         h.screen()
     );

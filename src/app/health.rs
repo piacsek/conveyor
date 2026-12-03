@@ -28,6 +28,7 @@ pub enum News {
     Progress(Progress),
     Read(Result<Vec<Pull>, Failure>),
     Abandoned,
+    Kept,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +148,7 @@ impl App {
             News::Read(Err(failure)) => {
                 self.health.insert(key, Reading::Failed(failure));
             }
+            News::Kept => {}
             News::Abandoned => {
                 if !matches!(self.health.get(&key), Some(Reading::Loading { .. })) {
                     return None;

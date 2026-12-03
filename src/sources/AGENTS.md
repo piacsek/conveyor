@@ -259,7 +259,10 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   the cap at a minute) writes every closed month it covered from its first second, events kept
   by their own time, after one more whole search for `updated:>=<the reading's start>` is merged
   in, since a pull request updated while the windows were read can move into a window already
-  read; that search failing writes nothing. Cached and live pull requests merge by number,
+  read; that search failing writes nothing. The worker shows the reading (`News::Read`) before
+  that search and the writes (`Keep::write`), then sends `News::Kept`. A month also keeps, for
+  each kick in it, the pull request's first merge or push after it, even in a later month, so
+  "merged unchanged" reads the same from disk. Cached and live pull requests merge by number,
   events deduplicated. A file names `VERSION`: bump it with any change to the health query or
   its parser, since a file of another version is ignored, never mixed in. A file that does not
   load is read again from GitHub; a write that fails is a no-op. `R` deletes the files of every
