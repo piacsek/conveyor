@@ -252,11 +252,17 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   never force-pushes and ends with the mark `behind its base; update the branch`, as the dialog says (no retry left:
   `behind its base; <the retries reason>`). Every answer to its update quiets it for
   `FOLLOW_UP`, so a result fetched before the answer sends no second update, and `Updated` or a
-  timeout asks `RefreshOnce` for a hidden watch tab. `Updated`, its own or one sent by hand while the watch has nothing in flight, sets
+  timeout asks `RefreshOnce` for a hidden watch tab. `already up-to-date` gives the retry back
+  and sends no update on that head until its merge state leaves `BEHIND` (`Watch::up_to_date`),
+  since GitHub's merge state can lag. A new head shown while its own or a hand update is still
+  in flight is adopted at once (`Watch::moved` keeps the later `Updated` from pinning again).
+  `Updated`, its own or one sent by hand while the watch has nothing in flight, sets
   `Watch::repin`: it waits until a result shows a new head and moves its pin there (a push by
   someone else in that window is adopted too, `docs/known-limits.md`); a timed-out update sets
-  `Watch::adopt`, which adopts the next new head without waiting, until the watch's next write;
-  any other head change ends it. A head it moved to is not merged before it reports a check
+  `Watch::adopt` (a hand one too), which adopts the next new head without waiting, until the
+  watch's next write;
+  any other head change ends it. A head it moved to is not merged before it reports a check or,
+  on a repository with no checks, before a second result after `FOLLOW_UP` still shows none
   (`Watch::unchecked`), since right after an update GitHub may list none yet. The update half
   lives in `src/app/actions/watch/update.rs`. Conflicts end it with
   the update's own mark (`has conflicts with its base`), another refusal with `its update
