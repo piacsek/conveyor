@@ -3,7 +3,6 @@ use std::time::{Duration, SystemTime};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
-use crate::config::UpdateMethod;
 use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
     CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
@@ -11,8 +10,6 @@ use crate::model::prs::{
 use crate::sources::failure::FailureKind;
 
 use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
-
-mod update;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -39,14 +36,7 @@ pub struct Watch {
     seen: Option<Event>,
     wrote: bool,
     behind: bool,
-    repin: bool,
     left: bool,
-    unchecked: u8,
-    adopt: bool,
-    moved: bool,
-    up_to_date: bool,
-    checks_due: Option<SystemTime>,
-    refunded: bool,
     merged: bool,
     failed_reads: u8,
 }
@@ -62,17 +52,10 @@ enum Verdict {
     },
     End(String, bool),
     Merged,
-    Update,
     Left,
 }
 
-fn verdict(
-    watch: &Watch,
-    pr: Option<&PullRequest>,
-    busy: bool,
-    budget: u32,
-    update: UpdateMethod,
-) -> Verdict {
+fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
     let Some(pr) = pr else {
         return Verdict::Left;
     };
@@ -94,7 +77,6 @@ fn verdict(
         }
         PrState::Open
             if busy
-                || (watch.unchecked > 0 && checks.is_empty())
                 || pr.checks == CheckState::Pending
                 || has(CheckConclusion::Pending)
                 || checks.iter().any(|check| {
@@ -115,7 +97,7 @@ fn verdict(
                 Verdict::Rerun(runs)
             }
         }
-        PrState::Open => settle(watch, pr, budget, update),
+        PrState::Open => settle(watch, pr, budget),
     }
 }
 
@@ -132,7 +114,7 @@ fn queueable_behind(pr: &PullRequest) -> bool {
         && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
 }
 
-fn updatable_behind(pr: &PullRequest) -> bool {
+fn behind_on_a_plain_base(pr: &PullRequest) -> bool {
     pr.merge_state == MergeState::Behind
         && !pr.merge_queue_enabled
         && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
@@ -148,7 +130,7 @@ fn out_of_retries(budget: u32) -> String {
     }
 }
 
-fn settle(watch: &Watch, pr: &PullRequest, budget: u32, update: UpdateMethod) -> Verdict {
+fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
     let queue = pr.merge_queue_enabled;
     let news = pr
         .queue_event
@@ -172,14 +154,9 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32, update: UpdateMethod) ->
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
-        None if updatable_behind(pr) && watch.up_to_date => Verdict::Wait,
-        None if updatable_behind(pr) && update == UpdateMethod::Rebase => {
+        None if behind_on_a_plain_base(pr) => {
             Verdict::End("behind its base; update the branch".to_string(), true)
         }
-        None if updatable_behind(pr) && watch.retries >= budget => {
-            Verdict::End(format!("behind its base; {}", out_of_retries(budget)), true)
-        }
-        None if updatable_behind(pr) => Verdict::Update,
         None if !ready => Verdict::Wait,
         None => write(watch.wrote),
     }
@@ -243,14 +220,7 @@ impl App {
             seen,
             wrote: false,
             behind: false,
-            repin: false,
             left: false,
-            unchecked: 0,
-            adopt: false,
-            moved: false,
-            up_to_date: false,
-            checks_due: None,
-            refunded: false,
             merged: false,
             failed_reads: 0,
         });
@@ -287,8 +257,6 @@ impl App {
 
     pub(in crate::app) fn judge_watches(&mut self, tab: usize) {
         let budget = self.config.prs.watch_retries;
-        let update = self.config.prs.update_method;
-        self.repin_watches(tab);
         let verdicts: Vec<(u64, Verdict)> = self
             .watches
             .iter()
@@ -312,9 +280,8 @@ impl App {
                         .iter()
                         .any(|(landing, _, _)| *landing == key)
                     || watch.sent.is_some()
-                    || watch.repin
                     || self.write_on(Stage::Prs, key).is_some();
-                (key, verdict(watch, pr, busy, budget, update))
+                (key, verdict(watch, pr, busy, budget))
             })
             .collect();
         for (key, verdict) in verdicts {
@@ -335,7 +302,6 @@ impl App {
                 } => self.watch_merge(key, node_id, queue, paid, behind),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
                 Verdict::Merged => self.watch_merged(key),
-                Verdict::Update => self.watch_update(key),
                 Verdict::Left => self.watch_left(key),
             }
         }
@@ -360,7 +326,6 @@ impl App {
             tab,
         };
         watch.retries += 1;
-        watch.adopt = false;
         watch.sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(Request::Rerun { repo, run_ids });
@@ -378,7 +343,6 @@ impl App {
             self.watches[index].retries += 1;
         }
         self.watches[index].wrote = true;
-        self.watches[index].adopt = false;
         self.watches[index].behind = behind;
         let target = self.watches[index].target.clone();
         let tab = self.watches[index].tab;

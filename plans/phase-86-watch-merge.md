@@ -39,8 +39,8 @@ sweep of phases 83 to 84 goes to the next phase started after phase 84 merges.
 
 #197 later took GitHub's auto-merge out of the watch: `y` enables nothing, a green and mergeable
 pull request is merged or enqueued whatever auto-merge reads, merged by any route ends the watch
-with `#N merged`, and on a base without a merge queue a behind branch is updated with the merge
-method. The items and rows below that it changed say so; its states are in
+with `#N merged`, and on a base without a merge queue a behind pull request ends the watch with
+a mark asking for an update. The items and rows below that it changed say so; its states are in
 [plans/unphased.md](unphased.md) (#197).
 
 Given by the orchestrator:
@@ -150,7 +150,7 @@ written there.
 | Green (or no checks), no news, no queue on the base, auto-merge on | waits; GitHub merges it (#197: merges as with auto-merge off) | eye; `✓` |
 | Green, no news, mergeable (`CLEAN`/`HAS_HOOKS`/`UNSTABLE`), no queue on the base, auto-merge off | sends the merge, `--match-head-commit` the watched head: free the first time, a retry after | spinner and `merging…`; footer `merging #N…` |
 | Green, no news, mergeable, a queue on the base, not queued, auto-merge on or off | sends `enqueuePullRequest` pinned to the watched head: free the first time, a retry after | spinner and `adding to the merge queue…` |
-| Green, not mergeable (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits (#197: `BEHIND` on a base without a merge queue updates the branch) | eye; `✓` |
+| Green, not mergeable (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits (#197: `BEHIND` on a base without a merge queue ends with a mark asking for an update) | eye; `✓` |
 | A write is due with no retry left | ends | `! watch failed: no retries left after N tries` (`retries are off (prs.watch_retries = 0)`); footer the same reason |
 | Failing checks, rerunnable, no retry left (was: `still failing after N reruns`, `reruns are off …`) | ends | the same reason as the row above |
 | The watch's merge went through | ends | footer `#N merged by its watch` |

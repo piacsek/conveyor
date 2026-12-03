@@ -76,14 +76,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             .pull()
             .map(|(repo, number)| app.prs.label(repo, number))
             .unwrap_or_default();
-        draw_confirm(
-            frame,
-            whole,
-            pending,
-            &label,
-            app.config.prs.watch_retries,
-            app.config.prs.update_method,
-        );
+        draw_confirm(frame, whole, pending, &label, app.config.prs.watch_retries);
     }
     if let Mode::Manage(menu) = &app.mode {
         draw_manage(frame, whole, menu);

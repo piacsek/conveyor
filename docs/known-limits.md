@@ -87,9 +87,6 @@ still report one as must when it shows new impact.
 - **A watch does not wait out requirements GitHub hides behind `BEHIND`**: on a merge-queue base
   it enqueues an approved `BEHIND` pull request and, when GitHub refuses, ends naming GitHub's
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
-- **A watch that updated a behind branch adopts the next new head it sees**, even one someone
-  else pushed in that window, since telling them apart needs the head's parents and #197 accepts
-  it (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #197).
 - **A watch merges with `prs.merge_method` even where someone turned auto-merge on by hand with
   another method**, since the row does not carry the auto-merge method (#197).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a

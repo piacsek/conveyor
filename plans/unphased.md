@@ -110,37 +110,25 @@ from their fragment.
 - A watched pull request merges without GitHub's auto-merge (#197 and #200, fragment
   `fix-197-watch-without-auto-merge.md`, `kind: fix`): `y` on `w` sends nothing, a green and
   mergeable pull request gets `m`'s write whatever auto-merge reads, a merge by any route ends
-  the watch as merged, and on a base without a merge queue the watch updates a behind branch
-  itself, with the merge method only. Why: auto-merge added states without adding anything, and
-  where it could not be turned on a green pull request behind its base waited forever. `a` in
-  the `S` popup stays, by hand. `gh pr merge` on a pull request it reads as merged exits 0 with
-  only a warning (gh v2.103.3 source, `mergeContext.merged`), so that answer reads as the
-  watch's own merge. A behind pull request is updated only when its `reviewDecision` is
-  `APPROVED` or empty, as #172 enqueues it, so a branch waiting on a review does not spend
-  retries. The `w` dialog says a watch may update a behind branch, and `prs.watch_retries` covers
-  updates too. The #172 table, extended (once green, not queued, nothing of the row in flight):
+  the watch as merged, and on a base without a merge queue a behind pull request ends the watch
+  with a mark asking for an update instead of waiting forever. Why: auto-merge added states
+  without adding anything, and where it could not be turned on a green pull request behind its
+  base waited silently. `a` in the `S` popup stays, by hand. The watch updating the branch itself
+  was split off to #216. `gh pr merge` on a pull request it reads as merged exits 0 with only a
+  warning (gh v2.103.3 source, `mergeContext.merged`), so that answer reads as the watch's own
+  merge. A behind pull request ends the watch only when its `reviewDecision` is `APPROVED` or
+  empty, as #172 enqueues it; one still waiting on a review waits. The #172 table, extended (once
+  green, not queued, nothing of the row in flight):
 
   | State | On a merge-queue base | On a plain base | Test in `tests/watch/` |
   | --- | --- | --- | --- |
   | `y` on `w`, auto-merge allowed or not, any merge state | watches; nothing sent (was: auto-merge enabled where allowed and not mergeable now) | the same | `merge.rs`: `starting_a_watch_sends_nothing_even_where_auto_merge_is_allowed`; `queue.rs`: the two `…turns_auto_merge_on` tests of #172, now `…sends_nothing_at_the_start` |
   | `CLEAN`, `HAS_HOOKS`, `UNSTABLE`, auto-merge on | enqueues (unchanged) | merges (was: waits for GitHub) | `merge.rs`: `with_auto_merge_on_the_watch_still_merges_itself` |
-  | `BEHIND`, review `APPROVED` or empty, `update_method = "merge"` | enqueues (#172, unchanged) | sends `u`'s update (`gh pr update-branch`), one retry each; no retry left ends with the mark `behind its base; no retries left after N tries` (`behind its base; retries are off (prs.watch_retries = 0)`) | `update.rs`: `a_behind_pull_request_on_a_plain_base_has_its_branch_updated` (replaces `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits`), `each_update_spends_a_retry`, `with_retries_off_a_behind_watch_ends_naming_why` |
-  | `BEHIND`, review `APPROVED` or empty, `update_method = "rebase"` | enqueues (unchanged) | ends; mark `! watch failed: behind its base; update the branch`; never force-pushes | `update.rs`: `with_rebase_updates_a_behind_watch_ends_with_a_mark` |
-  | `BEHIND`, review `REVIEW_REQUIRED` or unknown | waits | waits | `queue.rs` (unchanged), `update.rs`: `a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits` |
-  | The watch's update answered `PR branch updated` | | asks `RefreshOnce` for its tab when hidden; waits `FOLLOW_UP` and until a result of its tab shows a new head, then moves its pin there and judges it; a push by someone else in that window is adopted too (accepted) | `update.rs`: `an_updated_branch_moves_the_watch_to_its_new_head`, `a_result_fetched_before_the_update_answered_sends_nothing_more`, `the_first_result_right_after_an_update_is_not_judged`, `a_watch_s_update_on_a_hidden_tab_refreshes_that_tab_once` |
-  | The watch's update answered `PR branch already up-to-date` | | waits `FOLLOW_UP`; gives the retry back the first time on a head (a second one costs it); sends no update on that head until its merge state leaves `BEHIND` | `update.rs`: `an_up_to_date_branch_is_updated_again_once_its_merge_state_moves`, `a_second_up_to_date_answer_on_the_same_head_costs_its_retry`, `stale_behind_results_after_an_up_to_date_answer_send_nothing_and_cost_nothing`, `the_first_result_right_after_an_up_to_date_answer_sends_nothing_more` |
-  | The watch's update hit conflicts | | ends; the update's own mark `! update failed: has conflicts…`; footer `stopped watching #N: has conflicts with its base` | `update.rs`: `an_update_that_hits_conflicts_ends_the_watch` |
-  | The watch's update refused otherwise | | ends; the update's own mark; footer `stopped watching #N: its update failed` | `update.rs`: `an_update_refused_ends_the_watch_with_its_own_mark` |
-  | The watch's update timed out | | keeps watching; waits `FOLLOW_UP`; asks `RefreshOnce` for its tab when hidden; adopts the next new head (row below) | `update.rs`: `an_update_that_timed_out_keeps_watching`, `the_first_result_right_after_an_update_timed_out_sends_nothing_more`, `a_watch_s_update_timing_out_on_a_hidden_tab_refreshes_that_tab_once` |
-  | Any other new head | ends, `new commits were pushed` (unchanged) | the same | `judge.rs` (unchanged) |
+  | `BEHIND`, review `APPROVED` or empty | enqueues (#172, unchanged) | ends; mark `! watch failed: behind its base; update the branch`; nothing sent (was: waits forever) | `behind.rs`: `a_behind_pull_request_on_a_plain_base_ends_the_watch_asking_for_an_update` (replaces `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits`) |
+  | `BEHIND`, review `REVIEW_REQUIRED` or unknown | waits | waits | `queue.rs` (unchanged), `behind.rs`: `a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits` |
   | A result reads `MERGED` (its own write, auto-merge, the web, anyone) | ends; footer `#N merged`; no mark (was: `stopped watching #N: it was merged`); only a tab whose query keeps merged pull requests shows this | the same | `judge.rs`: `a_merged_pull_request_ends_the_watch` |
+  | A result reads `MERGED` while the watch's own merge is in flight | (an enqueue in flight: ends at once) | ends when that merge answers; the footer keeps `#N merged` | `merge.rs`: `the_watch_s_merge_answering_after_a_result_read_merged_keeps_saying_merged` |
   | Gone from its tab (the default query is `is:open`) | reads `gh pr view --json state` once: `MERGED` ends with `#N merged`, no mark; `CLOSED`, `OPEN` or a second failed read ends with `it left My PRs` (was: that, at once); a first failed read asks again on the next result | the same | `left.rs` |
-  | A head the watch moved to after its update, no check reported yet | | waits, even if `CLEAN`; merges once a check shows and all pass, or, counted from `FOLLOW_UP` after the pin moved, on the second result that still shows none (a repository with no checks) | `update.rs`: `a_new_head_with_no_check_reported_yet_is_not_merged`, `a_head_with_no_checks_after_an_update_is_merged_on_the_second_result`, `a_head_moved_to_by_a_hand_update_waits_for_its_checks_from_the_move` |
-  | A new head shown while its own or a hand update is still in flight | | adopts it at once; the later `Updated` does not pin again | `update.rs`: `a_new_head_shown_before_the_update_answered_is_the_watch_s_own`, `a_new_head_shown_while_a_hand_update_runs_keeps_the_watch` |
-  | `u` by hand answered `Updated` while the watch has nothing in flight | | moves the pin to the next new head, as its own update does | `update.rs`: `a_branch_updated_by_hand_on_a_watched_pull_request_keeps_the_watch` |
-  | The watch's update, or a hand one, timed out and did land | | adopts the next new head (until its next write, or a result after `FOLLOW_UP` still on the old head) instead of ending as a push | `update.rs`: `a_timed_out_update_that_landed_keeps_the_watch_on_the_new_head`, `a_hand_update_that_timed_out_keeps_the_watch_on_the_new_head`, `a_timed_out_update_that_did_not_land_stops_adopting_new_heads` |
-  | `w` dialog with `update_method = "rebase"` | | says that on a base without a merge queue it stops if its branch falls behind (with `update_method = "merge"`: updates it, a retry each) | `merge.rs`: `with_rebase_updates_the_watch_confirm_says_it_stops_on_a_behind_branch` |
-  | A result reads `MERGED` while the watch's own merge is in flight | (an enqueue in flight: ends at once, as before) | ends when that merge answers; the footer keeps `#N merged` | `merge.rs`: `the_watch_s_merge_answering_after_a_result_read_merged_keeps_saying_merged` |
   | Its merge or enqueue refused as already merged | ends; lands the row and refreshes its tab; footer `stopped watching #N: it is merged already`; no mark, no retry | the same (was: `its merge failed` with a mark, #200) | `queue.rs` (unchanged), `merge.rs`: `a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark`, `a_merge_refused_as_already_merged_refreshes_my_prs`; `queue.rs`: `an_enqueue_refused_as_already_merged_refreshes_my_prs` |
 
 - Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment

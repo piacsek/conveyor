@@ -61,34 +61,7 @@ fn the_watch_confirm_says_it_merges_once_the_checks_pass() {
         screen.contains("It merges once its checks pass and reruns failing checks"),
         "{screen}"
     );
-    assert!(
-        screen.contains("│ up to 5 times. On a base without a merge queue it also"),
-        "{screen}"
-    );
-    assert!(
-        screen.contains("│ updates a behind branch, which spends a retry."),
-        "{screen}"
-    );
-    assert!(screen.contains("without a merge queue"), "{screen}");
-}
-
-#[test]
-fn with_rebase_updates_the_watch_confirm_says_it_stops_on_a_behind_branch() {
-    let mut config = Config::default();
-    config.prs.update_method = conveyor::config::UpdateMethod::Rebase;
-    let mut h = conveyor_harness(config);
-
-    h.run(vec![
-        prs(vec![watchable(4821, "Retry hooks")]),
-        key(KeyCode::Char('S')),
-        key(KeyCode::Char('w')),
-    ])
-    .unwrap();
-
-    let screen = h.screen();
-    assert!(!screen.contains("updates a behind"), "{screen}");
-    assert!(screen.contains("stops"), "{screen}");
-    assert!(screen.contains("without a merge queue"), "{screen}");
+    assert!(screen.contains("│ up to 5 times."), "{screen}");
 }
 
 #[test]
@@ -109,11 +82,7 @@ fn with_no_retries_the_watch_confirm_says_nothing_is_rerun() {
         screen.contains("It merges once its checks pass; failing checks are not"),
         "{screen}"
     );
-    assert!(
-        screen.contains("│ rerun. On a base without a merge queue it stops if its"),
-        "{screen}"
-    );
-    assert!(screen.contains("without a merge queue"), "{screen}");
+    assert!(screen.contains("│ rerun."), "{screen}");
 }
 
 #[test]
@@ -370,11 +339,7 @@ fn with_one_retry_the_watch_confirm_says_once() {
         screen.contains("It merges once its checks pass and reruns failing checks"),
         "{screen}"
     );
-    assert!(
-        screen.contains("│ once. On a base without a merge queue it also updates a"),
-        "{screen}"
-    );
-    assert!(screen.contains("without a merge queue"), "{screen}");
+    assert!(screen.contains("│ once."), "{screen}");
 }
 
 #[test]

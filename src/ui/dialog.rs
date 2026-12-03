@@ -47,28 +47,22 @@ fn question(pending: &Pending, label: &str) -> String {
     }
 }
 
-fn warning(pending: &Pending, retries: u32, update: UpdateMethod) -> Option<String> {
+fn warning(pending: &Pending, retries: u32) -> Option<String> {
     match pending {
         Pending::Status(target)
             if matches!(target.change, StatusChange::Enqueue { jump: true, .. }) =>
         {
             Some("The merge groups behind it are rebuilt and their checks restart.".to_string())
         }
-        Pending::Watch(_) => {
-            let reruns = match retries {
-                0 => "It merges once its checks pass; failing checks are not rerun.".to_string(),
-                1 => "It merges once its checks pass and reruns failing checks once.".to_string(),
-                _ => format!(
-                    "It merges once its checks pass and reruns failing checks up to {retries} times."
-                ),
-            };
-            let behind = if update == UpdateMethod::Rebase || retries == 0 {
-                "On a base without a merge queue it stops if its branch falls behind."
-            } else {
-                "On a base without a merge queue it also updates a behind branch, which spends a retry."
-            };
-            Some(format!("{reruns} {behind}"))
+        Pending::Watch(_) if retries == 0 => {
+            Some("It merges once its checks pass; failing checks are not rerun.".to_string())
         }
+        Pending::Watch(_) if retries == 1 => {
+            Some("It merges once its checks pass and reruns failing checks once.".to_string())
+        }
+        Pending::Watch(_) => Some(format!(
+            "It merges once its checks pass and reruns failing checks up to {retries} times."
+        )),
         _ => None,
     }
 }
@@ -79,14 +73,13 @@ pub(crate) fn draw_confirm(
     pending: &Pending,
     label: &str,
     retries: u32,
-    update: UpdateMethod,
 ) {
     let room = usize::from(area.width.saturating_sub(8)).min(MAX_INNER);
     let mut lines = wrap(&question(pending, label), room.saturating_sub(1), MAX_LINES);
     if let Some(last) = lines.last_mut() {
         last.push('?');
     }
-    let warning = warning(pending, retries, update)
+    let warning = warning(pending, retries)
         .map(|warning| wrap(&warning, room, usize::MAX))
         .unwrap_or_default();
     let hint = wrap(HINT, room, 2);
