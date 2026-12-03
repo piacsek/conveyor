@@ -102,6 +102,70 @@ fn a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits() {
     assert!(still_watching(&mut h));
 }
 
+#[test]
+fn an_update_that_hits_conflicts_ends_the_watch() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Conflicts)),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: has conflicts with its base"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! update failed: has conflicts"),
+        "{}",
+        h.screen()
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn an_update_refused_ends_the_watch_with_its_own_mark() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err("Resource not accessible by integration"
+            .to_string()
+            .into())),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: its update failed"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! update failed: Resource"),
+        "{}",
+        h.screen()
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn an_update_that_timed_out_keeps_watching() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+    ])
+    .unwrap();
+
+    assert!(still_watching(&mut h));
+}
+
 fn answer(result: Result<BranchUpdate, Failure>) -> std::io::Result<Input> {
     Ok(Input::BranchUpdated(
         update_target(4821, "Retry hooks", UpdateMethod::Merge),

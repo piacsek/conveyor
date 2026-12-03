@@ -473,7 +473,7 @@ impl App {
         &mut self,
         key: u64,
         number: u64,
-        _result: &Result<BranchUpdate, crate::sources::failure::Failure>,
+        result: &Result<BranchUpdate, crate::sources::failure::Failure>,
     ) {
         let Some(watch) = self.watches.iter_mut().find(|watch| {
             watch.target.key() == key && watch.sent == Some(WriteKind::Update(number))
@@ -481,6 +481,15 @@ impl App {
             return;
         };
         watch.sent = None;
+        match result {
+            Ok(BranchUpdate::Conflicts) => {
+                self.end_watch(key, "has conflicts with its base", false);
+            }
+            Err(failure) if failure.kind() != FailureKind::TimedOut => {
+                self.end_watch(key, "its update failed", false);
+            }
+            _ => {}
+        }
     }
 
     pub(in crate::app) fn watched_write_landed(
