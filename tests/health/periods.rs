@@ -185,7 +185,7 @@ fn a_year_whose_tick_labels_leave_too_few_columns_for_its_bars_says_so() {
 
     let screen = h.screen();
     assert!(screen.contains("too narrow"), "{screen}");
-    assert_eq!(count(&screen, "kicked"), Some(9), "{screen}");
+    assert!(screen.contains("│ ├ k…   9   100.0% │"), "{screen}");
 }
 
 #[test]
@@ -332,10 +332,11 @@ fn this_month() -> HealthKey {
 }
 
 fn nine_kicks() -> Vec<Pull> {
+    let add = health_event(midnight() - Duration::from_secs(5 * DAY), EventKind::Queued);
     let kick = health_event(midnight() - Duration::from_secs(5 * DAY), EventKind::Kicked);
     vec![Pull {
         number: 9,
-        events: vec![kick; 9],
+        events: (0..9).flat_map(|_| [add.clone(), kick.clone()]).collect(),
         ..Default::default()
     }]
 }

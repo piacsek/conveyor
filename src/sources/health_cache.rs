@@ -162,6 +162,7 @@ impl HealthCache {
                     number: entry.number,
                     url: link(repo, entry.number),
                     events,
+                    ..Pull::default()
                 })
             })
             .collect()

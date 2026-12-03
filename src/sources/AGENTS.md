@@ -196,7 +196,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   branch carries direct pushes ran to thousands of calls an hour against a 5,000/hour limit.
 - **Merge queue health** (`H`, `health.rs`, `queries/health.graphql`, verified 2026-12-02 on
   public repositories): `search(type: ISSUE, first: 100)` for `repo:<r> is:pr
-  updated:>=<period start>` with each pull request's `timelineItems(last: 100)` of
+  updated:>=<period start>` with each pull request's `baseRefName` and `state` (#211: a merge
+  skips the queue only on a base the reading saw queued, and only an open one is still queued)
+  and its `timelineItems(last: 100)` of
   `ADDED_TO_MERGE_QUEUE_EVENT`, `REMOVED_FROM_MERGE_QUEUE_EVENT` (`reason`), `MERGED_EVENT`,
   `PULL_REQUEST_COMMIT` (`commit.committedDate`: it has no `createdAt`) and
   `HEAD_REF_FORCE_PUSHED_EVENT`. An event updates its pull request, so `updated:>=` finds every
@@ -207,7 +209,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   are deduplicated by number. `fetch_health` reports one `Progress { done, total, waiting }` per
   change: pages read, pages read plus pages owed plus windows unread, and whether it waits out
   the rate limit. Accepted: a pull request with more than 100 such events
-  keeps its last 100; one updated while the windows are read can move between them and be
+  keeps its last 100, and a kick whose add fell out of them is not counted; one updated while the windows are read can move between them and be
   missed; a window still over 1,000 at a minute is read to 1,000. Each call is a read (30 s).
   A closed period (last year) adds ` created:<=<period end>` to every window (`until`), since a
   pull request with an event in it may have been updated after it ended: the windows still split
@@ -299,7 +301,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `gh`'s tab-separated shape.
 - **The health query** answers invented history for `acme/webapp` (`demo/health.rs`: up to
   two pull requests an hour over the two years before the call, so last year is always whole;
-  about 12% kicked, 40% in flaky spells fixed to UTC days), and no pull request for any other
+  about 12% kicked, 40% in flaky spells fixed to UTC days, about 1 in 37 merged into `main`
+  without the queue; `state` is `MERGED` once merged, else `OPEN`), and no pull request for any other
   repository. It honours the query as GitHub does: only the pull requests updated in the
   `updated:` window and created by the `created:<=` bound, 100 a page, the cursor being the
   offset, so `fetch_health` splits and pages it as it would a real queue. Every pull request,

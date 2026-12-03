@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
 use crate::config::Icons;
-use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
+use crate::model::health::{Period, Pull, Totals, bars, kicks_at, step, totals};
 use crate::text::{clock, display_width, pad_right, truncate, wrap};
 use crate::ui::columns::tab_line;
 use crate::ui::style::{ACCENT, dim};
@@ -156,10 +156,13 @@ fn chart(
         Line::styled(truncate(&scope, width), dim()),
     ];
     tail.extend(numbers.into_iter().map(Line::from));
-    let insights = insights(app.config.ui.icons, shown.unchanged, width);
     let chart = if plot.counts.is_empty() { 0 } else { MIN_CHART };
-    if tail.len() + insights.len() + 1 + chart <= room {
-        tail.extend(insights);
+    let mut heading = insights_heading(app.config.ui.icons, width);
+    for insight in insights(&shown, width) {
+        if tail.len() + heading.len() + insight.len() + 1 + chart <= room {
+            tail.append(&mut heading);
+            tail.extend(insight);
+        }
     }
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
@@ -259,12 +262,8 @@ fn kicks(since: SystemTime, length: Duration, pulls: &[Pull], step: Option<Durat
         return Vec::new();
     };
     let mut counts = vec![0; bars(length, step)];
-    let kicked = pulls
-        .iter()
-        .flat_map(|pull| &pull.events)
-        .filter(|event| event.kind == EventKind::Kicked);
-    for event in kicked {
-        let Ok(offset) = event.at.duration_since(since) else {
+    for at in kicks_at(pulls) {
+        let Ok(offset) = at.duration_since(since) else {
             continue;
         };
         let bar = offset.as_secs() / step.as_secs().max(1);
@@ -281,16 +280,28 @@ fn kicks(since: SystemTime, length: Duration, pulls: &[Pull], step: Option<Durat
 
 fn tree(totals: &Totals, width: usize) -> Vec<String> {
     let percent = |count| totals.percent(count).unwrap_or_else(|| "–".to_string());
-    let rows = [
+    let still = totals.still_queued > 0;
+    let mut rows = vec![
         ("queued", totals.queued, String::new()),
         ("├ merged", totals.merged, percent(totals.merged)),
         ("├ kicked", totals.kicked, percent(totals.kicked)),
         (
-            "└ removed otherwise",
+            if still {
+                "├ removed otherwise"
+            } else {
+                "└ removed otherwise"
+            },
             totals.removed,
             percent(totals.removed),
         ),
     ];
+    if still {
+        rows.push((
+            "└ still queued",
+            totals.still_queued,
+            percent(totals.still_queued),
+        ));
+    }
     let count = rows
         .iter()
         .map(|row| row.1.to_string().len())
@@ -320,36 +331,52 @@ fn tree(totals: &Totals, width: usize) -> Vec<String> {
         .collect()
 }
 
-fn insights(icons: Icons, unchanged: u64, width: usize) -> Vec<Line<'static>> {
-    if unchanged == 0 {
-        return Vec::new();
-    }
+fn insights_heading(icons: Icons, width: usize) -> Vec<Line<'static>> {
     let bulb = match icons {
         Icons::Plain => '*',
         Icons::Nerd => '\u{f0eb}',
     };
-    let insight = if unchanged == 1 {
-        "1 kicked pull request merged unchanged: the checks that kicked it were likely flaky"
-            .to_string()
-    } else {
-        format!(
-            "{unchanged} kicked pull requests merged unchanged: the checks that kicked them were likely flaky"
-        )
-    };
-    let wrapped = wrap(&insight, width.saturating_sub(2), usize::MAX);
-    if wrapped.is_empty() {
-        return Vec::new();
-    }
-    let mut lines = vec![
+    vec![
         Line::default(),
         Line::raw(truncate(&format!("{bulb} Insights"), width)),
-    ];
-    lines.extend(
-        wrapped
-            .into_iter()
-            .map(|line| Line::raw(format!("  {line}"))),
-    );
-    lines
+    ]
+}
+
+fn insights(totals: &Totals, width: usize) -> Vec<Vec<Line<'static>>> {
+    [flaky(totals.unchanged), skipped(totals.skipped)]
+        .into_iter()
+        .flatten()
+        .map(|insight| {
+            wrap(&insight, width.saturating_sub(2), usize::MAX)
+                .into_iter()
+                .map(|line| Line::raw(format!("  {line}")))
+                .collect::<Vec<_>>()
+        })
+        .filter(|lines| !lines.is_empty())
+        .collect()
+}
+
+fn flaky(unchanged: u64) -> Option<String> {
+    match unchanged {
+        0 => None,
+        1 => Some(
+            "1 kicked pull request merged unchanged: the checks that kicked it were likely flaky"
+                .to_string(),
+        ),
+        _ => Some(format!(
+            "{unchanged} kicked pull requests merged unchanged: the checks that kicked them were likely flaky"
+        )),
+    }
+}
+
+fn skipped(count: u64) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("1 pull request merged without going through the merge queue".to_string()),
+        _ => Some(format!(
+            "{count} pull requests merged without going through the merge queue"
+        )),
+    }
 }
 
 fn round_top(max: u64) -> u64 {
