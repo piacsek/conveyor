@@ -75,6 +75,9 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         PrState::Open if pr.review == ReviewDecision::ChangesRequested => {
             Verdict::End("changes were requested".to_string(), true)
         }
+        PrState::Open if behind_on_a_plain_base(pr) => {
+            Verdict::End("behind its base; update the branch".to_string(), true)
+        }
         PrState::Open
             if busy
                 || pr.checks == CheckState::Pending
@@ -154,9 +157,6 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
-        None if behind_on_a_plain_base(pr) => {
-            Verdict::End("behind its base; update the branch".to_string(), true)
-        }
         None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
         None => write(watch.wrote),
     }
@@ -413,7 +413,7 @@ impl App {
         }
         match result {
             Ok(PrState::Merged) => self.watch_merged(key),
-            Ok(_) if self.watch_writing(key) => {
+            _ if self.watch_writing(key) => {
                 if let Some(watch) = self
                     .watches
                     .iter_mut()
@@ -578,7 +578,10 @@ impl App {
                 {
                     failure.to_string()
                 } else {
-                    refused(kind)
+                    refused(matches!(
+                        kind,
+                        WriteKind::Status(_, StatusChange::Enqueue { .. })
+                    ))
                 };
                 self.end_watch(key, &reason, false);
             }
@@ -613,13 +616,11 @@ fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
     }
 }
 
-fn refused(kind: &WriteKind) -> String {
-    match kind {
-        WriteKind::Merge(_) => "its merge failed",
-        WriteKind::Status(_, StatusChange::Enqueue { .. }) => {
-            "it could not be added to the merge queue"
-        }
-        _ => "its write failed",
+fn refused(enqueue: bool) -> String {
+    if enqueue {
+        "it could not be added to the merge queue"
+    } else {
+        "its merge failed"
     }
     .to_string()
 }

@@ -38,7 +38,8 @@ sweep of phases 83 to 84 goes to the next phase started after phase 84 merges.
 ## Decided
 
 #197 later took GitHub's auto-merge out of the watch: `y` enables nothing, a green and mergeable
-pull request is merged or enqueued whatever auto-merge reads, merged by any route ends the watch
+pull request is merged or enqueued (where auto-merge is already on and the base has no merge
+queue, the watch waits and GitHub merges it), merged by any route ends the watch
 with `#N merged`, and on a base without a merge queue a behind pull request ends the watch with
 a mark asking for an update. The items and rows below that it changed say so; its states are in
 [plans/unphased.md](unphased.md) (#197).
@@ -147,7 +148,7 @@ written there.
 | The start's enable refused with `Pull request is in clean status` (gone with #197) | keeps watching; waits for a fetch after it | no mark; footer `#N can merge now; its watch merges it` |
 | The start's enable refused otherwise (gone with #197) | ends | its own mark `! enable auto-merge failed: …`; footer `stopped watching #N: auto-merge could not be enabled` |
 | The start's enable timed out (gone with #197) | keeps watching | `! auto-merge may be on` (the write's own) |
-| Green (or no checks), no news, no queue on the base, auto-merge on | waits; GitHub merges it (#197: merges as with auto-merge off) | eye; `✓` |
+| Green (or no checks), no news, no queue on the base, auto-merge on | waits; GitHub merges it (unchanged by #197) | eye; `✓` |
 | Green, no news, mergeable (`CLEAN`/`HAS_HOOKS`/`UNSTABLE`), no queue on the base, auto-merge off | sends the merge, `--match-head-commit` the watched head: free the first time, a retry after | spinner and `merging…`; footer `merging #N…` |
 | Green, no news, mergeable, a queue on the base, not queued, auto-merge on or off | sends `enqueuePullRequest` pinned to the watched head: free the first time, a retry after | spinner and `adding to the merge queue…` |
 | Green, not mergeable (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits (#197: `BEHIND` on a base without a merge queue ends with a mark asking for an update) | eye; `✓` |

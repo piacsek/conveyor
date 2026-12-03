@@ -265,6 +265,30 @@ fn a_state_read_answering_open_while_the_merge_is_in_flight_waits_for_the_merge(
 }
 
 #[test]
+fn failed_state_reads_while_the_merge_is_in_flight_wait_for_the_merge() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        prs(vec![watchable(4830, "Other")]),
+        state_answer(Err("gh: HTTP 502".to_string().into())),
+        prs(vec![watchable(4830, "Other")]),
+        state_answer(Err("gh: HTTP 502".to_string().into())),
+    ])
+    .unwrap();
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+
+    h.run(vec![merge_answer(Ok(()))]).unwrap();
+
+    assert!(
+        footer(&h).starts_with("#4821 merged by its watch "),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
 fn the_watch_s_merge_timing_out_keeps_watching() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
@@ -462,4 +486,12 @@ fn merges(h: &Harness) -> Vec<MergeTarget> {
             _ => None,
         })
         .collect()
+}
+
+fn state_answer(result: Result<conveyor::model::prs::PrState, Failure>) -> io::Result<Input> {
+    Ok(Input::PrState {
+        repo: "acme/webapp".to_string(),
+        number: 4821,
+        result,
+    })
 }

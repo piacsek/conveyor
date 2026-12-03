@@ -87,8 +87,6 @@ still report one as must when it shows new impact.
 - **A watch does not wait out requirements GitHub hides behind `BEHIND`**: on a merge-queue base
   it enqueues an approved `BEHIND` pull request and, when GitHub refuses, ends naming GitHub's
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
-- **A watch merges with `prs.merge_method` even where someone turned auto-merge on by hand with
-  another method**, since the row does not carry the auto-merge method (#197).
 - **Merge queue health trusts the months it kept on disk**: a pull request deleted, or a
   repository transferred, after its month was written still counts there until `R`; a month
   written 7 days after it ended keeps an open pull request's unended add or unfollowed kick as

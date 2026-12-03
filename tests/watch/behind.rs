@@ -1,7 +1,7 @@
 use conveyor::app::{Request, UpdateTarget};
 use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision};
 
-use crate::helpers::{footer, still_watching, tall, watchable, watched};
+use crate::helpers::{failing_pr, footer, reruns, still_watching, tall, watchable, watched};
 use crate::support::prs;
 
 #[test]
@@ -35,6 +35,23 @@ fn a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits() {
 
     assert!(updates(&h).is_empty(), "{:?}", h.requests);
     assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_behind_pull_request_with_a_failed_check_on_a_plain_base_ends_without_a_rerun() {
+    let mut failing = failing_pr(&[70]);
+    failing.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![failing])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: behind its base; update the branch"),
+        "{}",
+        footer(&h)
+    );
 }
 
 fn behind() -> PullRequest {

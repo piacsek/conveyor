@@ -250,13 +250,13 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `StatusChange::Enqueue` where `isMergeQueueEnabled` whatever auto-merge reads; with auto-merge
   already on and no merge queue it waits for GitHub to merge. **Behind on a base without a merge
   queue** (`BEHIND`, review `APPROVED` or empty) it ends with the mark `behind its base; update
-  the branch` and sends nothing, since GitHub refuses that merge and the watch would otherwise
+  the branch` and sends nothing, before any rerun of a failed check, since GitHub refuses that merge and the watch would otherwise
   wait silently (updating the branch itself is #216). Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first
   failure asks again on the next result; `Watch::failed_reads` starts over when the row is back;
   an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write
-  in flight (`Watch::sent`) a read answering `CLOSED` or `OPEN` waits for that write's answer. A result reading merged while its own merge is in
+  in flight (`Watch::sent`) a read answering `CLOSED` or `OPEN`, or failing, waits for that write's answer. A result reading merged while its own merge is in
   flight keeps `#N merged` when that merge answers (`Watch::merged`). It keeps
   watching a queued pull request. History is not news: `Watch::seen` is the last queue event
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
