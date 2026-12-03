@@ -616,7 +616,10 @@ fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
 fn refused(kind: &WriteKind) -> String {
     match kind {
         WriteKind::Merge(_) => "its merge failed",
-        _ => "it could not be added to the merge queue",
+        WriteKind::Status(_, StatusChange::Enqueue { .. }) => {
+            "it could not be added to the merge queue"
+        }
+        _ => "its write failed",
     }
     .to_string()
 }
