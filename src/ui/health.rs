@@ -17,6 +17,7 @@ use crate::ui::style::{ACCENT, dim};
 const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 30;
 const MAX_PLOT_ROWS: usize = 12;
+const MIN_CHART: usize = 3;
 const HINT: &str = "←/→ period · h/l bar · b open · r refresh · Esc close";
 const READING: &str = "reading pull requests…";
 const WAITING: &str = "waiting for GitHub's rate limit…";
@@ -145,7 +146,7 @@ fn chart(
     ];
     tail.extend(numbers.into_iter().map(Line::from));
     let insights = insights(app.config.ui.icons, shown.unchanged, width);
-    if tail.len() + insights.len() < room {
+    if tail.len() + insights.len() + 1 + MIN_CHART <= room {
         tail.extend(insights);
     }
     let chart_room = room.saturating_sub(tail.len() + 1);
@@ -154,7 +155,7 @@ fn chart(
     let top = round_top(counts.iter().copied().max().unwrap_or(0));
     let label_width = plot.label;
     let rows = match chart_room.saturating_sub(2).min(MAX_PLOT_ROWS) {
-        rows if rows > 2 => rows - rows % 2,
+        rows if rows >= 4 && top.is_multiple_of(2) => rows - rows % 2,
         rows => rows,
     };
     if counts.is_empty() || rows == 0 {
@@ -323,12 +324,16 @@ fn insights(icons: Icons, unchanged: u64, width: usize) -> Vec<Line<'static>> {
             "{unchanged} kicked pull requests merged unchanged: the checks that kicked them were likely flaky"
         )
     };
+    let wrapped = wrap(&insight, width.saturating_sub(2), usize::MAX);
+    if wrapped.is_empty() {
+        return Vec::new();
+    }
     let mut lines = vec![
         Line::default(),
         Line::raw(truncate(&format!("{bulb} Insights"), width)),
     ];
     lines.extend(
-        wrap(&insight, width.saturating_sub(2), usize::MAX)
+        wrapped
             .into_iter()
             .map(|line| Line::raw(format!("  {line}"))),
     );

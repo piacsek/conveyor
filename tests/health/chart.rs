@@ -2,7 +2,7 @@ use conveyor::app::{HealthKey, Input, News};
 use conveyor::model::health::Period;
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{DAY, count, midnight, opened, progress, read, read_today, today};
+use crate::helpers::{DAY, midnight, opened, progress, read, read_today, today};
 use crate::support::{Harness, entry, key, queue_in, tick_at, tick_at_ms};
 
 #[test]
@@ -117,27 +117,6 @@ fn the_loading_patch_sweeps_in_the_accent_colour() {
         .unwrap();
 
     assert!(h.screen().contains("▒▓█▓▒░░"), "{}", h.screen());
-}
-
-#[test]
-fn a_popup_too_short_for_the_chart_says_so_and_keeps_the_totals() {
-    let mut h = Harness::with_size(120, 19);
-    h.run(vec![
-        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
-        key(KeyCode::Char('l')),
-        key(KeyCode::Char('H')),
-        read(today()),
-    ])
-    .unwrap();
-
-    let screen = h.screen();
-    assert!(screen.contains("too short for the chart"), "{screen}");
-    assert_eq!(count(&screen, "queued"), Some(7), "{screen}");
-    assert!(
-        screen.contains("└ removed otherwise   3   42.9%"),
-        "{screen}"
-    );
-    assert!(screen.contains("  likely flaky"), "{screen}");
 }
 
 #[test]

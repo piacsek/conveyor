@@ -130,6 +130,46 @@ fn the_insight_wraps_under_its_indent_in_a_narrow_popup() {
     );
 }
 
+#[test]
+fn insights_never_take_the_rows_of_a_chart_that_fits_without_them() {
+    let mut h = sized(120, 19);
+
+    h.run(vec![read(today())]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("0 ┼"), "{screen}");
+    assert!(!screen.contains("Insights"), "{screen}");
+}
+
+#[test]
+fn an_odd_chart_too_short_for_a_half_tick_keeps_its_rows() {
+    let mut h = sized(120, 19);
+
+    h.run(vec![reading(kicked_only())]).unwrap();
+
+    assert_eq!(plot_rows(&h.screen()), 3, "{}", h.screen());
+}
+
+#[test]
+fn a_popup_too_narrow_for_the_insight_draws_no_heading() {
+    let mut h = sized(6, 60);
+
+    h.run(vec![read(today())]).unwrap();
+
+    assert!(!h.screen().contains("*…"), "{}", h.screen());
+}
+
+fn sized(width: u16, height: u16) -> Harness {
+    let mut h = Harness::with_size(width, height);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+    ])
+    .unwrap();
+    h
+}
+
 fn short() -> Harness {
     let mut h = Harness::with_size(120, 24);
     h.run(vec![
