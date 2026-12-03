@@ -87,18 +87,22 @@ from their fragment.
   splash is skipped instead. Keys typed while k9s starts are echoed on the shell screen
   (`docs/known-limits.md`).
 - A watched pull request behind its base on a merge-queue base (#172, fragment
-  `fix-172-watch-behind.md`, `kind: fix`): there the watch treats `BEHIND` like `CLEAN` unless
-  `reviewDecision` is `REVIEW_REQUIRED`, since the queue builds its own merge group and does not
-  need the branch up to date, while `BEHIND`, unlike `CLEAN`, does not say the required review is
-  done. Elsewhere `BEHIND` still waits: a plain base asking for an up-to-date branch refuses the
-  merge. `CHANGES_REQUESTED` ends the watch before the merge state is read, as before. The merge
-  states the watch sees, once green and not queued:
+  `fix-172-watch-behind.md`, `kind: fix`): there the watch enqueues a `BEHIND` pull request
+  whose `reviewDecision` is `APPROVED` or empty, since the queue builds its own merge group and
+  does not need the branch up to date. `BEHIND` does not say every other requirement is met
+  (unresolved conversations, signed commits, a required check that never reported), so `y`
+  still turns auto-merge on for it where GitHub allows it, which queues it once they are met,
+  and an enqueue GitHub refuses ends the watch with GitHub's own words in the footer
+  (`docs/known-limits.md`). A plain base asking for an up-to-date branch refuses the merge, so
+  there `BEHIND` waits as before. `CHANGES_REQUESTED` ends the watch before the merge state is
+  read, as before. The merge states the watch sees, once green and not queued:
 
   | Merge state | On a merge-queue base | On a plain base | Test in `tests/watch/` |
   | --- | --- | --- | --- |
   | `CLEAN`, `HAS_HOOKS`, `UNSTABLE` | enqueues; re-adds after a kick; no auto-merge at `y` | merges; no auto-merge at `y` | `merge.rs`, `queue.rs` (unchanged) |
-  | `BEHIND`, `reviewDecision` not `REVIEW_REQUIRED` (`APPROVED`, empty, unknown) | enqueues; re-adds after a kick; no auto-merge at `y` (was: waits forever) | waits; auto-merge at `y` where allowed | `queue.rs`: `a_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue`, `a_behind_pull_request_kicked_from_the_merge_queue_is_added_back`, `watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge`; `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits` |
-  | `BEHIND`, `reviewDecision` `REVIEW_REQUIRED` | waits; auto-merge at `y` where allowed | waits; auto-merge at `y` where allowed | `queue.rs`: `an_unapproved_behind_pull_request_on_a_merge_queue_base_waits`, `watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on` |
+  | `BEHIND`, `reviewDecision` `APPROVED` or empty | enqueues; re-adds after a kick (was: waits forever); auto-merge at `y` where allowed | waits; auto-merge at `y` where allowed | `queue.rs`: `a_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue`, `an_approved_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue`, `a_behind_pull_request_kicked_from_the_merge_queue_is_added_back`, `watching_a_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on`; `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits` |
+  | `BEHIND`, `reviewDecision` `REVIEW_REQUIRED` or unknown | waits; auto-merge at `y` where allowed | waits; auto-merge at `y` where allowed | `queue.rs`: `an_unapproved_behind_pull_request_on_a_merge_queue_base_waits`, `a_behind_pull_request_with_an_unknown_review_on_a_merge_queue_base_waits`, `watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on` |
+  | `BEHIND`, its enqueue refused (a requirement `BEHIND` hid) | ends; footer `stopped watching #N: <GitHub's refusal>`; the write's own mark | (never sent) | `queue.rs`: `a_refused_enqueue_of_a_behind_pull_request_ends_the_watch_with_github_s_reason` |
   | `BLOCKED`, `UNKNOWN` | waits | waits | `merge.rs`, `queue.rs` (unchanged) |
   | `DIRTY` | ends with a mark | ends with a mark | `judge.rs` (unchanged) |
   | `DRAFT` | ends (the draft flag) | ends (the draft flag) | `judge.rs` (unchanged) |

@@ -35,6 +35,7 @@ pub struct Watch {
     ask_at: SystemTime,
     seen: Option<Event>,
     wrote: bool,
+    behind: bool,
 }
 
 enum Verdict {
@@ -44,6 +45,7 @@ enum Verdict {
         node_id: String,
         queue: bool,
         paid: bool,
+        behind: bool,
     },
     End(String, bool),
 }
@@ -95,11 +97,16 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
 }
 
 fn mergeable(pr: &PullRequest) -> bool {
-    match pr.merge_state {
-        MergeState::Clean | MergeState::HasHooks | MergeState::Unstable => true,
-        MergeState::Behind => pr.merge_queue_enabled && pr.review != ReviewDecision::ReviewRequired,
-        _ => false,
-    }
+    matches!(
+        pr.merge_state,
+        MergeState::Clean | MergeState::HasHooks | MergeState::Unstable
+    )
+}
+
+fn queueable_behind(pr: &PullRequest) -> bool {
+    pr.merge_state == MergeState::Behind
+        && pr.merge_queue_enabled
+        && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
 }
 
 fn out_of_retries(budget: u32) -> String {
@@ -119,6 +126,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         .as_ref()
         .filter(|event| queue && watch.seen.as_ref() != Some(*event))
         .map(|event| event.kind);
+    let ready = mergeable(pr) || queueable_behind(pr);
     let write = |paid: bool| {
         if paid && watch.retries >= budget {
             Verdict::End(out_of_retries(budget), true)
@@ -127,14 +135,15 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
                 node_id: pr.node_id.clone(),
                 queue,
                 paid,
+                behind: queueable_behind(pr),
             }
         }
     };
     match news {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
-        Some(EventKind::Kicked) if mergeable(pr) => write(true),
+        Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
-        None if !mergeable(pr) || (pr.auto_merge && !queue) => Verdict::Wait,
+        None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
         None => write(watch.wrote),
     }
 }
@@ -214,6 +223,7 @@ impl App {
             ask_at: self.now + self.refresh_interval(),
             seen,
             wrote: false,
+            behind: false,
         });
         enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
     }
@@ -283,7 +293,8 @@ impl App {
                     node_id,
                     queue,
                     paid,
-                } => self.watch_merge(key, node_id, queue, paid),
+                    behind,
+                } => self.watch_merge(key, node_id, queue, paid, behind),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
             }
         }
@@ -313,7 +324,7 @@ impl App {
         self.outbox.push(Request::Rerun { repo, run_ids });
     }
 
-    fn watch_merge(&mut self, key: u64, node_id: String, queue: bool, paid: bool) {
+    fn watch_merge(&mut self, key: u64, node_id: String, queue: bool, paid: bool, behind: bool) {
         let Some(index) = self
             .watches
             .iter()
@@ -325,6 +336,7 @@ impl App {
             self.watches[index].retries += 1;
         }
         self.watches[index].wrote = true;
+        self.watches[index].behind = behind;
         let target = self.watches[index].target.clone();
         let tab = self.watches[index].tab;
         let (kind, request) = if queue {
@@ -429,7 +441,7 @@ impl App {
             return;
         };
         watch.sent = None;
-        let (number, tab) = (watch.target.number, watch.tab);
+        let (number, tab, behind) = (watch.target.number, watch.tab, watch.behind);
         let harmless = result
             .as_ref()
             .err()
@@ -445,7 +457,14 @@ impl App {
                 self.notice = Some(format!("#{number} merged by its watch"));
             }
             Err(failure) if failure.kind() != FailureKind::TimedOut && harmless.is_none() => {
-                self.end_watch(key, &refused(kind), false);
+                let reason = if behind
+                    && matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
+                {
+                    failure.to_string()
+                } else {
+                    refused(kind)
+                };
+                self.end_watch(key, &reason, false);
             }
             _ if tab != self.stage(Stage::Prs).active_tab() => {
                 self.merge_landing.push((key, tab, false));

@@ -282,7 +282,7 @@ fn a_behind_pull_request_kicked_from_the_merge_queue_is_added_back() {
 }
 
 #[test]
-fn watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge() {
+fn watching_a_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
     let mut behind = queued();
     behind.queue_position = None;
     behind.merge_state = MergeState::Behind;
@@ -297,7 +297,65 @@ fn watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge() {
     ])
     .unwrap();
 
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enable());
+}
+
+#[test]
+fn an_approved_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::Approved;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_behind_pull_request_with_an_unknown_review_on_a_merge_queue_base_waits() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::Unknown;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
     assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_refused_enqueue_of_a_behind_pull_request_ends_the_watch_with_github_s_reason() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: A conversation must be resolved (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: GraphQL: A conversation must be resolved"),
+        "{}",
+        footer(&h)
+    );
+    assert!(!still_watching(&mut h));
 }
 
 #[test]
@@ -334,11 +392,7 @@ fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_m
 
     let sent = statuses(&h);
     assert_eq!(sent.len(), 1);
-    assert!(
-        matches!(sent[0].change, StatusChange::EnableAutoMerge { .. }),
-        "{:?}",
-        sent[0].change
-    );
+    assert_eq!(sent[0].change, enable());
 }
 
 fn with_retries(retries: u32) -> Harness {
@@ -392,4 +446,12 @@ fn merges(h: &Harness) -> usize {
         .iter()
         .filter(|request| matches!(request, conveyor::app::Request::Merge(_)))
         .count()
+}
+
+fn enable() -> StatusChange {
+    StatusChange::EnableAutoMerge {
+        node_id: "PR_kwDOAcme4821".to_string(),
+        method: Config::default().merge_method("acme/webapp"),
+        head_oid: "8c1f2a7d4821".to_string(),
+    }
 }
