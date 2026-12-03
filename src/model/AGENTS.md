@@ -122,7 +122,7 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   reading saw on its base (`baseRefName`; a base never queued counts none), whose pull
   request's last add before it ended kicked, removed or pushed before it, or that has no add
   (the states: the #211 entry of `plans/unphased.md`). The chart and `last_kick` file a kick
-  under its add's time too (`kicks_at`). `Totals::percent(count)`
+  under its add's time too (`kicks_at`), and the rate's bars every add under its time (`adds_at`). `Totals::percent(count)`
   is count ÷ queued to a tenth, `None` with nothing queued. `Period::start` is local midnight, Monday,
   the 1st, the 1st of January, April, July or October, 1 January, or 1 January of the year before
   (`LastYear`, the one `closed` period), by the offset conveyor started with; `Period::end` takes

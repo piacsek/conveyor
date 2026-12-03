@@ -298,6 +298,15 @@ fn kicked_adds(pull: &Pull) -> impl Iterator<Item = SystemTime> + '_ {
         .map(|(_, event)| event.at)
 }
 
+pub fn adds_at(pulls: &[Pull]) -> impl Iterator<Item = SystemTime> + '_ {
+    pulls.iter().flat_map(|pull| {
+        pull.events
+            .iter()
+            .filter(|event| event.kind == EventKind::Queued)
+            .map(|event| event.at)
+    })
+}
+
 pub fn kicks_at(pulls: &[Pull]) -> impl Iterator<Item = SystemTime> + '_ {
     pulls.iter().flat_map(kicked_adds)
 }

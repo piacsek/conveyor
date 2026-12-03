@@ -55,6 +55,10 @@ shoot() {
   local key
   set -f
   for key in $keys; do
+    if [ "$key" = pause ]; then
+      sleep 1
+      continue
+    fi
     t send-keys -t "$shot_window" "$key"
   done
   set +f
@@ -87,7 +91,7 @@ shoot k9s 160 26 "l l l S"
 echo "wrote $out/k9s.png"
 shoot sync 160 26 "l l l j S u"
 echo "wrote $out/sync.png"
-shoot queue-health 160 34 "l H Right Right Right Right"
+shoot queue-health 160 34 "l H Right Right Right Right pause h h h h h"
 echo "wrote $out/queue-health.png"
 rm "$home/.config/conveyor/config.toml"
 shoot plain 160 26 "j S w y"

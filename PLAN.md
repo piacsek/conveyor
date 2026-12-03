@@ -97,6 +97,7 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 92 | [a Deployed card says when its environment is rolling out (#182)](plans/phase-92-rollout-progress.md) | v0.50.0 |
 | 93 | [copy the changes an environment is missing, ready to paste in Slack (#183)](plans/phase-93-copy-missing.md) | v0.49.0 |
 | 94 | [merge queue health remembers months that have ended (#207)](plans/phase-94-health-cache.md) | |
+| 96 | [the merge queue health chart says what its bars count, and switches to a rate (#158)](plans/phase-96-health-chart-rate.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
