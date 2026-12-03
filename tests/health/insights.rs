@@ -132,7 +132,7 @@ fn the_insight_wraps_under_its_indent_in_a_narrow_popup() {
 
 #[test]
 fn insights_never_take_the_rows_of_a_chart_that_fits_without_them() {
-    let mut h = sized(120, 19);
+    let mut h = sized(120, 20);
 
     h.run(vec![read(today())]).unwrap();
 
@@ -143,7 +143,7 @@ fn insights_never_take_the_rows_of_a_chart_that_fits_without_them() {
 
 #[test]
 fn an_odd_chart_too_short_for_a_half_tick_keeps_its_rows() {
-    let mut h = sized(120, 19);
+    let mut h = sized(120, 20);
 
     h.run(vec![reading(two_kicks_in_one_hour())]).unwrap();
 
@@ -257,7 +257,7 @@ fn sized(width: u16, height: u16) -> Harness {
 }
 
 fn short() -> Harness {
-    let mut h = Harness::with_size(120, 24);
+    let mut h = Harness::with_size(120, 25);
     h.run(vec![
         queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
         key(KeyCode::Char('l')),

@@ -8,4 +8,5 @@ mod keys;
 mod latest;
 mod open;
 mod periods;
+mod rate;
 mod worker;

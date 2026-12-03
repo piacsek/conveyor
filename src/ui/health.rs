@@ -158,10 +158,17 @@ fn chart(
     let counts = &plot.counts;
     let top = round_top(counts.iter().copied().max().unwrap_or(0));
     let label_width = plot.label;
-    let rows = match chart_room.saturating_sub(2).min(MAX_PLOT_ROWS) {
+    let titled = chart_room >= 4;
+    let rows = match chart_room
+        .saturating_sub(2 + usize::from(titled))
+        .min(MAX_PLOT_ROWS)
+    {
         rows if rows >= 4 && top.is_multiple_of(2) => rows - rows % 2,
         rows => rows,
     };
+    let step = app
+        .health_step(&view.key)
+        .unwrap_or(Duration::from_secs(3600));
     if counts.is_empty() || rows == 0 {
         let why = if counts.is_empty() {
             "too narrow for the chart"
@@ -172,6 +179,9 @@ fn chart(
             lines.push(Line::styled(why, dim()));
         }
     } else {
+        if titled {
+            lines.push(Line::raw(truncate(&title(step), width)));
+        }
         let slot = (plot.columns / counts.len()).max(1);
         let thick = if slot >= 2 { slot - 1 } else { 1 };
         for row in 0..rows {
@@ -202,9 +212,6 @@ fn chart(
             }
         }
         lines.push(Line::from(axis));
-        let step = app
-            .health_step(&view.key)
-            .unwrap_or(Duration::from_secs(3600));
         lines.push(Line::raw(dates(
             view,
             view.key.since + app.health_length(&view.key),
@@ -217,6 +224,22 @@ fn chart(
     }
     lines.extend(tail);
     lines
+}
+
+fn title(step: Duration) -> String {
+    format!("kicked pull requests per {}", step_words(step))
+}
+
+fn step_words(step: Duration) -> String {
+    let hours = step.as_secs() / 3600;
+    let (count, unit) = [(168, "week"), (24, "day"), (1, "hour")]
+        .into_iter()
+        .find(|(size, _)| hours.is_multiple_of(*size))
+        .map_or((hours, "hour"), |(size, unit)| (hours / size, unit));
+    match count {
+        1 => unit.to_string(),
+        _ => format!("{count} {unit}s"),
+    }
 }
 
 #[derive(Default)]
