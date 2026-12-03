@@ -58,6 +58,7 @@ impl App {
             Err(message) if timed_out(result) => format!("#{number}: {message}"),
             Err(message) => format!("update failed for #{number}: {message}"),
         });
+        self.watched_update_landed(target.key(), number, result);
         matches!(result, Ok(BranchUpdate::Updated)) || timed_out(result)
     }
 }

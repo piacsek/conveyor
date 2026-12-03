@@ -6,7 +6,8 @@ use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
 use crate::config::UpdateMethod;
 use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
-    CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
+    BranchUpdate, CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision,
+    StatusChange,
 };
 use crate::sources::failure::FailureKind;
 
@@ -452,6 +453,20 @@ impl App {
         if ours && failed {
             self.end_watch(subject, "its rerun failed", false);
         }
+    }
+
+    pub(in crate::app) fn watched_update_landed(
+        &mut self,
+        key: u64,
+        number: u64,
+        _result: &Result<BranchUpdate, crate::sources::failure::Failure>,
+    ) {
+        let Some(watch) = self.watches.iter_mut().find(|watch| {
+            watch.target.key() == key && watch.sent == Some(WriteKind::Update(number))
+        }) else {
+            return;
+        };
+        watch.sent = None;
     }
 
     pub(in crate::app) fn watched_write_landed(
