@@ -69,6 +69,7 @@ pub enum Reading {
 pub struct HealthView {
     pub key: HealthKey,
     pub bar: Option<usize>,
+    pub rate: bool,
     pub asking: bool,
 }
 
@@ -92,10 +93,10 @@ impl App {
             self.notice = Some(format!("{repo} has no merge queue"));
             return Action::Continue;
         }
-        self.show_period(repo, Period::Today)
+        self.show_period(repo, Period::Today, false)
     }
 
-    fn show_period(&mut self, repo: String, period: Period) -> Action {
+    fn show_period(&mut self, repo: String, period: Period, rate: bool) -> Action {
         let key = HealthKey {
             repo,
             period,
@@ -104,6 +105,7 @@ impl App {
         self.mode = Mode::Health(HealthView {
             key: key.clone(),
             bar: None,
+            rate,
             asking: false,
         });
         match self.health.get(&key) {
@@ -220,7 +222,7 @@ impl App {
                     (now + 1).min(Period::ALL.len() - 1)
                 };
                 if next != now {
-                    return self.show_period(view.key.repo, Period::ALL[next]);
+                    return self.show_period(view.key.repo, Period::ALL[next], view.rate);
                 }
             }
             KeyCode::Char('r') => {
@@ -243,6 +245,11 @@ impl App {
                 self.select_bar(bar);
             }
             KeyCode::Char('b') => return self.open_kick(&view),
+            KeyCode::Char('t') => {
+                if let Mode::Health(view) = &mut self.mode {
+                    view.rate = !view.rate;
+                }
+            }
             _ => {}
         }
         Action::Continue

@@ -169,14 +169,21 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   periods before it dropped behind `… │ ` and the rest cut with `…` when the six do not fit),
   then the reading. Loading is harbour's patch
   (`█▓▒` in the accent over dim `░`, one cell per 250 ms tick) above `reading pull requests…
-  N/M` (`waiting for GitHub's rate limit… N/M` while a page waits out the limit); a failure is red `could not read: <reason>`, wrapped. A reading draws the y ticks (the
-  top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even), one red eighth-block bar per step
+  N/M` (`waiting for GitHub's rate limit… N/M` while a page waits out the limit); a failure is red `could not read: <reason>`, wrapped. A reading draws a title
+  (`kicked pull requests per <step>`, or `kick rate per <step> (%)` after `t`, the step in words
+  from `step_words`: `hour`, `3 hours`, `day`, `2 days`, `week`, cut with `…`; it takes a chart row
+  and is left out before the last one, #158), the y ticks (the
+  top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even; in rate mode of whole percents), one
+  eighth-block bar per step in `KICKED` red, its kicks or, in rate mode, its kicked ÷ queued
+  (`Bar::value`; none for a bar that queued nothing)
   (a slot of `plot / bars` cells, one left blank between bars when a slot has two or more),
   the axis with an accent `▲` under the selected bar, the date labels (4 or 5 for today, the
   week and the month; each month's 1st for the quarter; `Jan` `Apr` `Jul` `Oct` for a year, each
   at the start of the bar holding it), a blank line, the
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
-  day, `Jan 15–Jan 21` for a bar over several days), and the totals as a tree: `queued`, then
+  day, `Jan 15–Jan 21` for a bar over several days, then its value in the mode shown, `· 2 kicked`
+  or `· 67% kicked` (`<1%` for a kick that rounds to 0), `· – kicked` with none queued, from the same `totals` as the tree), and the
+  totals as a tree, the `kicked` row in `KICKED` red: `queued`, then
   `├ merged`, `├ kicked`, `removed otherwise` and, when not 0, `still queued`, the last drawn
   with `└`, counts and percentages of `queued`
   (`Totals::percent`, `–` with none queued) right-aligned in their columns, the labels cut with
@@ -184,12 +191,14 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   skipped the queue, a blank line, `* Insights` (U+F0EB for the `*` under nerd icons, never the
   emoji, whose width differs between terminals) and each count above 0, the flaky one first,
   wrapped under a two-space indent. Each is added on its own while it fits: one with no room to
-  wrap, or that would leave the chart less than its axis, dates and one row, is left out, and
+  wrap, or that would leave the chart less than its axis, dates, title and one row, is left out, and
   the heading shows only with one of them. The chart takes what the tail leaves, its rows rounded down to even from 4 when the
   top is even, so the half tick shows. The plot width is
   worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`
-  widens the labels until the tallest bar at the step the rest of the width allows fits them, so
-  every row is exactly the width; one pass over the kicks buckets them per bar, by their add's time (`kicks_at`). The width is
+  widens the labels until the top of both modes (the count's and the rate's, 100 when nothing
+  was queued) at the step the rest of the width allows fits them, so every row is exactly the
+  width and `t` never changes the step or the selected bar's span; one pass over the kicks
+  (`kicks_at`) and one over the adds (`adds_at`) bucket them per bar, by their add's time. The width is
   written to `App::health_plot`. No step fits: `too narrow for the chart`; no row
   for a bar: `too short for the chart`; the tree still drawn either way. The hint line at the bottom is dim; while `R` asks, its question takes the hint's place,
   not dimmed, wrapped to two lines.

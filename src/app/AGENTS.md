@@ -95,7 +95,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   merge queue has not loaded yet`; a struck tab says `<repo> has no merge queue`. It opens
   `Mode::Health(HealthView)` on today; `←/→` move between today, this week, this month, this
   quarter, this year and last year and stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
-  never passes it), `b` opens the pull request whose add in the bar or the period was kicked, the latest add (`no pull request
+  never passes it), `t` switches the bars between kicks and the kick rate (each opening starts on
+  kicks; a period change keeps it), `b` opens the pull request whose add in the bar or the period was kicked, the latest add (`no pull request
   was kicked then`), `r` reads the period again (nothing while it is reading), `R` asks `y/n: re-read <period> from GitHub, dropping its cached months?` in place of the hint (nothing while it is reading; `HealthView::asking`), and `y` sends `Request::RereadHealth`; every read asked for adds one to its key in `App::health_asked` (`HealthAsked`), which stops a month write of that key in flight, any other key only cancels, `Esc` clears the
   bar while one shows and then closes, `q` closes and never quits; other keys do nothing. A reading is keyed by
   `HealthKey` (repository, period, period start) in `App::health` and kept until that period
