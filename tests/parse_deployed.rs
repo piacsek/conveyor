@@ -522,6 +522,21 @@ fn a_template_without_a_sha_never_excuses_a_crash_loop_without_one() {
     assert_eq!(rollout.rolling_out(&pods), Some((4, 4)));
 }
 
+#[test]
+fn a_rollback_to_an_existing_replica_set_is_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-rollback.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), Some((0, 4)));
+}
+
+#[test]
+fn a_recreate_with_no_pod_left_is_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-recreate-mid-way.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), Some((0, 4)));
+}
+
 fn in_flight(json: &str) -> Rollout {
     let mut rollout = parse_deployment(json).unwrap();
     for condition in &mut rollout.conditions {
