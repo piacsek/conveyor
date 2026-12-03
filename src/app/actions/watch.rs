@@ -153,6 +153,9 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
+        None if updatable_behind(pr) && watch.retries >= budget => {
+            Verdict::End(out_of_retries(budget), true)
+        }
         None if updatable_behind(pr) => Verdict::Update,
         None if !ready => Verdict::Wait,
         None => write(watch.wrote),
@@ -379,6 +382,7 @@ impl App {
         let target = watch.target.clone();
         let tab = watch.tab;
         let kind = WriteKind::Update(target.number);
+        watch.retries += 1;
         watch.sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(Request::UpdateBranch(UpdateTarget {

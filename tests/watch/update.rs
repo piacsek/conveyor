@@ -1,10 +1,10 @@
 use conveyor::app::{Input, Request, UpdateTarget};
-use conveyor::config::UpdateMethod;
+use conveyor::config::{Config, UpdateMethod};
 use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest};
 use conveyor::sources::failure::Failure;
 
 use crate::helpers::{footer, still_watching, tall, watchable, watched};
-use crate::support::{prs, update_target};
+use crate::support::{Harness, prs, update_target};
 
 #[test]
 fn a_behind_pull_request_on_a_plain_base_has_its_branch_updated() {
@@ -38,6 +38,33 @@ fn an_up_to_date_answer_waits_for_the_next_result() {
     h.run(vec![prs(vec![behind()])]).unwrap();
 
     assert_eq!(updates(&h).len(), 2);
+}
+
+#[test]
+fn each_update_spends_a_retry() {
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(
+        footer(&h).contains("stopped watching #4821: no retries left after 1 try"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! watch failed: no retries left a"),
+        "{}",
+        h.screen()
+    );
 }
 
 fn answer(result: Result<BranchUpdate, Failure>) -> std::io::Result<Input> {
