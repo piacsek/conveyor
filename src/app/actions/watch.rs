@@ -48,6 +48,7 @@ enum Verdict {
         behind: bool,
     },
     End(String, bool),
+    Merged,
 }
 
 fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
@@ -57,7 +58,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
     let checks = &pr.checks_detail;
     let has = |conclusion| checks.iter().any(|check| check.conclusion == conclusion);
     match pr.state {
-        PrState::Merged => Verdict::End("it was merged".to_string(), false),
+        PrState::Merged => Verdict::Merged,
         PrState::Closed => Verdict::End("it was closed".to_string(), false),
         PrState::Open if pr.head_oid != watch.target.head_oid => {
             Verdict::End("new commits were pushed".to_string(), false)
@@ -278,6 +279,7 @@ impl App {
                     behind,
                 } => self.watch_merge(key, node_id, queue, paid, behind),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
+                Verdict::Merged => self.watch_merged(key),
             }
         }
     }
@@ -353,6 +355,17 @@ impl App {
         self.watches[index].sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(request);
+    }
+
+    fn watch_merged(&mut self, key: u64) {
+        if let Some(index) = self
+            .watches
+            .iter()
+            .position(|watch| watch.target.key() == key)
+        {
+            let watch = self.watches.remove(index);
+            self.notice = Some(format!("#{} merged", watch.target.number));
+        }
     }
 
     fn end_watch(&mut self, key: u64, reason: &str, marks: bool) {

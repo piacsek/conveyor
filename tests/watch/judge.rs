@@ -277,11 +277,8 @@ fn a_merged_pull_request_ends_the_watch() {
 
     h.run(vec![prs(vec![merged])]).unwrap();
 
-    assert!(
-        footer(&h).contains("stopped watching #4821: it was merged"),
-        "{}",
-        footer(&h)
-    );
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+    assert!(!still_watching(&mut h));
     assert!(!h.screen().contains("watch failed"), "{}", h.screen());
 }
 
