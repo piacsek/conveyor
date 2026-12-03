@@ -343,7 +343,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   long as it ran: the column stayed on `fetching…` and `r` did nothing, and one hung merge held
   every later merge of the session. `CliGh::exec` runs `gh` through `runner::run`, the same
   process group, pipe draining and group kill as kubectl (above). A read (`graphql`, `rest`,
-  `current_repo`) gets `github::READ_DEADLINE` (30 s) and fails as `gh did not answer within
+  `current_repo`, `pr_state`: `gh pr view <N> -R <repo> --json state --jq .state`, which a
+  watch sends once when its pull request leaves its tab) gets `github::READ_DEADLINE` (30 s) and fails as `gh did not answer within
   30s`; the column keeps its last rows and the next interval or `r` tries again. `log_failed`
   (`gh run view --log-failed`) downloads the whole run's log, which on a slow link can take
   longer than a read, so it gets `WRITE_DEADLINE` (60 s) and fails as `gh did not answer within
