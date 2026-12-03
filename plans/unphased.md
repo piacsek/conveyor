@@ -102,3 +102,26 @@ from their fragment.
   | `BLOCKED`, `UNKNOWN` | waits | waits | `merge.rs`, `queue.rs` (unchanged) |
   | `DIRTY` | ends with a mark | ends with a mark | `judge.rs` (unchanged) |
   | `DRAFT` | ends (the draft flag) | ends (the draft flag) | `judge.rs` (unchanged) |
+
+- Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment
+  `fix-177-health-limit.md`, `kind: fix`): the health worker keeps one `RateLimit` across
+  readings, the time the limit lasts until and the step reached on the 1, 2, 4, 5 minute ladder.
+  A reading's own four-waits give-up and its one call in flight once limited stay as phase 84
+  decided (`plans/phase-84-health-parallel.md`, decisions 3 and 8). The states:
+
+  | State | What the worker does | Popup | Test in `tests/fetch/health_carry.rs` |
+  | --- | --- | --- | --- |
+  | No limit kept, or one long over at step 0 | four calls at once, as before | `reading…` | `a_reading_with_no_limit_kept_sends_four_calls_at_once` |
+  | A limit still running when a new reading starts | its first page waits what is left of it, at most the wait kept with it, then goes out alone; that wait is not one of its four | `waiting…` from the start | `a_reading_started_during_a_limit_waits_out_what_is_left_before_its_first_call` |
+  | That first page answers, the reading not limited itself | four calls at once again | `reading…` | `a_reading_whose_first_page_answers_after_the_kept_wait_goes_back_to_four_calls` |
+  | That first page lost to the network | asked again after 2, 4, 8 s as the page sent after the wait; once it answers, four calls again unless the reading was limited itself | `reading…` | `a_first_page_lost_to_the_network_after_the_kept_wait_still_goes_back_to_four_calls` |
+  | The clock set back during a limit | the time left is cut to the wait kept with it | `waiting…` | `a_clock_set_back_cannot_stretch_the_kept_wait` |
+  | A newer reading already asked for when it starts during a limit | no report, `News::Abandoned`, as before | unchanged | `a_reading_skipped_during_a_limit_reports_nothing` |
+  | The limit over, its step kept | four calls at once; a new limit waits the ladder's next step, not 1 minute again | `reading…`, then `waiting…` | `a_limit_after_an_earlier_one_ran_out_waits_the_next_step` |
+  | A call succeeds after a wait | the page sent after the wait, or any page while no limit runs, puts the kept step back to the start for the next reading only; a further limit in the same reading climbs from the reading's own step, so the ladder never restarts within a reading | `reading…` | `a_call_that_succeeds_resets_the_step_for_the_next_reading` |
+  | Pages in flight when another page hit the limit answer | counted; the kept step stays | `waiting…` | `pages_in_flight_when_the_limit_hit_keep_the_step` |
+  | A reading dropped by a newer one mid-wait | the limit is kept; the newer reading waits what is left | the newer reading's `waiting…` | `a_reading_dropped_mid_wait_leaves_the_rest_of_the_wait_to_the_next` |
+  | A fifth limit in one reading | the reading fails and keeps the limit for the ladder's next step, so `r` waits before it calls | `could not read: …`, then `waiting…` on `r` | `a_reading_that_gives_up_keeps_the_limit_for_the_next` |
+
+  Why: GitHub asks a client to keep waiting longer after a limit, and a new reading that started
+  over at four calls and a one-minute wait sent four limited calls per period switch.
