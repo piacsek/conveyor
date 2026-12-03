@@ -3,7 +3,7 @@ mod support;
 use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::config::Config;
-use conveyor::model::builds::{Build, BuildStatus};
+use conveyor::model::builds::{Build, BuildStatus, parse_run};
 use conveyor::model::deployed::Deployment;
 use ratatui::crossterm::event::KeyCode;
 use support::{Harness, NOW, build, builds, deployed, deployment, key};
@@ -17,6 +17,31 @@ fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_started() {
 
     let staging = card_line(&h.screen(), "staging");
     assert!(staging.ends_with("↓1 · 45m"), "{staging}");
+}
+
+#[test]
+fn a_rerun_of_the_oldest_missing_build_does_not_make_the_card_younger() {
+    let mut rerun = parse_run(&serde_json::json!({
+        "id": 1030,
+        "run_number": 30,
+        "run_attempt": 2,
+        "status": "completed",
+        "conclusion": "success",
+        "head_sha": format!("{:040x}", 30),
+        "created_at": "2027-01-15T03:00:00Z",
+        "run_started_at": "2027-01-15T07:59:00Z",
+    }))
+    .unwrap();
+    rerun.url = "https://github.com/acme/webapp/actions/runs/1030".to_string();
+    let mut runs = main_builds();
+    runs[0] = rerun;
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![builds(runs), deployed(staging_then_prod())])
+        .unwrap();
+
+    let staging = card_line(&h.screen(), "staging");
+    assert!(staging.ends_with("↓1 · 5h"), "{staging}");
 }
 
 #[test]
@@ -135,7 +160,7 @@ fn main_builds() -> Vec<Build> {
         .rev()
         .map(|run| {
             let mut build = build(run, BuildStatus::Success, None);
-            build.started_at = Some(match run {
+            build.created_at = Some(match run {
                 30 => UNIX_EPOCH + Duration::from_secs(NOW - 45 * 60),
                 27 => UNIX_EPOCH + Duration::from_secs(NOW - 5 * 3600),
                 _ => UNIX_EPOCH + Duration::from_secs(NOW - 2 * 86_400),

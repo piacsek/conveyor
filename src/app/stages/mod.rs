@@ -136,7 +136,7 @@ impl<'a> Context<'a> {
             .column
             .all()
             .get(behind.checked_sub(1)?)?
-            .started_at
+            .created_at
     }
 
     pub fn deploy_repo(&self) -> Option<String> {
