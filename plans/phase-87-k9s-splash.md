@@ -32,9 +32,10 @@ Decided by the builder:
 
 - `K9sTarget` gains `env`, set in `DeployedStage::menu` next to `context` and `namespace`.
 - `SystemOpener::k9s` draws the splash itself, after the events thread is stopped and the
-  signals are ignored, through a fresh `Terminal` on stdout that is cleared first (a fresh
-  terminal diffs against an empty buffer, so a blank cell would otherwise keep the old frame).
-  `run()` does not draw it, so `DemoOpener`, which never leaves the terminal, never shows it.
+  signals are ignored: `ui::splash::Splash` is a widget rendered into a buffer and written
+  through the crossterm backend after a clear, with the cursor hidden. A `Terminal` is not used:
+  dropping one shows the cursor, which then blinked on the splash. `run()` does not draw it, so
+  `DemoOpener`, which never leaves the terminal, never shows it.
 - Then it leaves raw mode only (`disable_raw_mode`), not the alternate screen. Re-entering the
   alternate screen after k9s stays as it was: k9s has left it by then.
 - When the splash cannot be drawn, k9s still runs; the error is the first one the footer shows.
@@ -81,6 +82,18 @@ Decided by the builder:
 
 ## Outcome
 
+- Built in #178: `S` then `k` on a Deployed environment shows `Opening k9s on <env>` and
+  `<context> / <namespace>` centred on a blank screen until k9s draws. conveyor leaves raw mode
+  only and keeps the alternate screen while k9s starts; the rest of the handover of phase 78 is
+  unchanged and its five e2e tests stay green.
+- `K9sTarget` carries the environment's name (`env`), set in `DeployedStage::menu`.
+- One e2e test under tmux proves the splash is on screen, the alternate screen is on and the
+  cursor hidden while a `k9s` shim sleeps; seven TestBackend tests cover the layout, empty
+  values, cutting with `…` in cells, and a one-row terminal.
+- No screenshot: `scripts/screenshots.sh` drives the demo, which never runs k9s.
+
 ## Hurdles
 
-- none recorded
+- `design` the first splash went through a fresh ratatui `Terminal`, whose drop shows the cursor, so a cursor blinked on the splash; the e2e test now asserts it hidden and the splash is written through the backend → code
+- `test-seam` a TestBackend row read cell by cell shows a wide character's second cell as a blank, so the CJK expectation carries a space before `…` → none
+- `tooling` commits and pushes went through plain git with the checks of `scripts/AGENTS.md` instead of `scripts/ship.sh`, by owner override → none
