@@ -69,15 +69,16 @@ fn the_help_says_esc_dismisses_the_error_on_a_card() {
 }
 
 #[test]
-fn the_help_lists_approve_k9s_sync_and_watch_among_the_actions_of_s() {
+fn the_help_lists_approve_k9s_sync_copy_and_watch_among_the_actions_of_s() {
     let mut h = Harness::with_size(160, 18);
 
     h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
 
     let screen = h.screen();
     assert!(
-        screen
-            .contains("manage: merge, update, rerun, status, approve, checkout, k9s, sync, watch"),
+        screen.contains(
+            "manage: merge, update, rerun, status, approve, checkout, k9s, sync, copy, watch"
+        ),
         "{screen}"
     );
 }
