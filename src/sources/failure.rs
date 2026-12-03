@@ -43,6 +43,14 @@ impl Failure {
         }
     }
 
+    pub(crate) fn of(kind: FailureKind, message: String) -> Self {
+        Self {
+            kind,
+            message,
+            unanswered: None,
+        }
+    }
+
     pub fn timed_out(message: String) -> Self {
         Self {
             kind: FailureKind::TimedOut,
