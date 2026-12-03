@@ -78,3 +78,6 @@ still report one as must when it shows new impact.
   reads `rolling out D/D` beside its red health, and a rollback or a scale-up from zero can be
   misread while Kubernetes keeps a stale `NewReplicaSetAvailable` (#192), since conveyor trusts
   that reason only with the counts it can read (the #188 entry of `plans/unphased.md`).
+- **A watch waits for a required job held by an approval**: a required check `WAITING` on an
+  environment approval keeps `mergeStateStatus` at `BLOCKED`, so the watch waits until someone
+  approves (`plans/unphased.md`, #170).

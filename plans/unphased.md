@@ -79,20 +79,28 @@ from their fragment.
   available, and one that already has new pods available reads done.
 
 - A watch held by an approval (#170, fragment `fix-170-watch-approval.md`, `kind: fix`): a
-  check run whose `status` is `WAITING` or `REQUESTED` (a job waiting for an environment
-  approval) no longer counts as running for the watch's verdict, nor does a run whose only
-  unfinished checks are such checks (`Check::waits_for_approval`,
-  `Check::run_waits_for_approval`). The card still draws the check as pending, and `f` is
-  unchanged: it still offers only runs with a conclusion. No bounded wait. The states:
+  check run whose `status` is `WAITING` (a job waiting for an environment approval) no longer
+  counts as running for the watch's verdict, nor does a run whose only unfinished checks are
+  such checks (`Check::waits_for_approval`, `Check::run_waits_for_approval`), nor a newer run
+  of the same workflow open only for one (`Check::newer_run_working`). GitHub refuses to rerun
+  a run that has not completed, so the watch reruns finished runs only and ends, naming the
+  waiting check, when the failures left sit in runs held by an approval. `REQUESTED` is a short
+  state before the queue and stays running. A run is approval-only only when every page of
+  checks was read. The card still draws the check as pending, and `f` is unchanged. No bounded
+  wait. The states:
 
   | Check states on a result of the watch's tab | What the watch does | Test |
   | --- | --- | --- |
-  | A failed check, and a check `WAITING` or `REQUESTED` in another run | reruns the failed run | `a_failed_check_beside_a_job_waiting_for_an_approval_is_rerun` |
-  | A failed check whose own run is open only because of `WAITING` or `REQUESTED` checks | reruns that run; should GitHub refuse a rerun of a run that has not finished, the rerun's failure ends the watch with its own mark | `a_failed_check_whose_run_waits_only_for_an_approval_is_rerun` |
-  | A failed check whose run also has a `QUEUED`, `IN_PROGRESS` or `PENDING` check | waits, as before | `a_failed_check_whose_run_has_not_concluded_yet_is_waited_for` |
-  | A check `QUEUED`, `IN_PROGRESS` or `PENDING` beside a failure, or no contexts and a `PENDING` rollup | waits, as before | `the_watch_waits_while_a_check_still_runs` |
-  | Every other check green, one `WAITING` or `REQUESTED` | settles as if green: waits while `mergeStateStatus` is `BLOCKED` (a required check), merges when GitHub says it can | `a_job_waiting_for_an_approval_that_is_not_required_does_not_hold_the_merge` |
-  | A failed check of an older run, a newer run of its workflow open only because of an approval | waits, as before (`newer_run_running` is shared with `f`); left out | none |
+  | A failed check, and a check `WAITING` in another run | reruns the failed run | `a_failed_check_beside_a_job_waiting_for_an_approval_is_rerun` |
+  | A failed check in a run held open only by `WAITING` checks, and a failed check in a finished run | reruns the finished run only | `only_the_finished_run_is_rerun_beside_one_held_by_an_approval` |
+  | The only failed checks sit in runs held open only by `WAITING` checks | ends with a mark: `<check> waits for an approval` | `a_failure_held_only_by_an_approval_ends_the_watch_naming_it` |
+  | A failed check whose run also has a `QUEUED`, `IN_PROGRESS`, `PENDING` or `REQUESTED` check | waits, as before | `a_failed_check_whose_run_has_not_concluded_yet_is_waited_for` |
+  | A check `QUEUED`, `IN_PROGRESS`, `PENDING` or `REQUESTED` beside a failure, or no contexts and a `PENDING` rollup | waits, as before | `the_watch_waits_while_a_check_still_runs` |
+  | A failed check of an older finished run, a newer run of its workflow open only for an approval | reruns the older run | `a_newer_run_waiting_only_for_an_approval_does_not_hold_an_older_failure` |
+  | A failed check under a newer run of its workflow still running otherwise | waits, as before | `a_failed_check_under_a_newer_run_still_running_is_waited_for` |
+  | Every other check green, one `WAITING` | settles as if green: waits while `mergeStateStatus` is `BLOCKED` (a required check, `docs/known-limits.md`), merges when GitHub says it can | `a_job_waiting_for_an_approval_that_is_not_required_does_not_hold_the_merge` |
+  | Checks cut at `MAX_CHECK_PAGES` (`hasNextPage` still true) | no run is approval-only: a held run counts as running | `a_run_is_not_approval_only_when_checks_were_cut` |
 
-  Parsing: `a_check_waiting_for_an_approval_says_so` and
-  `a_run_open_only_for_an_approval_is_rerunnable_past_approvals` in `tests/parse_prs.rs`.
+  Parsing, in `tests/parse_prs.rs`: `a_check_waiting_for_an_approval_says_so`,
+  `a_run_open_only_for_an_approval_says_so`, `a_newer_run_open_only_for_an_approval_is_not_working`
+  and `a_run_is_not_approval_only_when_checks_were_cut`.

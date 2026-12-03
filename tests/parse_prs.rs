@@ -485,24 +485,58 @@ fn a_check_waiting_for_an_approval_says_so() {
     ]);
 
     assert!(pr.checks_detail[0].waits_for_approval);
-    assert!(pr.checks_detail[1].waits_for_approval);
+    assert!(!pr.checks_detail[1].waits_for_approval);
     assert!(!pr.checks_detail[2].waits_for_approval);
 }
 
 #[test]
-fn a_run_open_only_for_an_approval_is_rerunnable_past_approvals() {
+fn a_run_open_only_for_an_approval_says_so() {
     let pr = with_checks(&[
         check_run("test", "COMPLETED", FAILED, 1, 70, RUNNING),
         check_run("deploy", "WAITING", "null", 2, 70, RUNNING),
         check_run("lint", "COMPLETED", FAILED, 3, 80, RUNNING),
         check_run("e2e", "IN_PROGRESS", "null", 4, 80, RUNNING),
-        check_run("stage", "REQUESTED", "null", 5, 80, RUNNING),
+        check_run("stage", "WAITING", "null", 5, 80, RUNNING),
+        check_run("docs", "COMPLETED", FAILED, 6, 90, RUNNING),
+        check_run("preview", "REQUESTED", "null", 7, 90, RUNNING),
     ]);
 
     assert!(pr.checks_detail[0].run_waits_for_approval);
     assert!(!pr.checks_detail[2].run_waits_for_approval);
-    assert_eq!(pr.rerunnable_past_approvals(), vec![70]);
+    assert!(!pr.checks_detail[5].run_waits_for_approval);
     assert!(pr.rerunnable_runs().is_empty());
+}
+
+#[test]
+fn a_newer_run_open_only_for_an_approval_is_not_working() {
+    let held = with_checks(&[
+        ci_check("test", "COMPLETED", FAILED, 1, 70, FAILED),
+        ci_check("deploy", "WAITING", "null", 2, 80, RUNNING),
+    ]);
+    let running = with_checks(&[
+        ci_check("test", "COMPLETED", FAILED, 1, 70, FAILED),
+        ci_check("deploy", "WAITING", "null", 2, 80, RUNNING),
+        ci_check("lint", "IN_PROGRESS", "null", 3, 80, RUNNING),
+    ]);
+
+    assert!(held.checks_detail[0].newer_run_running);
+    assert!(!held.checks_detail[0].newer_run_working);
+    assert!(running.checks_detail[0].newer_run_working);
+}
+
+#[test]
+fn a_run_is_not_approval_only_when_checks_were_cut() {
+    let pr = one(&format!(
+        r#"{{"number": 30, "statusCheckRollup": {{"state": "FAILURE", "contexts": {{
+            "pageInfo": {{"hasNextPage": true, "endCursor": "c10"}}, "nodes": [{}, {}, {}, {}]}}}}}}"#,
+        check_run("test", "COMPLETED", FAILED, 1, 70, RUNNING),
+        check_run("deploy", "WAITING", "null", 2, 70, RUNNING),
+        ci_check("lint", "COMPLETED", FAILED, 3, 60, FAILED),
+        ci_check("build", "WAITING", "null", 4, 80, RUNNING),
+    ));
+
+    assert!(!pr.checks_detail[0].run_waits_for_approval);
+    assert!(pr.checks_detail[2].newer_run_working);
 }
 
 #[test]

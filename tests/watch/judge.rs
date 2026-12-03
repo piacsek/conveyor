@@ -474,11 +474,50 @@ fn a_failed_check_beside_a_job_waiting_for_an_approval_is_rerun() {
 }
 
 #[test]
-fn a_failed_check_whose_run_waits_only_for_an_approval_is_rerun() {
+fn only_the_finished_run_is_rerun_beside_one_held_by_an_approval() {
+    let mut pull = failing_pr(&[70, 80]);
+    pull.checks_detail[0].run_finished = false;
+    pull.checks_detail[0].run_waits_for_approval = true;
+    pull.checks_detail.push(waiting_for_approval("deploy", 70));
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![pull])]).unwrap();
+
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![80]);
+}
+
+#[test]
+fn a_failure_held_only_by_an_approval_ends_the_watch_naming_it() {
     let mut pull = failing_pr(&[70]);
     pull.checks_detail[0].run_finished = false;
     pull.checks_detail[0].run_waits_for_approval = true;
     pull.checks_detail.push(waiting_for_approval("deploy", 70));
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![pull])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: deploy waits for an approval"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        line_after(&h.screen(), "#4821 Retry hooks").contains("! watch failed: "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_newer_run_waiting_only_for_an_approval_does_not_hold_an_older_failure() {
+    let mut pull = failing_pr(&[70]);
+    pull.checks_detail[0].newer_run_running = true;
+    pull.checks_detail.push(waiting_for_approval("deploy", 80));
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
@@ -493,6 +532,7 @@ fn a_failed_check_whose_run_waits_only_for_an_approval_is_rerun() {
 fn a_failed_check_under_a_newer_run_still_running_is_waited_for() {
     let mut pull = failing_pr(&[70]);
     pull.checks_detail[0].newer_run_running = true;
+    pull.checks_detail[0].newer_run_working = true;
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 

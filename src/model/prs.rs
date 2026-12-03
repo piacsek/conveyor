@@ -36,6 +36,7 @@ pub struct Check {
     pub newer_run_running: bool,
     pub waits_for_approval: bool,
     pub run_waits_for_approval: bool,
+    pub newer_run_working: bool,
 }
 
 impl Check {
@@ -194,22 +195,22 @@ impl PullRequest {
     }
 
     pub fn rerunnable_runs(&self) -> Vec<u64> {
-        self.failed_runs(|check| check.run_finished)
+        self.failed_runs(|check| check.newer_run_running)
     }
 
-    pub fn rerunnable_past_approvals(&self) -> Vec<u64> {
-        self.failed_runs(|check| check.run_finished || check.run_waits_for_approval)
+    pub fn rerunnable_beside_approvals(&self) -> Vec<u64> {
+        self.failed_runs(|check| check.newer_run_working)
     }
 
-    fn failed_runs(&self, done: impl Fn(&Check) -> bool) -> Vec<u64> {
+    fn failed_runs(&self, held: impl Fn(&Check) -> bool) -> Vec<u64> {
         let mut runs: Vec<u64> = Vec::new();
         for check in &self.checks_detail {
             let Some(run) = check.run_id else {
                 continue;
             };
             if check.conclusion == CheckConclusion::Failure
-                && done(check)
-                && !check.newer_run_running
+                && check.run_finished
+                && !held(check)
                 && !runs.contains(&run)
             {
                 runs.push(run);
@@ -233,7 +234,13 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
     let checks_detail: Vec<Check> = rollup
         .and_then(|r| r.pointer("/contexts/nodes"))
         .and_then(|v| v.as_array())
-        .map(|contexts| newest_checks(contexts))
+        .map(|contexts| {
+            let cut = rollup
+                .and_then(|r| r.pointer("/contexts/pageInfo/hasNextPage"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            newest_checks(contexts, !cut)
+        })
         .unwrap_or_default();
     Some(PullRequest {
         number,
@@ -328,9 +335,15 @@ fn overall(checks: &[Check]) -> Option<CheckState> {
     }
 }
 
-fn newest_checks(nodes: &[serde_json::Value]) -> Vec<Check> {
+fn newest_checks(nodes: &[serde_json::Value], whole: bool) -> Vec<Check> {
     let newest_runs = newest_runs(nodes);
     let running_runs = running_runs(nodes);
+    let held = |run: u64| whole && waits_only_for_approval(nodes, run);
+    let working_runs: Vec<((String, String), u64)> = running_runs
+        .iter()
+        .filter(|(_, run)| !held(*run))
+        .cloned()
+        .collect();
     let mut newest: Vec<(CheckKey, u64, Check)> = Vec::new();
     for node in nodes {
         let Some(mut check) = parse_check(node) else {
@@ -344,8 +357,8 @@ fn newest_checks(nodes: &[serde_json::Value]) -> Vec<Check> {
             .pointer("/checkSuite/conclusion")
             .is_some_and(|v| !v.is_null());
         check.newer_run_running = newer_run_in(node, &key, &running_runs);
-        check.run_waits_for_approval = !check.run_finished
-            && run_id(node).is_some_and(|run| waits_only_for_approval(nodes, run));
+        check.newer_run_working = newer_run_in(node, &key, &working_runs);
+        check.run_waits_for_approval = !check.run_finished && run_id(node).is_some_and(held);
         let id = node.get("databaseId").and_then(|v| v.as_u64()).unwrap_or(0);
         match newest.iter_mut().find(|(kept, _, _)| *kept == key) {
             Some(kept) if id > kept.1 => *kept = (key, id, check),
@@ -372,7 +385,7 @@ fn waits_only_for_approval(nodes: &[serde_json::Value], run: u64) -> bool {
 }
 
 fn awaits_approval(status: Option<&str>) -> bool {
-    matches!(status, Some("WAITING" | "REQUESTED"))
+    status == Some("WAITING")
 }
 
 fn running_runs(nodes: &[serde_json::Value]) -> Vec<((String, String), u64)> {

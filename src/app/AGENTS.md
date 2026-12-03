@@ -231,9 +231,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   stage and tab, not the focus), one retry per rerun, at most `prs.watch_retries`, and only
   once nothing runs, so one retry covers every failed run; a failed check whose run is not
   concluded, or under a newer run still running, counts as running. A check waiting for an
-  approval (`WAITING`, `REQUESTED`) and a run open only for such checks do not
-  (`Check::waits_for_approval`, `Check::run_waits_for_approval`, #170), or nobody approving
-  would hold the watch forever. It waits while any write on
+  approval (`WAITING`), a run open only for such checks and a newer run open only for one do
+  not (`Check::waits_for_approval`, `run_waits_for_approval`, `newer_run_working`, #170), or
+  nobody approving would hold the watch forever; GitHub refuses to rerun a run that has not
+  completed, so failures left only in runs held by an approval end the watch naming the check. It waits while any write on
   the row is in flight and for `FOLLOW_UP` after any rerun on the row answered (one sent by hand
   too), since the first refresh after a rerun often still lacks its checks. While a write runs
   on a watched row, `S` offers `w  unwatch` alone, so a watch can always be stopped. A popup letter and a confirm `y` are refused with the busy line while any write runs on their row (unwatch excepted), and the watch starts no write while the popup or the dialog is open on its row, so a background write never runs beside the user's. A push, a merge, a close or leaving the tab ends it with a
