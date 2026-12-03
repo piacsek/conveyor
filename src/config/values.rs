@@ -148,6 +148,16 @@ fn check_env(env: &DeployEnv, repo: &str) -> Result<(), String> {
             env.name
         ));
     }
+    if env
+        .argocd_app
+        .as_deref()
+        .is_some_and(|app| app.trim().is_empty())
+    {
+        return Err(format!(
+            "[[repo.deploy.env]] {:?} of {repo} has a blank argocd_app; remove it or name the ArgoCD application",
+            env.name
+        ));
+    }
     Ok(())
 }
 
