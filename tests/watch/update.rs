@@ -1,6 +1,6 @@
 use conveyor::app::{Input, Request, UpdateTarget};
 use conveyor::config::{Config, UpdateMethod};
-use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest};
+use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest, ReviewDecision};
 use conveyor::sources::failure::Failure;
 
 use crate::helpers::{footer, still_watching, tall, watchable, watched};
@@ -87,6 +87,19 @@ fn with_rebase_updates_a_behind_watch_ends_with_a_mark() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits() {
+    let mut waiting = behind();
+    waiting.review = ReviewDecision::ReviewRequired;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![waiting])]).unwrap();
+
+    assert!(updates(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
 }
 
 fn answer(result: Result<BranchUpdate, Failure>) -> std::io::Result<Input> {
