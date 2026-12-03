@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
 use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
-use crate::text::{clock, display_width, truncate, wrap};
+use crate::text::{clock, display_width, pad_right, truncate, wrap};
 use crate::ui::columns::tab_line;
 use crate::ui::style::{ACCENT, dim};
 
@@ -133,7 +133,7 @@ fn chart(
     let offset = app.utc_offset_secs;
     let (from, to) = app.health_span(view);
     let shown = totals(pulls, from, to);
-    let numbers = flow(&figures(&shown), width);
+    let numbers = tree(&shown, width);
     let scope = match app.health_bar(view) {
         Some(_) => bar_name(view, app, from, to),
         None => format!("{} · read at {}", view.key.period.label(), read_at(app, at)),
@@ -258,33 +258,44 @@ fn kicks(since: SystemTime, length: Duration, pulls: &[Pull], step: Option<Durat
     counts
 }
 
-fn figures(totals: &Totals) -> Vec<String> {
-    vec![
-        format!("queued {}", totals.queued),
-        format!("merged {}", totals.merged),
-        format!(
-            "kicked {}  {}",
-            totals.kicked,
-            totals.rate().unwrap_or_else(|| "–".to_string())
+fn tree(totals: &Totals, width: usize) -> Vec<String> {
+    let percent = |count| totals.percent(count).unwrap_or_else(|| "–".to_string());
+    let rows = [
+        ("queued", totals.queued, String::new()),
+        ("├ merged", totals.merged, percent(totals.merged)),
+        ("├ kicked", totals.kicked, percent(totals.kicked)),
+        (
+            "└ removed otherwise",
+            totals.removed,
+            percent(totals.removed),
         ),
-        format!("removed otherwise {}", totals.removed),
-        format!("kicked, then merged unchanged {}", totals.unchanged),
-    ]
-}
-
-fn flow(items: &[String], width: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for item in items {
-        match lines.last_mut() {
-            Some(last) if display_width(last) + GAP.len() + display_width(item) <= width => {
-                last.push_str(GAP);
-                last.push_str(item);
+    ];
+    let count = rows
+        .iter()
+        .map(|row| row.1.to_string().len())
+        .max()
+        .unwrap_or(0);
+    let share = rows
+        .iter()
+        .map(|row| display_width(&row.2))
+        .max()
+        .unwrap_or(0);
+    let label = rows
+        .iter()
+        .map(|row| display_width(row.0))
+        .max()
+        .unwrap_or(0)
+        .min(width.saturating_sub(2 * GAP.len() + count + share));
+    rows.iter()
+        .map(|(name, number, percent)| {
+            let mut line = format!("{}{GAP}{number:>count$}", pad_right(name, label));
+            if !percent.is_empty() {
+                let pad = " ".repeat(share - display_width(percent));
+                line.push_str(&format!("{GAP}{pad}{percent}"));
             }
-            _ if display_width(item) > width => lines.extend(wrap(item, width, 2)),
-            _ => lines.push(item.clone()),
-        }
-    }
-    lines
+            truncate(&line, width)
+        })
+        .collect()
 }
 
 fn round_top(max: u64) -> u64 {

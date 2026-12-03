@@ -1,8 +1,10 @@
-use conveyor::app::{Request, Stage};
+use conveyor::app::{Input, News, Request, Stage};
 use conveyor::config::{Config, Repo};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{DAY, asked, failed, opened, progress, read, read_today, today, waiting};
+use crate::helpers::{
+    DAY, asked, count, failed, opened, progress, read, read_today, today, waiting,
+};
 use crate::support::{Harness, NOW, key, no_queue_in, queue, tick_at};
 
 #[test]
@@ -81,18 +83,66 @@ fn the_next_page_read_after_the_wait_says_reading_again() {
 }
 
 #[test]
-fn a_reading_shows_the_totals_of_the_period() {
+fn a_reading_shows_the_totals_of_the_period_as_a_tree() {
     let mut h = opened();
 
     h.run(vec![read(today())]).unwrap();
 
     let screen = h.screen();
-    assert!(screen.contains("queued 7"), "{screen}");
-    assert!(screen.contains("merged 3"), "{screen}");
-    assert!(screen.contains("kicked 3  42.9%"), "{screen}");
-    assert!(screen.contains("removed otherwise 3"), "{screen}");
+    assert!(screen.contains("│ queued                7  "), "{screen}");
     assert!(
-        screen.contains("kicked, then merged unchanged 1"),
+        screen.contains("│ ├ merged              3   42.9%  "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│ ├ kicked              3   42.9%  "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│ └ removed otherwise   3   42.9%  "),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_tree_reads_top_to_bottom() {
+    let mut h = opened();
+
+    h.run(vec![read(today())]).unwrap();
+
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    let queued = lines
+        .iter()
+        .position(|line| line.contains("│ queued "))
+        .unwrap();
+    assert!(lines[queued + 1].contains("├ merged "), "{screen}");
+    assert!(lines[queued + 2].contains("├ kicked "), "{screen}");
+    assert!(
+        lines[queued + 3].contains("└ removed otherwise "),
+        "{screen}"
+    );
+}
+
+#[test]
+fn nothing_queued_shows_a_dash_for_each_percentage() {
+    let mut h = opened();
+
+    h.run(vec![Ok(Input::Health(today(), News::Read(Ok(Vec::new()))))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ queued                0  "), "{screen}");
+    assert!(
+        screen.contains("│ ├ merged              0   –  "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│ ├ kicked              0   –  "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│ └ removed otherwise   0   –  "),
         "{screen}"
     );
 }
@@ -118,7 +168,7 @@ fn reopening_shows_the_last_reading_without_asking_again() {
         .unwrap();
 
     assert_eq!(h.requests, Vec::<Request>::new());
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(7), "{}", h.screen());
 }
 
 #[test]

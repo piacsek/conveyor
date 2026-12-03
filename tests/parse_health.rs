@@ -61,16 +61,17 @@ fn the_totals_of_an_hour_count_a_kick_merged_unchanged_after_the_hour() {
 }
 
 #[test]
-fn the_kick_rate_is_kicked_over_queued() {
+fn a_percent_is_a_count_over_queued() {
     let page = page();
 
     let day = totals(&page.pulls, at(midnight()), at(midnight() + DAY));
 
-    assert_eq!(day.rate(), Some("42.9%".to_string()));
+    assert_eq!(day.percent(day.kicked), Some("42.9%".to_string()));
+    assert_eq!(day.percent(1), Some("14.3%".to_string()));
 }
 
 #[test]
-fn no_kick_rate_without_a_pull_request_queued() {
+fn no_percent_without_a_pull_request_queued() {
     let page = page();
 
     let night = totals(
@@ -79,7 +80,7 @@ fn no_kick_rate_without_a_pull_request_queued() {
         at(midnight() + DAY),
     );
 
-    assert_eq!(night.rate(), None);
+    assert_eq!(night.percent(0), None);
 }
 
 #[test]
