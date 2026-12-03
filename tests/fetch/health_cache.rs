@@ -133,6 +133,31 @@ fn a_month_file_is_private_and_named_after_the_repository_and_month() {
 }
 
 #[test]
+fn a_month_file_is_replaced_whole_and_never_written_through() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let elsewhere = dir.path().join("elsewhere");
+    fs::write(&elsewhere, "kept").unwrap();
+    fs::create_dir_all(dir.path().join("acme/webapp")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, dir.path().join("acme/webapp/2027-02.json")).unwrap();
+
+    cache.store(
+        "acme/webapp",
+        february(),
+        &[pull(7, &[(EventKind::Queued, "2027-02-03T00:00:00Z")])],
+    );
+
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "kept");
+    assert_eq!(cache.load("acme/webapp", february()).unwrap().len(), 1);
+    assert_eq!(
+        fs::read_dir(dir.path().join("acme/webapp"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn a_month_with_no_file_loads_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let cache = HealthCache::new(dir.path().to_path_buf());

@@ -38,23 +38,6 @@ fn a_kick_whose_merge_falls_in_the_next_month_counts_the_same_from_disk() {
     assert_eq!(totals(&kept, since, until).kicked, 1);
 }
 
-fn kicked_then_merged() -> Searches {
-    Searches::new(|_, _| {
-        Ok(json!({"data": {"search": {"issueCount": 1,
-        "pageInfo": {"hasNextPage": false, "endCursor": null},
-        "nodes": [{"number": 7, "url": "https://github.com/acme/webapp/pull/7",
-            "timelineItems": {"nodes": [
-                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2026-12-30T09:00:00Z"},
-                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2026-12-30T10:00:00Z",
-                    "reason": "FAILED_CHECKS"},
-                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-03T09:00:00Z"},
-                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-03T10:00:00Z",
-                    "reason": "MERGED"},
-                {"__typename": "MergedEvent", "createdAt": "2027-01-03T10:00:01Z"}
-            ]}}]}}}))
-    })
-}
-
 #[test]
 fn a_pull_request_read_live_takes_its_state_from_github() {
     let (_dir, cache) = cache();
@@ -90,4 +73,21 @@ fn a_pull_request_read_live_takes_its_state_from_github() {
 
     assert!(pulls[0].open);
     assert_eq!(pulls[0].base, "next");
+}
+
+fn kicked_then_merged() -> Searches {
+    Searches::new(|_, _| {
+        Ok(json!({"data": {"search": {"issueCount": 1,
+        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "nodes": [{"number": 7, "url": "https://github.com/acme/webapp/pull/7",
+            "timelineItems": {"nodes": [
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2026-12-30T09:00:00Z"},
+                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2026-12-30T10:00:00Z",
+                    "reason": "FAILED_CHECKS"},
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-03T09:00:00Z"},
+                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-03T10:00:00Z",
+                    "reason": "MERGED"},
+                {"__typename": "MergedEvent", "createdAt": "2027-01-03T10:00:01Z"}
+            ]}}]}}}))
+    })
 }

@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -27,7 +26,7 @@ pub use actions::{
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
-pub use health::{HealthKey, HealthView, News, Reading};
+pub use health::{HealthAsked, HealthKey, HealthView, News, Reading};
 pub use jobs::{JobsState, LogState};
 pub use run::run;
 pub use stages::{
@@ -155,7 +154,7 @@ pub struct App {
     pub health: HashMap<HealthKey, Reading>,
     pub health_plot: u16,
     pub health_latest: Arc<Mutex<Option<HealthKey>>>,
-    pub health_asked: Arc<AtomicU64>,
+    pub health_asked: Arc<HealthAsked>,
     writes: Vec<Write>,
     watches: Vec<Watch>,
     outbox: Vec<Request>,

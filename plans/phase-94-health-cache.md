@@ -33,7 +33,10 @@ Decided by the builder:
    GitHub is asked from the end of that prefix. A gap ends the prefix: a search on
    `updated:<a>..<b>` misses a pull request updated again after `b`, so a month after a gap can
    only be reused by reading from the gap on, which rewrites it anyway.
-3. **The first month is read whole when it is closed.** A period whose local start falls inside
+3. **The first month is read whole when it can be written now**: it ended `SETTLE` (7 days) ago
+   and the cache can be written (review round 6; widening a month not writable yet repeated every
+   reading). Until then the search starts at the period's start and that month is not written.
+   A period whose local start falls inside
    a closed UTC month (this year at UTC+2 starts at 22:00 on 31 December) searches from that
    month's first second, so the month is written and every later session reuses it. While the
    first month is still open (today, this week inside one month, this month at UTC or a negative
@@ -79,11 +82,17 @@ Decided by the builder:
 10. Accepted (from the issue): a pull request deleted, or a repository transferred, after its
     month was written still counts there. At a negative UTC offset last year overlaps the first
     hours of this January, so in January and on 1 February it still asks GitHub for those hours.
-11. **The reading shows before the months are written** (review round 2): the worker sends
-   `News::Read` first, then runs the search for pull requests updated meanwhile and the writes
-   (`Keep::write`), and ends with `News::Kept`, which the app ignores. The write is not stopped
-   by stepping to another period, only by quitting or by a new request for the same key
-   (`App::health_asked`, counted per request), so `r` never waits behind it (review round 4).
+11. **The reading never waits for the months to be written** (review rounds 2 and 6): the
+   health worker answers `News::Read` and hands a `worker::Writing` to its own writer thread in
+   `main`, which runs the search for pull requests updated meanwhile and the writes
+   (`worker::write_health`, `Keep::write`), so a request never queues behind a write's rate-limit
+   waits. The write is not stopped by stepping to another period, only by quitting or by a new
+   request for the same key (`App::health_asked`, a `HealthAsked` counted per key, so another
+   key never cancels it). `forget` and a write's last check and stores share the cache's lock,
+   so a write never lands after `R` deleted the files.
+14. **A month file is written to a temporary file beside it and renamed over it** (review round
+   6), so a reader never sees half a file and a link planted at its name is replaced, not
+   written through.
 12. **A month is written once it settled** (review round 4): while an open pull request's add in
    it has no end yet, or its kick no merge or push after it, the month is left to a later reading,
    since a closed period read wholly from disk would never see what followed. After `SETTLE`
@@ -137,6 +146,8 @@ flowchart LR
 | Complete, but the search for pull requests updated meanwhile fails | none |
 | Complete, the user steps to another period during the write | as complete |
 | Complete, `r` or `R` on the same period, or quit, during the write | none |
+| Complete, a request for another period while the write runs | as complete; that request answers at once |
+| Complete, first month ended under 7 days ago or the cache not writable | none for that month; read from the period's start |
 | Complete, an open pull request's add unended or kick unfollowed in a month | not that month, until 7 days after it ended |
 
 ### What it reads from outside conveyor
@@ -191,3 +202,6 @@ flowchart LR
 - `review-loop` round 4, after #212 changed the totals, found that month files had to keep whole
   timelines and bases, that a write could be cancelled by stepping away or race `R`, and that a
   month could be written before a kick in it was followed → code
+- `review-loop` round 6 found that a write held the health worker through its rate-limit
+  waits, that widening to a month that could not be written yet repeated every reading, and that
+  one global request counter let another key cancel a write → code

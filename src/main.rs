@@ -4,14 +4,13 @@ use std::io;
 use std::panic;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, Input, MergeTarget, Request, Rows, Stage, StatusTarget, SyncTarget,
-    UpdateTarget, run,
+    App, CheckoutTarget, HealthAsked, HealthKey, Input, MergeTarget, Request, Rows, Stage,
+    StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -113,6 +112,34 @@ fn log_path() -> Option<PathBuf> {
         &env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
         &log::program_name(env::args_os().next()),
     )
+}
+
+fn health_writer(
+    gh: impl Github + Sync + Send + 'static,
+    latest: Arc<Mutex<Option<HealthKey>>>,
+    asked: Arc<HealthAsked>,
+    rate_limit: Arc<Mutex<RateLimit>>,
+    cache: Option<HealthCache>,
+) -> mpsc::Sender<worker::Writing> {
+    let (writes, writings) = mpsc::channel();
+    thread::Builder::new()
+        .name("health writer".into())
+        .spawn(move || {
+            let pacing = worker::Pacing {
+                latest: &latest,
+                rate_limit: &rate_limit,
+                now: &SystemTime::now,
+                wait: &thread::sleep,
+                cache: cache.as_ref(),
+                asked: &asked,
+                write: &|_| {},
+            };
+            for writing in writings {
+                let _ = crash::catch(|| worker::write_health(&gh, writing, &pacing));
+            }
+        })
+        .expect("the health writer thread starts");
+    writes
 }
 
 fn health_cache() -> Option<HealthCache> {
@@ -218,11 +245,21 @@ where
     let health_gh = gh();
     let health_latest = Arc::new(Mutex::new(None));
     let latest = Arc::clone(&health_latest);
-    let health_asked = Arc::new(AtomicU64::new(0));
+    let health_asked = Arc::new(HealthAsked::default());
     let asked = Arc::clone(&health_asked);
-    let rate_limit = Mutex::new(RateLimit::default());
+    let rate_limit = Arc::new(Mutex::new(RateLimit::default()));
     let health_cache = (!demo).then(health_cache).flatten();
+    let writes = health_writer(
+        gh(),
+        Arc::clone(&health_latest),
+        Arc::clone(&health_asked),
+        Arc::clone(&rate_limit),
+        health_cache.clone(),
+    );
     let health = worker::spawn_reporting(tx.clone(), move |ask: worker::HealthAsk, report| {
+        let write = |writing| {
+            let _ = writes.send(writing);
+        };
         let pacing = worker::Pacing {
             latest: &latest,
             rate_limit: &rate_limit,
@@ -230,6 +267,7 @@ where
             wait: &thread::sleep,
             cache: health_cache.as_ref(),
             asked: &asked,
+            write: &write,
         };
         if ask.fresh {
             worker::reread_health(&health_gh, ask.key, utc_offset_secs, &pacing, report)

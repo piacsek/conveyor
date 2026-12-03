@@ -1,4 +1,5 @@
-use std::sync::atomic::Ordering;
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -16,6 +17,25 @@ pub struct HealthKey {
     pub since: SystemTime,
 }
 
+#[derive(Debug, Default)]
+pub struct HealthAsked(Mutex<HashMap<HealthKey, u64>>);
+
+impl HealthAsked {
+    pub fn add(&self, key: &HealthKey) {
+        if let Ok(mut asked) = self.0.lock() {
+            *asked.entry(key.clone()).or_default() += 1;
+        }
+    }
+
+    pub fn count(&self, key: &HealthKey) -> u64 {
+        self.0
+            .lock()
+            .ok()
+            .and_then(|asked| asked.get(key).copied())
+            .unwrap_or_default()
+    }
+}
+
 impl HealthKey {
     pub fn until(&self, offset_secs: i32) -> Option<SystemTime> {
         self.period
@@ -29,7 +49,6 @@ pub enum News {
     Progress(Progress),
     Read(Result<Vec<Pull>, Failure>),
     Abandoned,
-    Kept,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +129,7 @@ impl App {
             },
         );
         self.mark_latest(&key);
-        self.health_asked.fetch_add(1, Ordering::SeqCst);
+        self.health_asked.add(&key);
         Action::Health(key)
     }
 
@@ -150,7 +169,6 @@ impl App {
             News::Read(Err(failure)) => {
                 self.health.insert(key, Reading::Failed(failure));
             }
-            News::Kept => {}
             News::Abandoned => {
                 if !matches!(self.health.get(&key), Some(Reading::Loading { .. })) {
                     return None;

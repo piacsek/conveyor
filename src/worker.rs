@@ -1,18 +1,18 @@
 use std::io;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 use crate::app::{
-    CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget, UpdateTarget,
+    CheckoutTarget, HealthAsked, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget,
+    UpdateTarget,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
 use crate::sources::health::{Pace, RateLimit, Search};
-use crate::sources::health_cache::{Cached, HealthCache, read_cached};
+use crate::sources::health_cache::{Cached, HealthCache, Keep, read_cached};
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -141,7 +141,15 @@ pub struct Pacing<'a> {
     pub now: &'a (dyn Fn() -> SystemTime + Sync),
     pub wait: &'a (dyn Fn(Duration) + Sync),
     pub cache: Option<&'a HealthCache>,
-    pub asked: &'a AtomicU64,
+    pub asked: &'a HealthAsked,
+    pub write: &'a (dyn Fn(Writing) + Sync),
+}
+
+#[derive(Debug)]
+pub struct Writing {
+    key: HealthKey,
+    asked: u64,
+    keep: Keep,
 }
 
 pub fn reread_health(
@@ -164,7 +172,7 @@ pub fn read_health(
     pacing: &Pacing,
     report: &dyn Fn(Input),
 ) -> Input {
-    let asked = pacing.asked.load(Ordering::SeqCst);
+    let asked = pacing.asked.count(&key);
     let still_latest = || {
         pacing
             .latest
@@ -190,27 +198,34 @@ pub fn read_health(
         &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
     );
     match result {
-        Ok(Some(Cached { pulls, keep: None })) => Input::Health(key.clone(), News::Read(Ok(pulls))),
-        Ok(Some(Cached {
-            pulls,
-            keep: Some(keep),
-        })) => {
-            report(Input::Health(key.clone(), News::Read(Ok(pulls))));
-            let still_going = || match pacing.latest.lock().ok().and_then(|latest| latest.clone()) {
-                None => false,
-                Some(latest) if latest == key => pacing.asked.load(Ordering::SeqCst) == asked,
-                Some(_) => true,
-            };
-            keep.write(
-                gh,
-                &Pace {
-                    still_latest: &still_going,
-                    ..pace
-                },
-            );
-            Input::Health(key.clone(), News::Kept)
+        Ok(Some(Cached { pulls, keep })) => {
+            if let Some(keep) = keep {
+                (pacing.write)(Writing {
+                    key: key.clone(),
+                    asked,
+                    keep,
+                });
+            }
+            Input::Health(key, News::Read(Ok(pulls)))
         }
-        Ok(None) => Input::Health(key.clone(), News::Abandoned),
-        Err(failure) => Input::Health(key.clone(), News::Read(Err(failure))),
+        Ok(None) => Input::Health(key, News::Abandoned),
+        Err(failure) => Input::Health(key, News::Read(Err(failure))),
     }
+}
+
+pub fn write_health(gh: &(impl Github + Sync), writing: Writing, pacing: &Pacing) {
+    let Writing { key, asked, keep } = writing;
+    let still_going = || {
+        pacing.latest.lock().is_ok_and(|latest| latest.is_some())
+            && pacing.asked.count(&key) == asked
+    };
+    keep.write(
+        gh,
+        &Pace {
+            still_latest: &still_going,
+            wait: pacing.wait,
+            now: pacing.now,
+            rate_limit: pacing.rate_limit,
+        },
+    );
 }

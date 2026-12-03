@@ -3,6 +3,7 @@ use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Datelike, NaiveDate, SecondsFormat, Utc};
@@ -135,11 +136,15 @@ impl From<Kind> for EventKind {
 #[derive(Debug, Clone)]
 pub struct HealthCache {
     root: PathBuf,
+    writing: Arc<Mutex<()>>,
 }
 
 impl HealthCache {
     pub fn new(root: PathBuf) -> HealthCache {
-        HealthCache { root }
+        HealthCache {
+            root,
+            writing: Arc::default(),
+        }
     }
 
     pub fn load(&self, repo: &str, month: Month) -> Option<Vec<Pull>> {
@@ -199,22 +204,19 @@ impl HealthCache {
         }) else {
             return;
         };
-        if DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&dir)
-            .is_err()
-        {
+        if !self.writable(repo) {
             return;
         }
-        let file = OpenOptions::new()
-            .create(true)
+        let temp = dir.join(format!("{}.{}.tmp", month.name(), std::process::id()));
+        let _ = fs::remove_file(&temp);
+        let written = OpenOptions::new()
+            .create_new(true)
             .write(true)
-            .truncate(true)
             .mode(0o600)
-            .open(dir.join(month.name()));
-        if let Ok(mut file) = file {
-            let _ = file.write_all(&text);
+            .open(&temp)
+            .and_then(|mut file| file.write_all(&text));
+        if written.is_err() || fs::rename(&temp, dir.join(month.name())).is_err() {
+            let _ = fs::remove_file(&temp);
         }
     }
 
@@ -222,11 +224,22 @@ impl HealthCache {
         let Some(dir) = self.dir(repo) else {
             return;
         };
+        let _writing = self.writing.lock();
         let mut month = Month::of(from);
         while month.start() < to {
             let _ = fs::remove_file(dir.join(month.name()));
             month = month.next();
         }
+    }
+
+    fn writable(&self, repo: &str) -> bool {
+        self.dir(repo).is_some_and(|dir| {
+            DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)
+                .is_ok()
+        })
     }
 
     fn dir(&self, repo: &str) -> Option<PathBuf> {
@@ -276,7 +289,8 @@ pub fn read_cached(
             keep: None,
         }));
     }
-    let from = if month == first && !closed(month) {
+    let widen = closed(month) && month.end() + SETTLE <= search.now && cache.writable(repo);
+    let from = if month == first && !widen {
         search.since
     } else {
         month.start()
@@ -296,6 +310,7 @@ pub fn read_cached(
     };
     let months: Vec<Month> =
         std::iter::successors(Some(Month::of(from)), |month| Some(month.next()))
+            .skip_while(|month| month.start() < from)
             .take_while(|month| closed(*month) && until.is_none_or(|until| month.end() <= until))
             .collect();
     let read = merge(found.pulls, Vec::new());
@@ -340,11 +355,15 @@ impl Keep {
         let Ok(Some(caught)) = fetch_health(gh, &moved, pace, &mut |_| {}) else {
             return;
         };
-        if !caught.whole || !(pace.still_latest)() {
+        if !caught.whole {
             return;
         }
         let read = merge(self.read, caught.pulls);
         let now = (pace.now)();
+        let _writing = self.cache.writing.lock();
+        if !(pace.still_latest)() {
+            return;
+        }
         for month in self.months {
             if month.end() + SETTLE <= now || settled(month, &read) {
                 self.cache.store(&self.repo, month, &read);

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -7,7 +7,7 @@ use conveyor::model::health::Period;
 use conveyor::sources::failure::Failure;
 use conveyor::sources::health::RateLimit;
 use conveyor::sources::health_cache::HealthCache;
-use conveyor::worker::{Pacing, read_health};
+use conveyor::worker::{Pacing, Writing, read_health, write_health};
 
 use crate::health_fake::{NOW, Searches, at, fetch, midnight, page, read, waiting};
 use crate::support::health_key;
@@ -258,7 +258,32 @@ fn the_worker_keeps_the_months_it_read_whole() {
     let last_year = health_key(Period::LastYear, at(1_767_225_600));
     let latest = Mutex::new(Some(last_year.clone()));
 
-    read_health(
+    let rate_limit = Mutex::default();
+    let writings = Mutex::new(Vec::new());
+    let write = |writing| writings.lock().unwrap().push(writing);
+    let pacing = Pacing {
+        cache: Some(&cache),
+        write: &write,
+        ..pacing(&latest, &rate_limit)
+    };
+    read_health(&gh, last_year, 0, &pacing, &|_| {});
+
+    let queued = std::mem::take(&mut *writings.lock().unwrap());
+    for writing in queued {
+        write_health(&gh, writing, &pacing);
+    }
+    assert!(dir.path().join("acme/webapp/2026-12.json").exists());
+}
+
+#[test]
+fn a_reading_answers_without_waiting_for_the_search_for_pull_requests_updated_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    let last_year = health_key(Period::LastYear, at(1_767_225_600));
+    let latest = Mutex::new(Some(last_year.clone()));
+
+    let input = read_health(
         &gh,
         last_year,
         0,
@@ -269,43 +294,12 @@ fn the_worker_keeps_the_months_it_read_whole() {
         &|_| {},
     );
 
-    assert!(dir.path().join("acme/webapp/2026-12.json").exists());
-}
-
-#[test]
-fn the_reading_is_shown_before_the_worker_looks_for_pull_requests_updated_meanwhile() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = HealthCache::new(dir.path().to_path_buf());
-    let shown = Arc::new(AtomicBool::new(false));
-    let seen = Arc::clone(&shown);
-    let shown_first = Arc::new(Mutex::new(None));
-    let first = Arc::clone(&shown_first);
-    let gh = Searches::new(move |q, _| {
-        if q.contains("updated:>=2027-01-15T07:55:00+00:00") {
-            *first.lock().unwrap() = Some(seen.load(Ordering::SeqCst));
-        }
-        Ok(page(1, None, &[1]))
-    });
-    let last_year = health_key(Period::LastYear, at(1_767_225_600));
-    let latest = Mutex::new(Some(last_year.clone()));
-
-    let input = read_health(
-        &gh,
-        last_year.clone(),
-        0,
-        &Pacing {
-            cache: Some(&cache),
-            ..pacing(&latest, &Mutex::default())
-        },
-        &|input| {
-            if matches!(input, Input::Health(_, News::Read(Ok(_)))) {
-                shown.store(true, Ordering::SeqCst);
-            }
-        },
+    assert!(matches!(input, Input::Health(_, News::Read(Ok(_)))));
+    assert!(
+        !gh.queries()
+            .iter()
+            .any(|q| q.contains("updated:>=2027-01-15T07:55:00+00:00"))
     );
-
-    assert_eq!(*shown_first.lock().unwrap(), Some(true));
-    assert_eq!(input, Input::Health(last_year, News::Kept));
 }
 
 #[test]
@@ -402,5 +396,8 @@ fn pacing<'a>(
         wait: &no_wait,
         cache: None,
         asked: Box::leak(Box::default()),
+        write: &no_write,
     }
 }
+
+fn no_write(_: Writing) {}
