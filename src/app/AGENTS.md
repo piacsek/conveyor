@@ -242,7 +242,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   **A watch merges** (#165, `plans/phase-86-watch-merge.md` holds every state it adds). At `y`
   it also sends the `a` enable when the row then allows it and the pull request is neither
   queued nor able to merge now; the dialog says what the watch will do below the question.
-  Green and mergeable (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`), it sends `m`'s write pinned to the
+  Green and mergeable (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`, and on a merge-queue base `BEHIND` with
+  `reviewDecision` `APPROVED` or empty, since the queue does not need the branch up to date, #172;
+  `BEHIND` still gets the enable at `y`, and a refused enqueue of it ends the watch with GitHub's
+  own reason, since `BEHIND` can hide other requirements), it sends `m`'s write pinned to the
   watched head: `Request::Merge`, or `StatusChange::Enqueue` where `isMergeQueueEnabled` (there
   whatever auto-merge reads; elsewhere auto-merge on means it waits). It keeps watching a queued
   pull request. History is not news: `Watch::seen` is the last queue event

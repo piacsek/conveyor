@@ -2,7 +2,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::config::Config;
 use conveyor::model::health::{Event, EventKind};
-use conveyor::model::prs::{MergeState, PullRequest, StatusChange};
+use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision, StatusChange};
 use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
@@ -252,6 +252,149 @@ fn a_kicked_pull_request_that_is_not_mergeable_waits() {
     assert!(still_watching(&mut h));
 }
 
+#[test]
+fn a_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_behind_pull_request_kicked_from_the_merge_queue_is_added_back() {
+    let mut behind = left(EventKind::Kicked, NOW + 60);
+    behind.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn watching_a_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.can_enable_auto_merge = true;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![behind]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enable());
+}
+
+#[test]
+fn an_approved_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::Approved;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_behind_pull_request_with_an_unknown_review_on_a_merge_queue_base_waits() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::Unknown;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_refused_enqueue_of_a_behind_pull_request_ends_the_watch_with_github_s_reason() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: A conversation must be resolved (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: GraphQL: A conversation must be resolved"),
+        "{}",
+        footer(&h)
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn an_unapproved_behind_pull_request_on_a_merge_queue_base_waits() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::ReviewRequired;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::ReviewRequired;
+    behind.can_enable_auto_merge = true;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![behind]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enable());
+}
+
 fn with_retries(retries: u32) -> Harness {
     let mut config = Config::default();
     config.prs.watch_retries = retries;
@@ -303,4 +446,12 @@ fn merges(h: &Harness) -> usize {
         .iter()
         .filter(|request| matches!(request, conveyor::app::Request::Merge(_)))
         .count()
+}
+
+fn enable() -> StatusChange {
+    StatusChange::EnableAutoMerge {
+        node_id: "PR_kwDOAcme4821".to_string(),
+        method: Config::default().merge_method("acme/webapp"),
+        head_oid: "8c1f2a7d4821".to_string(),
+    }
 }

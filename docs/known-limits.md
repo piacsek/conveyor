@@ -85,3 +85,6 @@ still report one as must when it shows new impact.
   shell screen**: they are echoed there and stay in its scrollback, since conveyor leaves the
   alternate screen before k9s so that k9s's switch saves the shell's cursor (`src/app/AGENTS.md`,
   `k`; the #181 entry of `plans/unphased.md`).
+- **A watch does not wait out requirements GitHub hides behind `BEHIND`**: on a merge-queue base
+  it enqueues an approved `BEHIND` pull request and, when GitHub refuses, ends naming GitHub's
+  reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
