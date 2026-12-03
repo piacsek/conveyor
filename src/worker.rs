@@ -10,7 +10,7 @@ use crate::app::{
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
-use crate::sources::health::{Pace, Search, fetch_health};
+use crate::sources::health::{Pace, RateLimit, Search, fetch_health};
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -127,13 +127,18 @@ where
     requests_tx
 }
 
+pub struct Pacing<'a> {
+    pub latest: &'a Mutex<Option<HealthKey>>,
+    pub rate_limit: &'a Mutex<RateLimit>,
+    pub now: &'a (dyn Fn() -> SystemTime + Sync),
+    pub wait: &'a (dyn Fn(Duration) + Sync),
+}
+
 pub fn read_health(
     gh: &(impl Github + Sync),
     key: HealthKey,
     offset_secs: i32,
-    now: SystemTime,
-    latest: &Mutex<Option<HealthKey>>,
-    wait: &(dyn Fn(Duration) + Sync),
+    pacing: &Pacing,
     report: &dyn Fn(Input),
 ) -> Input {
     let result = fetch_health(
@@ -142,15 +147,18 @@ pub fn read_health(
             repo: &key.repo,
             since: key.since,
             until: key.until(offset_secs),
-            now,
+            now: (pacing.now)(),
         },
         &Pace {
             still_latest: &|| {
-                latest
+                pacing
+                    .latest
                     .lock()
                     .is_ok_and(|newest| newest.as_ref() == Some(&key))
             },
-            wait,
+            wait: pacing.wait,
+            now: pacing.now,
+            rate_limit: pacing.rate_limit,
         },
         &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
     );
