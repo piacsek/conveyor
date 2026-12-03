@@ -22,6 +22,17 @@ pub fn failing(name: &str, run_id: u64) -> Check {
     }
 }
 
+pub fn waiting_for_approval(name: &str, run_id: u64) -> Check {
+    Check {
+        name: name.to_string(),
+        conclusion: CheckConclusion::Pending,
+        run_id: Some(run_id),
+        waits_for_approval: true,
+        run_waits_for_approval: true,
+        ..Check::default()
+    }
+}
+
 pub fn footer(h: &Harness) -> String {
     h.screen().lines().last().unwrap_or_default().to_string()
 }

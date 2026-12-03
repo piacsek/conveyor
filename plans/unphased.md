@@ -77,3 +77,22 @@ from their fragment.
   existing ReplicaSet can keep that reason stale for its whole rollout; the counts
   (`replicas == updated`, `available > 0`) still show it while old pods remain or nothing is
   available, and one that already has new pods available reads done.
+
+- A watch held by an approval (#170, fragment `fix-170-watch-approval.md`, `kind: fix`): a
+  check run whose `status` is `WAITING` or `REQUESTED` (a job waiting for an environment
+  approval) no longer counts as running for the watch's verdict, nor does a run whose only
+  unfinished checks are such checks (`Check::waits_for_approval`,
+  `Check::run_waits_for_approval`). The card still draws the check as pending, and `f` is
+  unchanged: it still offers only runs with a conclusion. No bounded wait. The states:
+
+  | Check states on a result of the watch's tab | What the watch does | Test |
+  | --- | --- | --- |
+  | A failed check, and a check `WAITING` or `REQUESTED` in another run | reruns the failed run | `a_failed_check_beside_a_job_waiting_for_an_approval_is_rerun` |
+  | A failed check whose own run is open only because of `WAITING` or `REQUESTED` checks | reruns that run; should GitHub refuse a rerun of a run that has not finished, the rerun's failure ends the watch with its own mark | `a_failed_check_whose_run_waits_only_for_an_approval_is_rerun` |
+  | A failed check whose run also has a `QUEUED`, `IN_PROGRESS` or `PENDING` check | waits, as before | `a_failed_check_whose_run_has_not_concluded_yet_is_waited_for` |
+  | A check `QUEUED`, `IN_PROGRESS` or `PENDING` beside a failure, or no contexts and a `PENDING` rollup | waits, as before | `the_watch_waits_while_a_check_still_runs` |
+  | Every other check green, one `WAITING` or `REQUESTED` | settles as if green: waits while `mergeStateStatus` is `BLOCKED` (a required check), merges when GitHub says it can | `a_job_waiting_for_an_approval_that_is_not_required_does_not_hold_the_merge` |
+  | A failed check of an older run, a newer run of its workflow open only because of an approval | waits, as before (`newer_run_running` is shared with `f`); left out | none |
+
+  Parsing: `a_check_waiting_for_an_approval_says_so` and
+  `a_run_open_only_for_an_approval_is_rerunnable_past_approvals` in `tests/parse_prs.rs`.

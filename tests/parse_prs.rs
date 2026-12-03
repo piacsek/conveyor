@@ -477,6 +477,35 @@ fn two_failures_in_one_run_rerun_it_once_and_each_failing_run_is_listed() {
 }
 
 #[test]
+fn a_check_waiting_for_an_approval_says_so() {
+    let pr = with_checks(&[
+        check_run("deploy", "WAITING", "null", 1, 70, RUNNING),
+        check_run("preview", "REQUESTED", "null", 2, 80, RUNNING),
+        check_run("test", "QUEUED", "null", 3, 90, RUNNING),
+    ]);
+
+    assert!(pr.checks_detail[0].waits_for_approval);
+    assert!(pr.checks_detail[1].waits_for_approval);
+    assert!(!pr.checks_detail[2].waits_for_approval);
+}
+
+#[test]
+fn a_run_open_only_for_an_approval_is_rerunnable_past_approvals() {
+    let pr = with_checks(&[
+        check_run("test", "COMPLETED", FAILED, 1, 70, RUNNING),
+        check_run("deploy", "WAITING", "null", 2, 70, RUNNING),
+        check_run("lint", "COMPLETED", FAILED, 3, 80, RUNNING),
+        check_run("e2e", "IN_PROGRESS", "null", 4, 80, RUNNING),
+        check_run("stage", "REQUESTED", "null", 5, 80, RUNNING),
+    ]);
+
+    assert!(pr.checks_detail[0].run_waits_for_approval);
+    assert!(!pr.checks_detail[2].run_waits_for_approval);
+    assert_eq!(pr.rerunnable_past_approvals(), vec![70]);
+    assert!(pr.rerunnable_runs().is_empty());
+}
+
+#[test]
 fn the_node_id_and_auto_merge_state_are_read() {
     let pr = one(
         r#"{"number": 7, "id": "PR_kwDOabc", "autoMergeRequest": {"enabledAt": "2026-11-03T10:00:00Z"},

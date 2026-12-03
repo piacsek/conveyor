@@ -5,7 +5,8 @@ use conveyor::model::prs::{
 };
 
 use crate::helpers::{
-    failing, failing_pr, footer, line_after, reruns, still_watching, tall, watchable, watched,
+    failing, failing_pr, footer, line_after, reruns, still_watching, tall, waiting_for_approval,
+    watchable, watched,
 };
 use crate::support::{Harness, NOW, failed, prs, rerun_done, tick_at};
 
@@ -456,6 +457,36 @@ fn a_failed_check_whose_run_has_not_concluded_yet_is_waited_for() {
     assert!(reruns(&h).is_empty(), "{:?}", h.requests);
     assert!(!h.screen().contains("watch failed"), "{}", h.screen());
     assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_failed_check_beside_a_job_waiting_for_an_approval_is_rerun() {
+    let mut pull = failing_pr(&[70]);
+    pull.checks_detail.push(waiting_for_approval("deploy", 80));
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![pull])]).unwrap();
+
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
+}
+
+#[test]
+fn a_failed_check_whose_run_waits_only_for_an_approval_is_rerun() {
+    let mut pull = failing_pr(&[70]);
+    pull.checks_detail[0].run_finished = false;
+    pull.checks_detail[0].run_waits_for_approval = true;
+    pull.checks_detail.push(waiting_for_approval("deploy", 70));
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![pull])]).unwrap();
+
+    let sent = reruns(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0], vec![70]);
 }
 
 #[test]

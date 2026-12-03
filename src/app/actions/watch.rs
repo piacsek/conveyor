@@ -70,18 +70,21 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         }
         PrState::Open
             if busy
-                || pr.checks == CheckState::Pending
-                || has(CheckConclusion::Pending)
+                || (checks.is_empty() && pr.checks == CheckState::Pending)
+                || checks.iter().any(|check| {
+                    check.conclusion == CheckConclusion::Pending && !check.waits_for_approval
+                })
                 || checks.iter().any(|check| {
                     check.conclusion == CheckConclusion::Failure
                         && check.run_id.is_some()
-                        && (!check.run_finished || check.newer_run_running)
+                        && (!(check.run_finished || check.run_waits_for_approval)
+                            || check.newer_run_running)
                 }) =>
         {
             Verdict::Wait
         }
         PrState::Open if pr.checks == CheckState::Failure || has(CheckConclusion::Failure) => {
-            let runs = pr.rerunnable_runs();
+            let runs = pr.rerunnable_past_approvals();
             if runs.is_empty() {
                 Verdict::End("a failing check cannot be rerun".to_string(), true)
             } else if watch.retries >= budget {

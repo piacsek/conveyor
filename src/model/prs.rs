@@ -34,6 +34,8 @@ pub struct Check {
     pub run_id: Option<u64>,
     pub run_finished: bool,
     pub newer_run_running: bool,
+    pub waits_for_approval: bool,
+    pub run_waits_for_approval: bool,
 }
 
 impl Check {
@@ -192,13 +194,21 @@ impl PullRequest {
     }
 
     pub fn rerunnable_runs(&self) -> Vec<u64> {
+        self.failed_runs(|check| check.run_finished)
+    }
+
+    pub fn rerunnable_past_approvals(&self) -> Vec<u64> {
+        self.failed_runs(|check| check.run_finished || check.run_waits_for_approval)
+    }
+
+    fn failed_runs(&self, done: impl Fn(&Check) -> bool) -> Vec<u64> {
         let mut runs: Vec<u64> = Vec::new();
         for check in &self.checks_detail {
             let Some(run) = check.run_id else {
                 continue;
             };
             if check.conclusion == CheckConclusion::Failure
-                && check.run_finished
+                && done(check)
                 && !check.newer_run_running
                 && !runs.contains(&run)
             {
@@ -334,6 +344,8 @@ fn newest_checks(nodes: &[serde_json::Value]) -> Vec<Check> {
             .pointer("/checkSuite/conclusion")
             .is_some_and(|v| !v.is_null());
         check.newer_run_running = newer_run_in(node, &key, &running_runs);
+        check.run_waits_for_approval = !check.run_finished
+            && run_id(node).is_some_and(|run| waits_only_for_approval(nodes, run));
         let id = node.get("databaseId").and_then(|v| v.as_u64()).unwrap_or(0);
         match newest.iter_mut().find(|(kept, _, _)| *kept == key) {
             Some(kept) if id > kept.1 => *kept = (key, id, check),
@@ -347,6 +359,20 @@ fn newest_checks(nodes: &[serde_json::Value]) -> Vec<Check> {
 fn run_id(node: &serde_json::Value) -> Option<u64> {
     node.pointer("/checkSuite/workflowRun/databaseId")
         .and_then(|v| v.as_u64())
+}
+
+fn waits_only_for_approval(nodes: &[serde_json::Value], run: u64) -> bool {
+    let open: Vec<Option<&str>> = nodes
+        .iter()
+        .filter(|node| run_id(node) == Some(run))
+        .map(|node| node.get("status").and_then(|v| v.as_str()))
+        .filter(|status| *status != Some("COMPLETED"))
+        .collect();
+    !open.is_empty() && open.iter().all(|status| awaits_approval(*status))
+}
+
+fn awaits_approval(status: Option<&str>) -> bool {
+    matches!(status, Some("WAITING" | "REQUESTED"))
 }
 
 fn running_runs(nodes: &[serde_json::Value]) -> Vec<((String, String), u64)> {
@@ -480,6 +506,7 @@ fn parse_check(node: &serde_json::Value) -> Option<Check> {
             started_at: timestamp(node, "startedAt"),
             completed_at: timestamp(node, "completedAt"),
             run_id: run_id(node),
+            waits_for_approval: awaits_approval(status),
             ..Check::default()
         });
     }

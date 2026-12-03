@@ -2,12 +2,13 @@ use std::io;
 
 use conveyor::app::{Input, MergeTarget, Request, Stage};
 use conveyor::config::Config;
-use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision, StatusChange};
+use conveyor::model::prs::{CheckState, MergeState, PullRequest, ReviewDecision, StatusChange};
 use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
-    footer, status_answer, statuses, still_watching, tall, two_tabs, watchable, watched,
+    footer, status_answer, statuses, still_watching, tall, two_tabs, waiting_for_approval,
+    watchable, watched,
 };
 use crate::support::{Harness, key, merge_target, prs, prs_in};
 
@@ -161,6 +162,22 @@ fn on_a_merge_queue_base_the_watch_adds_it_to_the_queue_instead() {
     let sent = statuses(&h);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_job_waiting_for_an_approval_that_is_not_required_does_not_hold_the_merge() {
+    let mut unstable = ready();
+    unstable.merge_state = MergeState::Unstable;
+    unstable.checks = CheckState::Pending;
+    unstable.checks_detail = vec![waiting_for_approval("deploy", 80)];
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![unstable])]).unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].number, 4821);
 }
 
 #[test]
