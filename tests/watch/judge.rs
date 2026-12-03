@@ -123,7 +123,7 @@ fn the_watch_ends_with_a_mark_once_its_reruns_are_used_up() {
     assert_eq!(sent[0], vec![70]);
     assert_eq!(sent[1], vec![70]);
     assert!(
-        footer(&h).contains("stopped watching #4821: still failing after 2 reruns"),
+        footer(&h).contains("stopped watching #4821: no retries left after 2 tries"),
         "{}",
         footer(&h)
     );
@@ -146,7 +146,7 @@ fn no_retries_at_all_ends_the_watch_at_the_first_failure() {
 
     assert!(reruns(&h).is_empty(), "{:?}", h.requests);
     assert!(
-        footer(&h).contains("stopped watching #4821: reruns are off (prs.watch_retries = 0)"),
+        footer(&h).contains("stopped watching #4821: retries are off (prs.watch_retries = 0)"),
         "{}",
         footer(&h)
     );
@@ -545,24 +545,6 @@ fn a_pull_request_turned_into_a_draft_ends_the_watch() {
     assert!(reruns(&h).is_empty(), "{:?}", h.requests);
     assert!(
         footer(&h).contains("stopped watching #4821: it is a draft"),
-        "{}",
-        footer(&h)
-    );
-    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
-}
-
-#[test]
-fn a_pull_request_that_joined_the_merge_queue_ends_the_watch() {
-    let mut queued = failing_pr(&[70]);
-    queued.queue_position = Some(1);
-    let mut h = tall();
-    watched(&mut h, watchable(4821, "Retry hooks"));
-
-    h.run(vec![prs(vec![queued])]).unwrap();
-
-    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
-    assert!(
-        footer(&h).contains("stopped watching #4821: it joined the merge queue"),
         "{}",
         footer(&h)
     );

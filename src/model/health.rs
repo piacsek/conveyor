@@ -158,7 +158,7 @@ fn pull(node: &Value) -> Option<Pull> {
     })
 }
 
-fn event(item: &Value) -> Option<Event> {
+pub(crate) fn event(item: &Value) -> Option<Event> {
     let created = || item.get("createdAt").and_then(Value::as_str);
     let (kind, at) = match item.get("__typename").and_then(Value::as_str)? {
         "AddedToMergeQueueEvent" => (EventKind::Queued, created()?),

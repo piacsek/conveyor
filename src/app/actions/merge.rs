@@ -57,6 +57,7 @@ impl App {
         if landed {
             self.land(target.key());
         }
+        self.watched_write_landed(target.key(), &WriteKind::Merge(number), result);
         landed
     }
 

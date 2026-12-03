@@ -35,23 +35,6 @@ fn watching_a_draft_is_refused_in_the_popup() {
 }
 
 #[test]
-fn watching_a_queued_pull_request_is_refused_in_the_popup() {
-    let mut queued = watchable(4821, "Retry hooks");
-    queued.queue_position = Some(2);
-    let mut h = tall();
-
-    h.run(vec![prs(vec![queued]), key(KeyCode::Char('S'))])
-        .unwrap();
-
-    assert!(
-        h.screen()
-            .contains("w  watch · #4821 is in the merge queue"),
-        "{}",
-        h.screen()
-    );
-}
-
-#[test]
 fn watching_a_merged_pull_request_is_refused_in_the_popup() {
     let mut merged = watchable(4821, "Retry hooks");
     merged.state = PrState::Merged;

@@ -2,6 +2,7 @@ use std::fmt;
 use std::time::{Duration, SystemTime};
 
 use crate::config::MergeMethod;
+use crate::model::health::{self, Event};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CheckState {
@@ -174,6 +175,7 @@ pub struct PullRequest {
     pub merge_queue_enabled: bool,
     pub viewer_did_author: bool,
     pub viewer_approved_oid: Option<String>,
+    pub queue_event: Option<Event>,
 }
 
 impl PullRequest {
@@ -272,6 +274,11 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
             .and_then(|review| review.pointer("/commit/oid"))
             .and_then(|v| v.as_str())
             .map(str::to_string),
+        queue_event: node
+            .pointer("/timelineItems/nodes")
+            .and_then(|v| v.as_array())
+            .and_then(|nodes| nodes.last())
+            .and_then(health::event),
     })
 }
 
