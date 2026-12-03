@@ -175,8 +175,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   (`Totals::percent`, `–` with none queued) right-aligned in their columns, the labels cut with
   `…` first when the popup is narrow. When a kicked pull request merged unchanged, a blank line,
   `* Insights` (U+F0EB for the `*` under nerd icons, never the emoji, whose width differs
-  between terminals) and the count, wrapped under a two-space indent; without one the section
-  is not drawn. The chart takes what the tail leaves, so it shrinks before the tail is cut. The plot width is
+  between terminals) and the count, wrapped under a two-space indent; without one, or when its lines
+  do not fit with one line left for the chart, the section is not drawn. The chart takes what
+  the tail leaves, its rows rounded down to even below 12 so the half tick shows. The plot width is
   worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`
   widens the labels until the tallest bar at the step the rest of the width allows fits them, so
   every row is exactly the width; one pass over the kicks buckets them per bar. The width is

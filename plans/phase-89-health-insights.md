@@ -39,6 +39,15 @@ Decided by the builder:
 - The insight wraps to the width less its two-space indent, every line indented.
 - In a popup narrower than the tree, the labels are cut with `…` first, so the counts and
   percentages stay on screen; the whole line is cut only when even they do not fit.
+  A label keeps at least one cell, so the `…` always shows (round 1).
+- The `Insights` section is drawn only when all its lines fit with a line left for the chart;
+  otherwise it is left out whole, never cut mid-sentence, and `too short for the chart` takes
+  that line (round 1).
+- Below 12 rows, the plot's rows are rounded down to an even number above 2, so the half tick
+  shows whether or not the section takes lines (round 1).
+- Declined: a branch's percentage over 100%, or `–` beside a count, on one bar; the issue makes
+  each a share of `queued` and accepts branches that do not sum to it. It is in
+  `docs/known-limits.md` (round 1).
 
 ## Design
 
@@ -75,5 +84,7 @@ no change to the demo data; `docs/demo.gif` never opens the popup and was not re
 ## Hurdles
 
 - `tooling` `share`, the first name for `Totals::percent`, collided with the toolchain's `Clone::share`, so the first red run was a compile error about the wrong method → none
-- `test-seam` The longer tail left the y-axis test with an odd 11 plot rows at 34 rows, which drops the half tick, so it now runs at 30 rows (10 plot rows) → none
+- `review-loop` The longer tail left the chart an odd 11 rows at 34, which drops the half tick; the build moved the y-axis test to 30 rows instead of fixing it, and round 1 asked for even rows → code
+- `review-loop` Round 1 found a short popup cutting the insight mid-sentence and losing `too short for the chart`; the tree's priority had been tested, the section's own cut had not → code
+- `design` Round 1 found the branch percentages of one bar can pass 100%, since each is a share of what was queued in that bar → known limit
 - `tooling` `scripts/screenshots.sh` rewrote ten images whose views this change does not draw; only `docs/queue-health.png` was kept → none
