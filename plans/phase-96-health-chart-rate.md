@@ -69,7 +69,8 @@ Decided by the builder:
   nothing was queued tops at 100.
 - Round 2: the hint reads `t rate`, since `t count/rate` pushed `Esc close` off the two hint
   lines of a 36-column terminal; the insights leave the title its line; a bar whose kicks round
-  to 0% reads `<1% kicked`.
+  to 0% reads `<1% kicked`. After merging #210's `R re-read` into the hint, both entries fit two
+  lines with `Esc close` from a 42-column terminal (#210's hint alone needed 37).
 - The hint reads `t rate`; the popup's keys are not in `ui::help::KEYS`, so the README is
   unchanged.
 - Tests: `tests/health/rate.rs`; two row counts in `tests/health/insights.rs` moved by the

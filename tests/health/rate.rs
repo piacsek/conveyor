@@ -277,7 +277,7 @@ fn a_rate_chart_where_nothing_was_queued_tops_at_a_hundred() {
 
 #[test]
 fn the_hint_keeps_esc_close_on_a_narrow_popup() {
-    let h = popup(36, 40);
+    let h = popup(42, 40);
 
     assert!(h.screen().contains("Esc close"), "{}", h.screen());
 }

@@ -94,8 +94,9 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | v0.47.0 |
 | 89 | [merge queue health totals as a tree, with an Insights section for flaky kicks (#168)](plans/phase-89-health-insights.md) | v0.48.1 |
 | 91 | [how long each environment has been behind, and how far production trails staging (#176)](plans/phase-91-gap-to-staging.md) | v0.48.0 |
-| 92 | [a Deployed card says when its environment is rolling out (#182)](plans/phase-92-rollout-progress.md) | |
-| 93 | [copy the changes an environment is missing, ready to paste in Slack (#183)](plans/phase-93-copy-missing.md) | |
+| 92 | [a Deployed card says when its environment is rolling out (#182)](plans/phase-92-rollout-progress.md) | v0.50.0 |
+| 93 | [copy the changes an environment is missing, ready to paste in Slack (#183)](plans/phase-93-copy-missing.md) | v0.49.0 |
+| 94 | [merge queue health remembers months that have ended (#207)](plans/phase-94-health-cache.md) | |
 | 96 | [the merge queue health chart says what its bars count, and switches to a rate (#158)](plans/phase-96-health-chart-rate.md) | |
 
 ## Backlog (discussed at the sweeps and retros)

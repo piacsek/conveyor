@@ -82,6 +82,12 @@ pub struct Progress {
     pub waiting: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub pulls: Vec<Pull>,
+    pub whole: bool,
+}
+
 pub struct Search<'a> {
     pub repo: &'a str,
     pub since: SystemTime,
@@ -108,7 +114,7 @@ pub fn fetch_health(
     search: &Search,
     pace: &Pace,
     progress: &mut dyn FnMut(Progress),
-) -> Result<Option<Vec<Pull>>, Failure> {
+) -> Result<Option<Found>, Failure> {
     let (jobs_tx, jobs) = mpsc::channel::<Job>();
     let jobs = Mutex::new(jobs);
     let (answers_tx, answers) = mpsc::channel();
@@ -133,7 +139,12 @@ pub fn fetch_health(
         let mut reading = Reading::new(search, pace);
         let ended = reading.run(&jobs_tx, &answers, progress);
         drop(jobs_tx);
-        ended.map(|read| read.then(|| reading.pulls.into_values().collect()))
+        ended.map(|read| {
+            read.then(|| Found {
+                pulls: reading.pulls.into_values().collect(),
+                whole: !reading.capped,
+            })
+        })
     })
 }
 
@@ -208,6 +219,7 @@ struct Reading<'a> {
     waits: usize,
     step: usize,
     limited: bool,
+    capped: bool,
 }
 
 impl<'a> Reading<'a> {
@@ -244,6 +256,7 @@ impl<'a> Reading<'a> {
             waits: 0,
             step: kept.step,
             limited: false,
+            capped: false,
         }
     }
 
@@ -330,9 +343,9 @@ impl<'a> Reading<'a> {
         self.done += 1;
         self.owed -= job.owed;
         let pages = job.pages + 1;
-        let split = (pages == 1 && page.count > SEARCH_CAP)
-            .then(|| job.window.split(self.now))
-            .flatten();
+        let over = pages == 1 && page.count > SEARCH_CAP;
+        let split = over.then(|| job.window.split(self.now)).flatten();
+        self.capped |= over && split.is_none();
         if let Some((newer, older)) = split {
             self.pending.push(Job::new(older));
             self.pending.push(Job::new(newer));

@@ -200,7 +200,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   width and `t` never changes the step or the selected bar's span; one pass over the kicks
   (`kicks_at`) and one over the adds (`adds_at`) bucket them per bar, by their add's time. The width is
   written to `App::health_plot`. No step fits: `too narrow for the chart`; no row
-  for a bar: `too short for the chart`; the tree still drawn either way.
+  for a bar: `too short for the chart`; the tree still drawn either way. The hint line at the bottom is dim; while `R` asks, its question takes the hint's place,
+  not dimmed, wrapped to two lines.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.
