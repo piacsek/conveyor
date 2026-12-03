@@ -89,7 +89,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 82 | [merge queue health over this quarter, this year and last year (#160)](plans/phase-82-longer-health.md) | v0.44.0 |
 | 83 | [watch a pull request: conveyor reruns its flaky checks until they pass (#164)](plans/phase-83-watch.md) | v0.45.0 |
 | 84 | [merge queue health reads its windows four at a time (#162)](plans/phase-84-health-parallel.md) | |
-| 86 | [a watched pull request merges itself once its checks pass (#165)](plans/phase-86-watch-merge.md) | |
+| 86 | [a watched pull request merges itself once its checks pass (#165)](plans/phase-86-watch-merge.md) | v0.46.0 |
+| 87 | [a loading screen while k9s starts (#175)](plans/phase-87-k9s-splash.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
