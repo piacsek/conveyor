@@ -249,12 +249,14 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `StatusChange::Enqueue` where `isMergeQueueEnabled`. **Behind on a base without a merge
   queue** (`BEHIND`, review `APPROVED` or empty) it sends `u`'s `WriteKind::Update` with the
   merge method, one retry each since the checks restart; with `prs.update_method = "rebase"` it
-  never force-pushes and ends with the mark `behind its base; update the branch`. `Updated` sets
-  `Watch::repin` and quiets it for `FOLLOW_UP`: it waits until a result shows a new head and
-  moves its pin there (a push by someone else in that window is adopted too, accepted); any
-  other head change ends it. `already up-to-date` sends nothing more until the next result,
-  conflicts end it with the update's own mark (`has conflicts with its base`), another refusal
-  with `its update failed`. Merged by any route ends it with `#N merged` and no mark. It keeps
+  never force-pushes and ends with the mark `behind its base; update the branch` (no retry left:
+  `behind its base; <the retries reason>`). Every answer to its update quiets it for
+  `FOLLOW_UP`, so a result fetched before the answer sends no second update, and `Updated` or a
+  timeout asks `RefreshOnce` for a hidden watch tab. `Updated` sets `Watch::repin`: it waits
+  until a result shows a new head and moves its pin there (a push by someone else in that window
+  is adopted too, `docs/known-limits.md`); any other head change ends it. Conflicts end it with
+  the update's own mark (`has conflicts with its base`), another refusal with `its update
+  failed`. Merged by any route ends it with `#N merged` and no mark. It keeps
   watching a queued pull request. History is not news: `Watch::seen` is the last queue event
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
   kick (`failed_checks`) is re-added, any other removal ends the watch; conveyor's clock is never
@@ -264,7 +266,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `receive_merged` and `receive_status` (`watched_update_landed` from `receive_branch_update`):
   refused ends it (the write's mark stays) except an enqueue already queued, which counts as
   success, and a merge or enqueue refused with "pull request is already merged", which lands the
-  row and ends it with `it is merged already` and no mark (all matched without any of gh's
+  row, refreshes its tab and ends it with `it is merged already` and no mark (all matched without any of gh's
   `(<mutation>)` suffixes, since `(enqueuePullRequest)` holds "queue"); the merge going through
   ends it with `#N merged by its watch` (`gh pr merge` on a pull request it reads as merged
   exits 0, gh v2.103.3 source). It waits while its row is in `merge_landing`, which for a watch
