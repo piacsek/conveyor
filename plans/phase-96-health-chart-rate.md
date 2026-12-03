@@ -21,7 +21,7 @@ Given by the issue and the orchestrator:
 
 - The title reads `kicked pull requests per <step>` or `kick rate per <step> (%)`, cut with
   `…` when narrow; the step in words (`hour`, `3 hours`, `day`, `2 days`, `week`, `2 weeks`).
-- `t` toggles count and rate; the popup opens in count mode; the hint shows `t count/rate`.
+- `t` toggles count and rate; the popup opens in count mode; the hint shows `t count/rate` (`t rate` from round 2, see below).
 - A bar's rate is its `kicked` over its `queued`, the same rules as the tree, so a selected
   bar's value matches its tree.
 - The tree's `kicked` row is drawn in the bars' red, from one constant.
@@ -67,7 +67,10 @@ Decided by the builder:
 - Round 1: the tick labels are sized for the wider of the two modes, so `t` on a narrow popup
   no longer changes the step and moves the selected bar to another span; a rate chart where
   nothing was queued tops at 100.
-- The hint reads `t count/rate`; the popup's keys are not in `ui::help::KEYS`, so the README is
+- Round 2: the hint reads `t rate`, since `t count/rate` pushed `Esc close` off the two hint
+  lines of a 36-column terminal; the insights leave the title its line; a bar whose kicks round
+  to 0% reads `<1% kicked`.
+- The hint reads `t rate`; the popup's keys are not in `ui::help::KEYS`, so the README is
   unchanged.
 - Tests: `tests/health/rate.rs`; two row counts in `tests/health/insights.rs` moved by the
   title's line. `docs/queue-health.png` rerendered with a bar selected; `scripts/screenshots.sh`

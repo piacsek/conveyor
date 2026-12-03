@@ -18,7 +18,8 @@ const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 30;
 const MAX_PLOT_ROWS: usize = 12;
 const MIN_CHART: usize = 3;
-const HINT: &str = "←/→ period · h/l bar · t count/rate · b open · r refresh · Esc close";
+const TITLED_CHART: usize = MIN_CHART + 1;
+const HINT: &str = "←/→ period · h/l bar · t rate · b open · r refresh · Esc close";
 const READING: &str = "reading pull requests…";
 const WAITING: &str = "waiting for GitHub's rate limit…";
 const SWEEP_CELLS: usize = 24;
@@ -151,7 +152,11 @@ fn chart(
         Line::styled(truncate(&scope, width), dim()),
     ];
     tail.extend(numbers);
-    let chart = if plot.bars.is_empty() { 0 } else { MIN_CHART };
+    let chart = if plot.bars.is_empty() {
+        0
+    } else {
+        TITLED_CHART
+    };
     let mut heading = insights_heading(app.config.ui.icons, width);
     for insight in insights(&shown, width) {
         if tail.len() + heading.len() + insight.len() + 1 + chart <= room {
@@ -164,7 +169,7 @@ fn chart(
     let counts = &plot.bars;
     let top = top(counts, view.rate);
     let label_width = plot.label;
-    let titled = chart_room >= 4;
+    let titled = chart_room >= TITLED_CHART;
     let rows = match chart_room
         .saturating_sub(2 + usize::from(titled))
         .min(MAX_PLOT_ROWS)
@@ -474,7 +479,10 @@ fn bar_value(totals: &Totals, rate: bool) -> String {
     match (rate, totals.queued) {
         (false, _) => totals.kicked.to_string(),
         (true, 0) => "–".to_string(),
-        (true, queued) => format!("{}%", (totals.kicked * 100 + queued / 2) / queued),
+        (true, queued) => match (totals.kicked * 100 + queued / 2) / queued {
+            0 if totals.kicked > 0 => "<1%".to_string(),
+            percent => format!("{percent}%"),
+        },
     }
 }
 

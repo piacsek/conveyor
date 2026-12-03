@@ -176,7 +176,7 @@ fn a_popup_too_narrow_for_the_chart_keeps_room_for_insights() {
 
 #[test]
 fn a_popup_with_room_for_one_insight_keeps_the_flaky_one() {
-    let mut h = sized(120, 21);
+    let mut h = sized(120, 22);
     let mut pulls = merged_unchanged(1);
     pulls.extend(skipped_the_queue(1));
 

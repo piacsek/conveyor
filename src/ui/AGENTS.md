@@ -182,7 +182,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   at the start of the bar holding it), a blank line, the
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
   day, `Jan 15–Jan 21` for a bar over several days, then its value in the mode shown, `· 2 kicked`
-  or `· 67% kicked`, `· – kicked` with none queued, from the same `totals` as the tree), and the
+  or `· 67% kicked` (`<1%` for a kick that rounds to 0), `· – kicked` with none queued, from the same `totals` as the tree), and the
   totals as a tree, the `kicked` row in `KICKED` red: `queued`, then
   `├ merged`, `├ kicked`, `removed otherwise` and, when not 0, `still queued`, the last drawn
   with `└`, counts and percentages of `queued`
@@ -191,7 +191,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   skipped the queue, a blank line, `* Insights` (U+F0EB for the `*` under nerd icons, never the
   emoji, whose width differs between terminals) and each count above 0, the flaky one first,
   wrapped under a two-space indent. Each is added on its own while it fits: one with no room to
-  wrap, or that would leave the chart less than its axis, dates and one row, is left out, and
+  wrap, or that would leave the chart less than its axis, dates, title and one row, is left out, and
   the heading shows only with one of them. The chart takes what the tail leaves, its rows rounded down to even from 4 when the
   top is even, so the half tick shows. The plot width is
   worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`

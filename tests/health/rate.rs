@@ -1,11 +1,15 @@
+use std::time::Duration;
+
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 
 use conveyor::app::{Input, News};
-use conveyor::model::health::Pull;
+use conveyor::model::health::{EventKind, Pull};
 
-use crate::helpers::{count, pulls, read, read_today, rights, this_week, this_year, today};
-use crate::support::{Harness, entry, key, queue_in};
+use crate::helpers::{
+    count, midnight, pulls, read, read_today, rights, this_week, this_year, today,
+};
+use crate::support::{Harness, entry, health_event, key, queue_in};
 
 #[test]
 fn a_title_above_the_chart_names_what_a_bar_counts_and_its_step() {
@@ -163,7 +167,7 @@ fn the_popup_opens_in_count_mode_again() {
 fn the_hint_shows_t() {
     let h = read_today();
 
-    assert!(h.screen().contains("t count/rate"), "{}", h.screen());
+    assert!(h.screen().contains(" t rate "), "{}", h.screen());
 }
 
 #[test]
@@ -243,18 +247,6 @@ fn the_kicked_row_is_drawn_in_the_bars_red() {
     assert_eq!(h.cell(merged_x + 2, merged_y).fg, Color::Reset);
 }
 
-fn at(h: &Harness, needle: &str) -> (u16, u16) {
-    let screen = h.screen();
-    let (y, line) = screen
-        .lines()
-        .enumerate()
-        .find(|(_, line)| line.contains(needle))
-        .unwrap();
-    let byte = line.find(needle).unwrap();
-    let x = line[..byte].chars().count();
-    (u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
-}
-
 #[test]
 fn t_on_a_narrow_popup_keeps_the_selected_bar_on_its_span() {
     let mut h = Harness::with_size(60, 34);
@@ -274,17 +266,6 @@ fn t_on_a_narrow_popup_keeps_the_selected_bar_on_its_span() {
     assert_eq!(span(&h.screen()), before, "{}", h.screen());
 }
 
-fn span(screen: &str) -> String {
-    screen
-        .lines()
-        .find_map(|line| {
-            line.split_once(" · ")
-                .filter(|(_, rest)| rest.contains("kicked"))
-        })
-        .map(|(span, _)| span.to_string())
-        .unwrap_or_default()
-}
-
 #[test]
 fn a_rate_chart_where_nothing_was_queued_tops_at_a_hundred() {
     let mut h = popup_with(120, 34, Vec::new());
@@ -292,6 +273,43 @@ fn a_rate_chart_where_nothing_was_queued_tops_at_a_hundred() {
     h.run(vec![key(KeyCode::Char('t'))]).unwrap();
 
     assert!(h.screen().contains("│ 100 ┤"), "{}", h.screen());
+}
+
+#[test]
+fn the_hint_keeps_esc_close_on_a_narrow_popup() {
+    let h = popup(36, 40);
+
+    assert!(h.screen().contains("Esc close"), "{}", h.screen());
+}
+
+#[test]
+fn insights_leave_the_title_its_line() {
+    let h = popup(120, 21);
+
+    assert!(
+        h.screen().contains("│ kicked pull requests per hour "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_rate_under_half_a_percent_reads_under_one_percent() {
+    let mut h = popup_with(120, 34, one_kick_in_many_adds());
+
+    h.run(vec![
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('t')),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen().contains("│ Jan 15 06:00–07:00 · <1% kicked "),
+        "{}",
+        h.screen()
+    );
 }
 
 fn selected(back: usize, rate: bool) -> Harness {
@@ -327,4 +345,47 @@ fn line_above(screen: &str, needle: &str) -> String {
         .position(|line| line.contains(needle))
         .unwrap_or_default();
     lines[at.saturating_sub(1)].to_string()
+}
+
+fn at(h: &Harness, needle: &str) -> (u16, u16) {
+    let screen = h.screen();
+    let (y, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(needle))
+        .unwrap();
+    let byte = line.find(needle).unwrap();
+    let x = line[..byte].chars().count();
+    (u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+}
+
+fn span(screen: &str) -> String {
+    screen
+        .lines()
+        .find_map(|line| {
+            line.split_once(" · ")
+                .filter(|(_, rest)| rest.contains("kicked"))
+        })
+        .map(|(span, _)| span.to_string())
+        .unwrap_or_default()
+}
+
+fn one_kick_in_many_adds() -> Vec<Pull> {
+    let add = midnight() + Duration::from_secs(6 * 3600 + 10 * 60);
+    let mut pulls: Vec<Pull> = (0..200)
+        .map(|number| Pull {
+            number,
+            events: vec![health_event(add, EventKind::Queued)],
+            ..Default::default()
+        })
+        .collect();
+    pulls.push(Pull {
+        number: 999,
+        events: vec![
+            health_event(add, EventKind::Queued),
+            health_event(add + Duration::from_secs(600), EventKind::Kicked),
+        ],
+        ..Default::default()
+    });
+    pulls
 }
