@@ -475,7 +475,12 @@ impl App {
 }
 
 fn harmless(kind: &WriteKind, failure: &crate::sources::failure::Failure) -> Option<&'static str> {
-    let text = failure.to_string().to_ascii_lowercase();
+    let message = failure.to_string().to_ascii_lowercase();
+    let text = message
+        .strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .filter(|(_, mutation)| !mutation.contains(' '))
+        .map_or(message.as_str(), |(text, _)| text);
     match kind {
         WriteKind::Status(_, StatusChange::EnableAutoMerge { .. })
             if text.contains("is in clean status") =>
@@ -483,7 +488,8 @@ fn harmless(kind: &WriteKind, failure: &crate::sources::failure::Failure) -> Opt
             Some("can merge now; its watch merges it")
         }
         WriteKind::Status(_, StatusChange::Enqueue { .. })
-            if text.contains("already") && text.contains("queue") =>
+            if text.contains("already queued")
+                || (text.contains("already in") && text.contains("merge queue")) =>
         {
             Some("is in the merge queue already")
         }

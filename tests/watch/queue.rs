@@ -212,6 +212,46 @@ fn an_enqueue_refused_as_already_queued_keeps_watching_without_a_mark() {
 }
 
 #[test]
+fn an_enqueue_refused_as_already_in_the_merge_queue_keeps_watching_without_a_mark() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: Pull request is already in the merge queue (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(!h.screen().contains("failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn an_enqueue_refused_as_already_merged_ends_the_watch() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: Pull request is already merged (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it could not be added to the merge queue"),
+        "{}",
+        footer(&h)
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
 fn a_new_removal_dated_before_the_watch_by_conveyor_s_clock_still_ends_it() {
     let mut h = tall();
     watched(&mut h, queued());
