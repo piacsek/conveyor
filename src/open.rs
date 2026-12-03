@@ -5,12 +5,15 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::cursor::{MoveTo, position};
+use ratatui::crossterm::event::Event;
 use ratatui::crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, size,
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
+    enable_raw_mode, size,
 };
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
@@ -18,6 +21,7 @@ use ratatui::widgets::Widget;
 
 use crate::app::K9sTarget;
 use crate::events;
+use crate::events::{Crossterm, EventSource};
 use crate::sources::spawning;
 use crate::ui::splash::Splash;
 
@@ -210,19 +214,78 @@ pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::
     out.flush()
 }
 
-pub fn run_k9s(command: &mut Command) -> io::Result<()> {
+#[derive(Debug, PartialEq, Eq)]
+pub enum K9sExit {
+    Quit,
+    Exited(i32),
+    Stopped,
+}
+
+impl K9sExit {
+    fn reason(&self) -> Option<String> {
+        match self {
+            Self::Quit => None,
+            Self::Exited(code) => Some(format!("k9s exited with {code}")),
+            Self::Stopped => Some("k9s stopped by a signal".to_string()),
+        }
+    }
+
+    pub fn result(&self) -> io::Result<()> {
+        match (self, self.reason()) {
+            (Self::Exited(_), Some(reason)) => Err(io::Error::other(format!(
+                "{reason} (see its log: k9s info)"
+            ))),
+            (_, Some(reason)) => Err(io::Error::other(reason)),
+            (_, None) => Ok(()),
+        }
+    }
+}
+
+pub fn run_k9s(command: &mut Command) -> io::Result<K9sExit> {
     let mut child = {
         let _alone = spawning();
         command.spawn().map_err(|err| not_found("k9s", err))?
     };
-    let status = child.wait()?;
-    match status.code() {
-        Some(0) => Ok(()),
-        Some(code) => Err(io::Error::other(format!(
-            "k9s exited with {code} (see its log: k9s info)"
-        ))),
-        None => Err(io::Error::other("k9s stopped by a signal")),
+    Ok(match child.wait()?.code() {
+        Some(0) => K9sExit::Quit,
+        Some(code) => K9sExit::Exited(code),
+        None => K9sExit::Stopped,
+    })
+}
+
+pub fn hold_after_k9s(
+    out: &mut impl Write,
+    keys: &mut impl EventSource,
+    exit: &K9sExit,
+) -> io::Result<()> {
+    let result = exit.result();
+    let (K9sExit::Exited(_), Some(reason), Err(failed)) = (exit, exit.reason(), &result) else {
+        return result;
+    };
+    wait_for_a_key(out, keys, &reason)
+        .map_err(|held| io::Error::other(format!("{failed}; {held}")))
+        .and(result)
+}
+
+fn wait_for_a_key(
+    out: &mut impl Write,
+    keys: &mut impl EventSource,
+    reason: &str,
+) -> io::Result<()> {
+    while keys.poll(Duration::ZERO)? {
+        keys.read()?;
     }
+    write!(out, "\r\n{reason}: press any key to go back")?;
+    out.flush()?;
+    loop {
+        if let Event::Key(key) = keys.read()?
+            && key.is_press()
+        {
+            break;
+        }
+    }
+    write!(out, "\r")?;
+    execute!(out, Clear(ClearType::CurrentLine))
 }
 
 impl Opener for SystemOpener {
@@ -261,10 +324,14 @@ impl Opener for SystemOpener {
         let left = disable_raw_mode();
         let (cooked, ran) = match &left {
             Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
-            Err(_) => (Ok(None), Ok(())),
+            Err(_) => (Ok(None), Ok(K9sExit::Quit)),
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
+        let ran = ran.and_then(|exit| match raw {
+            Ok(()) => hold_after_k9s(&mut io::stdout(), &mut Crossterm, &exit),
+            Err(_) => exit.result(),
+        });
         let screen = take_back(&mut io::stdout(), shell_cursor);
         drop(ignored);
         drop(suspended);

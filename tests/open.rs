@@ -1,10 +1,15 @@
+use std::collections::VecDeque;
 use std::io;
 use std::process::Command;
+use std::time::Duration;
 
 use conveyor::app::K9sTarget;
+use conveyor::events::EventSource;
 use conveyor::open::{
-    Opener, SystemOpener, draw_splash, k9s_command, peek_at_the_shell, run_k9s, take_back, web_url,
+    K9sExit, Opener, SystemOpener, draw_splash, hold_after_k9s, k9s_command, peek_at_the_shell,
+    run_k9s, take_back, web_url,
 };
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
 
 #[test]
@@ -103,9 +108,13 @@ fn a_k9s_that_exits_non_zero_names_its_code() {
     let mut command = Command::new("sh");
     command.args(["-c", "exit 3"]);
 
-    let err = run_k9s(&mut command).unwrap_err().to_string();
+    let exit = run_k9s(&mut command).unwrap();
 
-    assert_eq!(err, "k9s exited with 3 (see its log: k9s info)");
+    assert_eq!(exit, K9sExit::Exited(3));
+    assert_eq!(
+        exit.result().unwrap_err().to_string(),
+        "k9s exited with 3 (see its log: k9s info)"
+    );
 }
 
 #[test]
@@ -113,9 +122,13 @@ fn a_k9s_killed_by_a_signal_says_so() {
     let mut command = Command::new("sh");
     command.args(["-c", "kill -9 $$"]);
 
-    let err = run_k9s(&mut command).unwrap_err().to_string();
+    let exit = run_k9s(&mut command).unwrap();
 
-    assert_eq!(err, "k9s stopped by a signal");
+    assert_eq!(exit, K9sExit::Stopped);
+    assert_eq!(
+        exit.result().unwrap_err().to_string(),
+        "k9s stopped by a signal"
+    );
 }
 
 #[test]
@@ -123,7 +136,69 @@ fn a_k9s_that_quits_cleanly_says_nothing() {
     let mut command = Command::new("sh");
     command.args(["-c", "exit 0"]);
 
-    assert!(run_k9s(&mut command).is_ok());
+    let exit = run_k9s(&mut command).unwrap();
+
+    assert_eq!(exit, K9sExit::Quit);
+    assert!(exit.result().is_ok());
+}
+
+#[test]
+fn a_failing_k9s_holds_its_output_until_a_key_typed_after_the_prompt() {
+    let mut keys = Keys::new(
+        vec![press('a')],
+        vec![Event::Resize(80, 24), release('b'), press('x'), press('y')],
+    );
+    let mut out = Vec::new();
+
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Exited(3));
+
+    assert_eq!(
+        held.unwrap_err().to_string(),
+        "k9s exited with 3 (see its log: k9s info)"
+    );
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "\r\nk9s exited with 3: press any key to go back\r\x1b[2K"
+    );
+    assert_eq!(keys.after.len(), 1);
+    assert_eq!(keys.after[0], press('y'));
+}
+
+#[test]
+fn a_k9s_stopped_by_a_signal_is_not_held() {
+    let mut keys = Keys::new(vec![], vec![press('x')]);
+    let mut out = Vec::new();
+
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Stopped);
+
+    assert_eq!(held.unwrap_err().to_string(), "k9s stopped by a signal");
+    assert!(out.is_empty());
+    assert_eq!(keys.after.len(), 1);
+}
+
+#[test]
+fn a_k9s_that_quits_cleanly_is_not_held() {
+    let mut keys = Keys::new(vec![], vec![press('x')]);
+    let mut out = Vec::new();
+
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Quit);
+
+    assert!(held.is_ok());
+    assert!(out.is_empty());
+    assert_eq!(keys.after.len(), 1);
+}
+
+#[test]
+fn a_terminal_that_stops_answering_ends_the_hold_and_says_so_after_the_exit() {
+    let mut keys = Keys::new(vec![], vec![]);
+    let mut out = Vec::new();
+
+    let held = hold_after_k9s(&mut out, &mut keys, &K9sExit::Exited(1));
+
+    assert_eq!(
+        held.unwrap_err().to_string(),
+        "k9s exited with 1 (see its log: k9s info); no terminal"
+    );
 }
 
 #[test]
@@ -185,4 +260,44 @@ fn target(context: &str, namespace: &str) -> K9sTarget {
         namespace: namespace.to_string(),
         ..Default::default()
     }
+}
+
+struct Keys {
+    before: VecDeque<Event>,
+    after: VecDeque<Event>,
+}
+
+impl Keys {
+    fn new(before: Vec<Event>, after: Vec<Event>) -> Self {
+        Self {
+            before: before.into(),
+            after: after.into(),
+        }
+    }
+}
+
+impl EventSource for Keys {
+    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+        assert_eq!(timeout, Duration::ZERO);
+        Ok(!self.before.is_empty())
+    }
+
+    fn read(&mut self) -> io::Result<Event> {
+        self.before
+            .pop_front()
+            .or_else(|| self.after.pop_front())
+            .ok_or_else(|| io::Error::other("no terminal"))
+    }
+}
+
+fn press(c: char) -> Event {
+    Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE))
+}
+
+fn release(c: char) -> Event {
+    Event::Key(KeyEvent::new_with_kind(
+        KeyCode::Char(c),
+        KeyModifiers::NONE,
+        KeyEventKind::Release,
+    ))
 }
