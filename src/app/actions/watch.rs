@@ -195,37 +195,19 @@ impl App {
             .tab(tab)
             .and_then(|column| column.all().iter().find(|pr| pr.key() == target.key()));
         let seen = row.and_then(|pr| pr.queue_event.clone());
-        let enable = row
-            .filter(|pr| pr.can_enable_auto_merge && !mergeable(pr) && pr.queue_position.is_none())
-            .map(|pr| StatusTarget {
-                number,
-                repo: target.repo.clone(),
-                title: target.title.clone(),
-                head_oid: target.head_oid.clone(),
-                change: StatusChange::EnableAutoMerge {
-                    node_id: pr.node_id.clone(),
-                    method: self.config.merge_method(&pr.repo),
-                    head_oid: target.head_oid.clone(),
-                },
-            });
-        let sent = enable.as_ref().map(|status| {
-            let kind = WriteKind::Status(number, status.change.clone());
-            self.start_write_in(Stage::Prs, tab, status.key(), kind.clone());
-            kind
-        });
         self.notice = Some(format!("watching #{number}"));
         self.watches.push(Watch {
             target,
             tab,
             retries: 0,
-            sent,
+            sent: None,
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
             seen,
             wrote: false,
             behind: false,
         });
-        enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
+        Action::Refresh(Stage::Prs)
     }
 
     pub(super) fn unwatch(&mut self, target: &WatchTarget) {
@@ -496,11 +478,6 @@ fn github_message(failure: &crate::sources::failure::Failure) -> String {
 
 fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
     match kind {
-        WriteKind::Status(_, StatusChange::EnableAutoMerge { .. })
-            if text.contains("is in clean status") =>
-        {
-            Some("can merge now; its watch merges it")
-        }
         WriteKind::Status(_, StatusChange::Enqueue { .. })
             if text.contains("already") && text.contains("queue") =>
         {

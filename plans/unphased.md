@@ -107,6 +107,34 @@ from their fragment.
   | `DIRTY` | ends with a mark | ends with a mark | `judge.rs` (unchanged) |
   | `DRAFT` | ends (the draft flag) | ends (the draft flag) | `judge.rs` (unchanged) |
 
+- A watched pull request merges without GitHub's auto-merge (#197 and #200, fragment
+  `fix-197-watch-without-auto-merge.md`, `kind: fix`): `y` on `w` sends nothing, a green and
+  mergeable pull request gets `m`'s write whatever auto-merge reads, a merge by any route ends
+  the watch as merged, and on a base without a merge queue the watch updates a behind branch
+  itself, with the merge method only. Why: auto-merge added states without adding anything, and
+  where it could not be turned on a green pull request behind its base waited forever. `a` in
+  the `S` popup stays, by hand. `gh pr merge` on a pull request it reads as merged exits 0 with
+  only a warning (gh v2.103.3 source, `mergeContext.merged`), so that answer reads as the
+  watch's own merge. A behind pull request is updated only when its `reviewDecision` is
+  `APPROVED` or empty, as #172 enqueues it, so a branch waiting on a review does not spend
+  retries. The #172 table, extended (once green, not queued, nothing of the row in flight):
+
+  | State | On a merge-queue base | On a plain base | Test in `tests/watch/` |
+  | --- | --- | --- | --- |
+  | `y` on `w`, auto-merge allowed or not, any merge state | watches; nothing sent (was: auto-merge enabled where allowed and not mergeable now) | the same | `merge.rs`: `starting_a_watch_sends_nothing_even_where_auto_merge_is_allowed` |
+  | `CLEAN`, `HAS_HOOKS`, `UNSTABLE`, auto-merge on | enqueues (unchanged) | merges (was: waits for GitHub) | `merge.rs`: `with_auto_merge_on_the_watch_still_merges_itself` |
+  | `BEHIND`, review `APPROVED` or empty, `update_method = "merge"` | enqueues (#172, unchanged) | sends `u`'s update (`gh pr update-branch`), one retry each; no retry left ends with the mark `no retries left after N tries` | `update.rs`: `a_behind_pull_request_on_a_plain_base_has_its_branch_updated`, `each_update_spends_a_retry` |
+  | `BEHIND`, review `APPROVED` or empty, `update_method = "rebase"` | enqueues (unchanged) | ends; mark `! watch failed: behind its base; update the branch`; never force-pushes | `update.rs`: `with_rebase_updates_a_behind_watch_ends_with_a_mark` |
+  | `BEHIND`, review `REVIEW_REQUIRED` or unknown | waits | waits | `queue.rs` (unchanged), `update.rs`: `a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits` |
+  | The watch's update answered `PR branch updated` | | waits `FOLLOW_UP` and until a result of its tab shows a new head, then moves its pin there and judges it; a push by someone else in that window is adopted too (accepted) | `update.rs`: `an_updated_branch_moves_the_watch_to_its_new_head`, `a_result_fetched_before_the_update_answered_sends_nothing_more` |
+  | The watch's update answered `PR branch already up-to-date` | | sends nothing more until the next result | `update.rs`: `an_up_to_date_answer_waits_for_the_next_result` |
+  | The watch's update hit conflicts | | ends; the update's own mark `! update failed: has conflicts…`; footer `stopped watching #N: has conflicts with its base` | `update.rs`: `an_update_that_hits_conflicts_ends_the_watch` |
+  | The watch's update refused otherwise | | ends; the update's own mark; footer `stopped watching #N: its update failed` | `update.rs`: `an_update_refused_ends_the_watch_with_its_own_mark` |
+  | The watch's update timed out | | keeps watching; a new head on the next result ends it as a push | `update.rs`: `an_update_that_timed_out_keeps_watching` |
+  | Any other new head | ends, `new commits were pushed` (unchanged) | the same | `judge.rs` (unchanged) |
+  | A result reads `MERGED` (its own write, auto-merge, the web, anyone) | ends; footer `#N merged`; no mark (was: `stopped watching #N: it was merged`) | the same | `judge.rs`: `a_merged_pull_request_ends_the_watch` |
+  | Its merge or enqueue refused as already merged | ends; lands the row; footer `stopped watching #N: it is merged already`; no mark, no retry | the same (was: `its merge failed` with a mark, #200) | `queue.rs` (unchanged), `merge.rs`: `a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark` |
+
 - Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment
   `fix-177-health-limit.md`, `kind: fix`): the health worker keeps one `RateLimit` across
   readings, the time the limit lasts until and the step reached on the 1, 2, 4, 5 minute ladder.
