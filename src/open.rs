@@ -6,12 +6,20 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use ratatui::crossterm::execute;
-use ratatui::crossterm::terminal::{EnterAlternateScreen, enable_raw_mode};
+use ratatui::backend::{Backend, CrosstermBackend};
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::cursor::{MoveTo, position};
+use ratatui::crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, size,
+};
+use ratatui::crossterm::{execute, queue};
+use ratatui::layout::Rect;
+use ratatui::widgets::Widget;
 
 use crate::app::K9sTarget;
 use crate::events;
 use crate::sources::spawning;
+use crate::ui::splash::Splash;
 
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
@@ -170,6 +178,38 @@ impl Drop for InterruptsIgnored {
     }
 }
 
+pub fn draw_splash(out: impl Write, area: Rect, target: &K9sTarget) -> io::Result<()> {
+    let mut buffer = Buffer::empty(area);
+    Splash(target).render(area, &mut buffer);
+    let mut backend = CrosstermBackend::new(out);
+    backend.clear()?;
+    backend.draw(Buffer::empty(area).diff(&buffer).into_iter())?;
+    Backend::flush(&mut backend)
+}
+
+fn draw_splash_on_screen(target: &K9sTarget) -> io::Result<()> {
+    let (width, height) = size()?;
+    draw_splash(io::stdout(), Rect::new(0, 0, width, height), target)
+}
+
+pub fn peek_at_the_shell(
+    out: &mut impl Write,
+    query: impl FnOnce() -> io::Result<(u16, u16)>,
+) -> io::Result<Option<(u16, u16)>> {
+    execute!(out, LeaveAlternateScreen)?;
+    let cursor = query().ok();
+    execute!(out, EnterAlternateScreen)?;
+    Ok(cursor)
+}
+
+pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::Result<()> {
+    if let Some((column, row)) = shell_cursor {
+        queue!(out, MoveTo(column, row))?;
+    }
+    queue!(out, EnterAlternateScreen)?;
+    out.flush()
+}
+
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
     let mut child = {
         let _alone = spawning();
@@ -215,19 +255,28 @@ impl Opener for SystemOpener {
     fn k9s(&self, target: &K9sTarget) -> Handover {
         let suspended = events::suspend();
         let ignored = ignore_interrupts();
-        let left = ratatui::try_restore();
+        let peeked = peek_at_the_shell(&mut io::stdout(), position);
+        let shell_cursor = peeked.as_ref().ok().copied().flatten();
+        let splash = draw_splash_on_screen(target);
+        let left = disable_raw_mode();
         let (cooked, ran) = match &left {
             Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
             Err(_) => (Ok(None), Ok(())),
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
-        let screen = execute!(io::stdout(), EnterAlternateScreen);
+        let screen = take_back(&mut io::stdout(), shell_cursor);
         drop(ignored);
         drop(suspended);
         Handover {
             left: true,
-            result: left.and(ran).and(restored).and(raw).and(screen),
+            result: peeked
+                .and(splash)
+                .and(left)
+                .and(ran)
+                .and(restored)
+                .and(raw)
+                .and(screen),
         }
     }
 }

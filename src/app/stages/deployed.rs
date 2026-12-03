@@ -142,6 +142,7 @@ impl StageView for DeployedStage {
                     'k',
                     "open in k9s",
                     Ok(Choice::K9s(K9sTarget {
+                        env: row.env.clone(),
                         context: row.context.clone(),
                         namespace: row.namespace.clone(),
                     })),

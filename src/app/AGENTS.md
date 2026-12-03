@@ -304,17 +304,22 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   copied from `[[repo.deploy.env]]` by the fetch, so a row whose kubectl failed still offers it.
   `run()` calls `Opener::k9s`, not a worker, because it owns the terminal. `SystemOpener::k9s`
   stops the terminal events thread (`events::suspend`, joined, crossterm's pending events
-  drained), ignores SIGINT and SIGQUIT until it is back in raw mode, leaves raw mode and the
-  alternate screen, saves the mode of `/dev/tty` with `stty -g`, runs
+  drained), ignores SIGINT and SIGQUIT until it is back in raw mode, leaves the alternate screen
+  for a moment to read where the shell's cursor is now (`open::peek_at_the_shell`), draws the splash
+  (`Opening k9s on <env>`, then `<context> / <namespace>`), leaves raw mode only and keeps the
+  alternate screen, so the splash stays up until k9s draws its own, saves the mode of `/dev/tty`
+  with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
-  kubeconfig) under `sources::spawning()`, puts the saved mode back, enters raw mode and the
-  alternate screen through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
+  kubeconfig) under `sources::spawning()`, puts the saved mode back, enters
+  raw mode, moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
+  saved) and enters the alternate screen (k9s
+  left it as it quit, or never entered it) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
   `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches
   conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
   `DemoOpener` refuses with `demo: k9s is not run` and never leaves the terminal. Why each step:
-  `plans/phase-78-k9s.md`.
+  `plans/phase-78-k9s.md` and `plans/phase-87-k9s-splash.md`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

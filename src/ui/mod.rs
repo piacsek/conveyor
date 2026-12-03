@@ -8,6 +8,7 @@ mod health;
 pub mod help;
 mod link;
 mod rows;
+pub mod splash;
 mod style;
 
 use ratatui::Frame;

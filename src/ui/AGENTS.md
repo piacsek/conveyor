@@ -213,6 +213,10 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   a status.
 - How the details pane scrolls (`draw_details` owns the clamp), the log pane and zoom: see `src/app/AGENTS.md`.
 - What the `S` popup offers and when an action asks `y`: see `src/app/AGENTS.md`.
+- **The k9s splash is drawn by `open::SystemOpener`, not by `ui::draw`.** `ui::splash::Splash` is a
+  widget the opener renders into a buffer and writes as its diff against an empty one (so the cell
+  a wide character covers is never written), because a `Terminal` shows the cursor when it is
+  dropped; it is not in `docs/details.png`, and the demo never shows it.
 - The keymap behind `KEYS`: see `src/app/AGENTS.md`.
 
 ## Screenshots
