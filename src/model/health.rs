@@ -209,8 +209,6 @@ impl Totals {
     }
 }
 
-const BESIDE: Duration = Duration::from_secs(5 * 60);
-
 pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
     let first_add = pulls
         .iter()
@@ -229,14 +227,13 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
             match event.kind {
                 EventKind::Queued => {
                     totals.queued += 1;
-                    let after = &pull.events[i + 1..];
-                    match after.iter().position(|event| event.kind.ends_a_stay()) {
+                    match stay_end(&pull.events, i) {
                         None => totals.still_queued += 1,
-                        Some(end) => match after[end].kind {
-                            EventKind::LeftMerged => totals.merged += 1,
+                        Some(end) => match pull.events[end].kind {
+                            EventKind::LeftMerged | EventKind::Merged => totals.merged += 1,
                             EventKind::Kicked => {
                                 totals.kicked += 1;
-                                unchanged |= merged_unchanged(&after[end + 1..]);
+                                unchanged |= merged_unchanged(&pull.events[end + 1..]);
                             }
                             _ => totals.removed += 1,
                         },
@@ -244,7 +241,7 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
                 }
                 EventKind::Merged
                     if first_add.is_some_and(|first| event.at >= first)
-                        && !left_merged_beside(&pull.events, event.at) =>
+                        && skipped_the_queue(&pull.events, i) =>
                 {
                     totals.skipped += 1;
                 }
@@ -256,24 +253,41 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
     totals
 }
 
-impl EventKind {
-    fn ends_a_stay(self) -> bool {
-        matches!(
-            self,
-            EventKind::LeftMerged | EventKind::Kicked | EventKind::Removed
-        )
-    }
+fn stay_end(events: &[Event], add: usize) -> Option<usize> {
+    events
+        .iter()
+        .enumerate()
+        .skip(add + 1)
+        .find(|(_, event)| event.kind != EventKind::Pushed)
+        .map(|(end, _)| end)
 }
 
-fn left_merged_beside(events: &[Event], merged: SystemTime) -> bool {
-    events.iter().any(|event| {
-        event.kind == EventKind::LeftMerged
-            && event
-                .at
-                .duration_since(merged)
-                .or_else(|_| merged.duration_since(event.at))
-                .is_ok_and(|gap| gap <= BESIDE)
+fn skipped_the_queue(events: &[Event], merge: usize) -> bool {
+    let Some(add) = events[..merge]
+        .iter()
+        .rposition(|event| event.kind == EventKind::Queued)
+    else {
+        return true;
+    };
+    stay_end(events, add).is_some_and(|end| {
+        end < merge && matches!(events[end].kind, EventKind::Kicked | EventKind::Removed)
     })
+}
+
+fn kicked_adds(pull: &Pull) -> impl Iterator<Item = SystemTime> + '_ {
+    pull.events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| event.kind == EventKind::Queued)
+        .filter(|(add, _)| {
+            stay_end(&pull.events, *add)
+                .is_some_and(|end| pull.events[end].kind == EventKind::Kicked)
+        })
+        .map(|(_, event)| event.at)
+}
+
+pub fn kicks_at(pulls: &[Pull]) -> impl Iterator<Item = SystemTime> + '_ {
+    pulls.iter().flat_map(kicked_adds)
 }
 
 fn merged_unchanged(after: &[Event]) -> bool {
@@ -286,9 +300,9 @@ fn merged_unchanged(after: &[Event]) -> bool {
 pub fn last_kick(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Option<&Pull> {
     pulls
         .iter()
-        .flat_map(|pull| pull.events.iter().map(move |event| (event, pull)))
-        .filter(|(event, _)| event.kind == EventKind::Kicked && event.at >= from && event.at < to)
-        .max_by_key(|(event, _)| event.at)
+        .flat_map(|pull| kicked_adds(pull).map(move |at| (at, pull)))
+        .filter(|(at, _)| *at >= from && *at < to)
+        .max_by_key(|(at, _)| *at)
         .map(|(_, pull)| pull)
 }
 

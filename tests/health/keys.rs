@@ -1,8 +1,11 @@
-use conveyor::app::{Input, Mode, Request};
+use std::time::Duration;
+
+use conveyor::app::{Input, Mode, News, Request};
+use conveyor::model::health::{EventKind, Pull};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{asked, count, failed, opened, read, read_today, this_week, today};
-use crate::support::{Harness, key};
+use crate::helpers::{asked, count, failed, midnight, opened, read, read_today, this_week, today};
+use crate::support::{Harness, health_event, key};
 
 #[test]
 fn right_switches_to_this_week_and_asks_for_it() {
@@ -166,6 +169,40 @@ fn b_with_no_bar_opens_the_pull_request_kicked_last_in_the_period() {
 }
 
 #[test]
+fn the_bar_of_an_add_kicked_after_it_counts_the_kick_and_b_opens_it() {
+    let mut h = kicked_across_bars();
+
+    h.run(vec![
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('b')),
+    ])
+    .unwrap();
+
+    assert_eq!(count(&h.screen(), "kicked"), Some(1), "{}", h.screen());
+    assert_eq!(
+        h.opener.opened(),
+        vec!["https://github.com/acme/webapp/pull/7".to_string()]
+    );
+}
+
+#[test]
+fn the_bar_of_the_kick_alone_counts_no_kick() {
+    let mut h = kicked_across_bars();
+
+    h.run(vec![
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('h')),
+        key(KeyCode::Char('b')),
+    ])
+    .unwrap();
+
+    assert_eq!(count(&h.screen(), "kicked"), Some(0), "{}", h.screen());
+    assert!(h.opener.opened().is_empty());
+}
+
+#[test]
 fn b_where_nothing_was_kicked_says_so() {
     let mut h = read_today();
 
@@ -303,4 +340,27 @@ fn esc_on_a_chart_too_narrow_to_show_its_bar_closes_the_popup() {
 fn narrowed(h: &mut Harness) {
     h.terminal.backend_mut().resize(27, 34);
     h.run(vec![Ok(Input::Resize)]).unwrap();
+}
+
+fn kicked_across_bars() -> Harness {
+    let mut h = opened();
+    h.run(vec![Ok(Input::Health(
+        today(),
+        News::Read(Ok(vec![Pull {
+            number: 7,
+            url: "https://github.com/acme/webapp/pull/7".to_string(),
+            events: vec![
+                health_event(
+                    midnight() + Duration::from_secs(6 * 3600 + 50 * 60),
+                    EventKind::Queued,
+                ),
+                health_event(
+                    midnight() + Duration::from_secs(7 * 3600 + 10 * 60),
+                    EventKind::Kicked,
+                ),
+            ],
+        }])),
+    ))])
+    .unwrap();
+    h
 }

@@ -71,7 +71,7 @@ fn the_insights_section_sits_under_the_tree_after_a_blank_line() {
     let lines: Vec<&str> = screen.lines().collect();
     let last = lines
         .iter()
-        .position(|line| line.contains("└ still queued "))
+        .position(|line| line.contains("└ removed otherwise "))
         .unwrap();
     assert!(lines[last + 1].contains("│                "), "{screen}");
     assert!(lines[last + 2].contains("│ * Insights "), "{screen}");
@@ -163,7 +163,7 @@ fn a_popup_too_narrow_for_the_insight_draws_no_heading() {
 
 #[test]
 fn a_popup_too_narrow_for_the_chart_keeps_room_for_insights() {
-    let mut h = sized(20, 34);
+    let mut h = sized(20, 24);
 
     h.run(rights(4)).unwrap();
     h.run(vec![read(this_year())]).unwrap();
@@ -171,6 +171,24 @@ fn a_popup_too_narrow_for_the_chart_keeps_room_for_insights() {
     let screen = h.screen();
     assert!(screen.contains("too narrow"), "{screen}");
     assert!(screen.contains("│ * Insights"), "{screen}");
+    assert!(screen.contains("│   1 kicked pull"), "{screen}");
+}
+
+#[test]
+fn a_popup_with_room_for_one_insight_keeps_the_flaky_one() {
+    let mut h = sized(120, 21);
+    let mut pulls = merged_unchanged(1);
+    pulls.extend(skipped_the_queue(1));
+
+    h.run(vec![reading(pulls)]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ * Insights"), "{screen}");
+    assert!(
+        screen.contains("kicked pull request merged unchanged"),
+        "{screen}"
+    );
+    assert!(!screen.contains("without going through"), "{screen}");
 }
 
 #[test]
@@ -278,10 +296,11 @@ fn skipped_the_queue(count: u64) -> Vec<Pull> {
 }
 
 fn two_kicks_in_one_hour() -> Vec<Pull> {
+    let add = health_event(midnight() + Duration::from_secs(3600), EventKind::Queued);
     let kick = health_event(midnight() + Duration::from_secs(3600), EventKind::Kicked);
     vec![Pull {
         number: 7,
-        events: vec![kick.clone(), kick],
+        events: vec![add.clone(), kick.clone(), add, kick],
         ..Default::default()
     }]
 }

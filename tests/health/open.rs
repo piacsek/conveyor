@@ -94,7 +94,7 @@ fn a_reading_shows_the_totals_of_the_period_as_a_tree() {
     let screen = h.screen();
     assert!(screen.contains("│ queued                7  "), "{screen}");
     assert!(
-        screen.contains("│ ├ merged              2   28.6%  "),
+        screen.contains("│ ├ merged              3   42.9%  "),
         "{screen}"
     );
     assert!(
@@ -102,13 +102,10 @@ fn a_reading_shows_the_totals_of_the_period_as_a_tree() {
         "{screen}"
     );
     assert!(
-        screen.contains("│ ├ removed otherwise   1   14.3%  "),
+        screen.contains("│ └ removed otherwise   1   14.3%  "),
         "{screen}"
     );
-    assert!(
-        screen.contains("│ └ still queued        1   14.3%  "),
-        "{screen}"
-    );
+    assert!(!screen.contains("still queued"), "{screen}");
 }
 
 #[test]
@@ -126,10 +123,47 @@ fn the_tree_reads_top_to_bottom() {
     assert!(lines[queued + 1].contains("├ merged "), "{screen}");
     assert!(lines[queued + 2].contains("├ kicked "), "{screen}");
     assert!(
-        lines[queued + 3].contains("├ removed otherwise "),
+        lines[queued + 3].contains("└ removed otherwise "),
         "{screen}"
     );
-    assert!(lines[queued + 4].contains("└ still queued "), "{screen}");
+}
+
+#[test]
+fn an_add_still_in_the_queue_closes_the_tree() {
+    let mut h = opened();
+
+    h.run(vec![Ok(Input::Health(
+        today(),
+        News::Read(Ok(vec![
+            Pull {
+                number: 7,
+                events: vec![
+                    health_event(midnight() + Duration::from_secs(3600), EventKind::Queued),
+                    health_event(midnight() + Duration::from_secs(7200), EventKind::Removed),
+                ],
+                ..Default::default()
+            },
+            Pull {
+                number: 8,
+                events: vec![health_event(
+                    midnight() + Duration::from_secs(7200),
+                    EventKind::Queued,
+                )],
+                ..Default::default()
+            },
+        ])),
+    ))])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("│ ├ removed otherwise   1   50.0%  "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│ └ still queued        1   50.0%  "),
+        "{screen}"
+    );
 }
 
 #[test]
