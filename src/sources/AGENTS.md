@@ -89,8 +89,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   that timed out, `Kube::kubeconfig` runs `kubectl config view -o json` once for that fetch
   (kubectl merges `KUBECONFIG` the way it does for the call itself), and
   `model::kubeconfig::teleport_clusters` maps each context whose user's `exec.command` is named
-  `tsh` with args `kube credentials … --kube-cluster=<name>` to `<name>`; the row's
-  `teleport_cluster` then draws `log in again: tsh kube login <name>`. Any other failure, exec
+  `tsh` with args `kube credentials … --kube-cluster=<name>` (or `--kube-cluster <name>`) to
+  `<name>`, and an empty `context` to the `current-context`'s cluster, as kubectl does; the row's
+  `teleport_cluster` then draws `logged out? tsh kube login <name>`. Any other failure, exec
   or unreadable kubeconfig reads as before, and a fetch with no timeout makes no extra call.
   **The request timeout is not a limit on the call, so the process has one.**
   `--request-timeout=10s` bounds one HTTP request, and kubectl retries API discovery: against a

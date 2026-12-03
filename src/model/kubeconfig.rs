@@ -10,12 +10,20 @@ pub fn teleport_clusters(json: &str) -> HashMap<String, String> {
     let clusters: HashMap<&str, String> = named(&config, "users", "user")
         .filter_map(|(name, user)| Some((name, tsh_cluster(user.get("exec")?)?)))
         .collect();
-    named(&config, "contexts", "context")
+    let mut contexts: HashMap<String, String> = named(&config, "contexts", "context")
         .filter_map(|(name, context)| {
             let user = context.get("user")?.as_str()?;
             Some((name.to_string(), clusters.get(user)?.clone()))
         })
-        .collect()
+        .collect();
+    if let Some(current) = config
+        .get("current-context")
+        .and_then(Value::as_str)
+        .and_then(|name| contexts.get(name))
+    {
+        contexts.insert(String::new(), current.clone());
+    }
+    contexts
 }
 
 fn named<'a>(
@@ -46,7 +54,11 @@ fn tsh_cluster(exec: &Value) -> Option<String> {
         return None;
     }
     args.iter()
-        .find_map(|arg| arg.strip_prefix("--kube-cluster="))
+        .zip(args.iter().skip(1).map(Some).chain([None]))
+        .find_map(|(arg, next)| match *arg {
+            "--kube-cluster" => next.copied(),
+            _ => arg.strip_prefix("--kube-cluster="),
+        })
         .filter(|name| !name.is_empty())
         .map(str::to_string)
 }

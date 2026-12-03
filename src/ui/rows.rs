@@ -18,6 +18,7 @@ use crate::ui::style::{
 };
 
 const DEPLOYED_TITLE_LINES: usize = 2;
+const LOGIN_LINES: usize = 3;
 
 pub(crate) fn build_label(build: &Build) -> (String, String) {
     match (&build.pull, build.pr_number) {
@@ -338,10 +339,11 @@ pub(crate) fn deployed_row(
         )]);
     }
     if let Some(login) = login_again(row) {
-        below.push(vec![Span::raw(truncate(
-            &login,
-            width.saturating_sub(INDENT),
-        ))]);
+        below.extend(
+            wrap(&login, width.saturating_sub(INDENT), LOGIN_LINES)
+                .into_iter()
+                .map(|line| vec![Span::raw(line)]),
+        );
     }
     if let Some((reason, color)) = health_reason(&row.health) {
         below.push(vec![Span::styled(
@@ -378,7 +380,7 @@ pub(crate) fn deployed_row(
 pub(crate) fn login_again(row: &Deployment) -> Option<String> {
     row.teleport_cluster
         .as_ref()
-        .map(|cluster| format!("log in again: tsh kube login {cluster}"))
+        .map(|cluster| format!("logged out? tsh kube login {cluster}"))
 }
 
 fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> String {

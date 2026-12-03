@@ -23,6 +23,27 @@ fn a_timed_out_row_on_a_tsh_context_says_how_to_log_in_again() {
 }
 
 #[test]
+fn a_timed_out_row_with_no_context_takes_the_current_context_of_the_kubeconfig() {
+    let kube = kube(vec![("uat", timed_out())], Ok(KUBECONFIG));
+
+    let deployed = fetch(&kube, &[("uat", "")]);
+
+    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+}
+
+#[test]
+fn the_two_argument_kube_cluster_form_names_the_cluster_too() {
+    let kube = kube(vec![("split", timed_out())], Ok(KUBECONFIG));
+
+    let deployed = fetch(&kube, &[("split", "teleport.acme.example-split")]);
+
+    assert_eq!(
+        deployed.rows[0].teleport_cluster.as_deref(),
+        Some("acme-blue-green-cluster-07")
+    );
+}
+
+#[test]
 fn the_kubeconfig_is_read_once_for_every_timed_out_row_of_a_fetch() {
     let kube = kube(
         vec![("uat", timed_out()), ("qa", timed_out())],

@@ -486,7 +486,30 @@ fn a_timed_out_card_on_a_teleport_context_says_how_to_log_in_again() {
         h.screen()
     );
     assert!(
-        col[3].contains("log in again: tsh kube login qa"),
+        col[3].contains("logged out? tsh kube login qa"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_long_cluster_name_wraps_so_the_whole_login_command_shows_on_the_card() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![timed_out_on("acme-blue-green-cluster-07")]),
+    ])
+    .unwrap();
+
+    let col = column(&h.screen(), 3);
+    assert!(
+        col[3].contains("logged out? tsh kube login"),
+        "{}",
+        h.screen()
+    );
+    assert!(
+        col[4].contains("acme-blue-green-cluster-07"),
         "{}",
         h.screen()
     );
@@ -511,7 +534,7 @@ fn d_says_how_to_log_in_again_under_a_timeout_on_a_teleport_context() {
         "{screen}"
     );
     assert!(
-        screen.contains("│log in again: tsh kube login qa"),
+        screen.contains("│logged out? tsh kube login qa"),
         "{screen}"
     );
 }
