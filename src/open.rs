@@ -19,7 +19,6 @@ use ratatui::widgets::Widget;
 use crate::app::K9sTarget;
 use crate::events;
 use crate::sources::spawning;
-use crate::text::strip_ansi;
 use crate::ui::splash::Splash;
 
 pub trait Opener {
@@ -212,27 +211,17 @@ pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::
 }
 
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
-    let child = {
+    let mut child = {
         let _alone = spawning();
-        command
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|err| not_found("k9s", err))?
+        command.spawn().map_err(|err| not_found("k9s", err))?
     };
-    let output = child.wait_with_output()?;
-    let said = String::from_utf8_lossy(&output.stderr)
-        .lines()
-        .map(|line| strip_ansi(line).trim().to_string())
-        .find(|line| !line.is_empty());
-    match (output.status.code(), said) {
-        (Some(0), _) => Ok(()),
-        (Some(code), Some(said)) => {
-            Err(io::Error::other(format!("k9s exited with {code}: {said}")))
-        }
-        (Some(code), None) => Err(io::Error::other(format!(
+    let status = child.wait()?;
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(code) => Err(io::Error::other(format!(
             "k9s exited with {code} (see its log: k9s info)"
         ))),
-        (None, _) => Err(io::Error::other("k9s stopped by a signal")),
+        None => Err(io::Error::other("k9s stopped by a signal")),
     }
 }
 

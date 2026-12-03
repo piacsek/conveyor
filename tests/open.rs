@@ -179,29 +179,6 @@ fn a_shell_cursor_the_terminal_does_not_answer_is_left_unknown() {
     assert_eq!(String::from_utf8(out).unwrap(), "\x1b[?1049l\x1b[?1049h");
 }
 
-#[test]
-fn a_k9s_that_exits_non_zero_names_the_first_line_it_wrote_to_stderr() {
-    let mut command = Command::new("sh");
-    command.args([
-        "-c",
-        "echo >&2; echo 'Error: unknown flag: --command' >&2; echo 'Usage:' >&2; exit 1",
-    ]);
-
-    let err = run_k9s(&mut command).unwrap_err().to_string();
-
-    assert_eq!(err, "k9s exited with 1: Error: unknown flag: --command");
-}
-
-#[test]
-fn a_k9s_error_loses_its_colours_in_the_footer() {
-    let mut command = Command::new("sh");
-    command.args(["-c", r"printf '\033[31mboom\033[0m\n' >&2; exit 2"]);
-
-    let err = run_k9s(&mut command).unwrap_err().to_string();
-
-    assert_eq!(err, "k9s exited with 2: boom");
-}
-
 fn target(context: &str, namespace: &str) -> K9sTarget {
     K9sTarget {
         context: context.to_string(),
