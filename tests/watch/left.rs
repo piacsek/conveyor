@@ -68,11 +68,29 @@ fn a_watched_pull_request_that_left_its_tab_closed_ends_as_left() {
 }
 
 #[test]
-fn a_state_read_that_fails_ends_the_watch_as_left() {
+fn a_failed_state_read_is_asked_again_on_the_next_result() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        state(Err("gh: HTTP 502".to_string().into())),
+        prs(vec![watchable(4830, "Other")]),
+    ])
+    .unwrap();
+
+    assert_eq!(asked(&h), 2);
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn a_second_failed_state_read_ends_the_watch_as_left() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        state(Err("gh: HTTP 502".to_string().into())),
         prs(vec![watchable(4830, "Other")]),
         state(Err("gh: HTTP 502".to_string().into())),
     ])
@@ -83,6 +101,13 @@ fn a_state_read_that_fails_ends_the_watch_as_left() {
         "{}",
         footer(&h)
     );
+}
+
+fn asked(h: &crate::support::Harness) -> usize {
+    h.requests
+        .iter()
+        .filter(|request| matches!(request, Request::PrState { .. }))
+        .count()
 }
 
 fn state(result: Result<PrState, Failure>) -> std::io::Result<Input> {

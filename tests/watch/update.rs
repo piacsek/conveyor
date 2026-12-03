@@ -420,6 +420,8 @@ fn a_head_with_no_checks_after_an_update_is_merged_on_the_second_result() {
         answer(Ok(BranchUpdate::Updated)),
         tick_at(NOW + 10),
         prs(vec![updated.clone()]),
+        tick_at(NOW + 20),
+        prs(vec![updated.clone()]),
         prs(vec![updated]),
     ])
     .unwrap();
@@ -496,6 +498,84 @@ fn a_hand_update_that_timed_out_keeps_the_watch_on_the_new_head() {
     .unwrap();
 
     assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn a_head_moved_to_by_a_hand_update_waits_for_its_checks_from_the_move() {
+    let mut waiting = behind();
+    waiting.review = ReviewDecision::ReviewRequired;
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    let mut h = tall();
+    watched(&mut h, waiting);
+
+    h.run(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        answer(Ok(BranchUpdate::Updated)),
+        prs(vec![updated.clone()]),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+}
+
+#[test]
+fn a_timed_out_update_that_did_not_land_stops_adopting_new_heads() {
+    let mut old = behind();
+    old.merge_state = MergeState::Blocked;
+    let mut pushed = old.clone();
+    pushed.head_oid = "5e9b0c3f4821".to_string();
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        tick_at(NOW + 10),
+        prs(vec![old]),
+        prs(vec![pushed]),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: new commits were pushed"),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn a_second_up_to_date_answer_on_the_same_head_costs_its_retry() {
+    let mut blocked = behind();
+    blocked.merge_state = MergeState::Blocked;
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![blocked.clone()]),
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 20),
+        prs(vec![blocked]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 2);
+    assert!(
+        footer(&h).contains("stopped watching #4821: behind its base; no retries left"),
+        "{}",
+        footer(&h)
+    );
 }
 
 fn passed(name: &str) -> Check {

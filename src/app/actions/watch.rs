@@ -45,6 +45,10 @@ pub struct Watch {
     adopt: bool,
     moved: bool,
     up_to_date: bool,
+    checks_due: Option<SystemTime>,
+    refunded: bool,
+    merged: bool,
+    failed_reads: u8,
 }
 
 enum Verdict {
@@ -245,6 +249,10 @@ impl App {
             adopt: false,
             moved: false,
             up_to_date: false,
+            checks_due: None,
+            refunded: false,
+            merged: false,
+            failed_reads: 0,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -412,7 +420,7 @@ impl App {
         if let Some(watch) = self
             .watches
             .iter_mut()
-            .find(|watch| watch.target.key() == key && !watch.left)
+            .find(|watch| watch.target.key() == key && !watch.left && !watch.merged)
         {
             watch.left = true;
             self.outbox.push(Request::PrState {
@@ -436,10 +444,23 @@ impl App {
         {
             return;
         }
-        if matches!(result, Ok(PrState::Merged)) {
-            self.watch_merged(key);
-        } else {
-            self.end_watch(key, "it left My PRs", false);
+        match result {
+            Ok(PrState::Merged) => self.watch_merged(key),
+            Err(_) => {
+                let Some(watch) = self
+                    .watches
+                    .iter_mut()
+                    .find(|watch| watch.target.key() == key)
+                else {
+                    return;
+                };
+                watch.failed_reads += 1;
+                watch.left = false;
+                if watch.failed_reads > 1 {
+                    self.end_watch(key, "it left My PRs", false);
+                }
+            }
+            Ok(_) => self.end_watch(key, "it left My PRs", false),
         }
     }
 
@@ -449,8 +470,16 @@ impl App {
             .iter()
             .position(|watch| watch.target.key() == key)
         {
-            let watch = self.watches.remove(index);
+            let watch = &mut self.watches[index];
+            if watch.merged {
+                return;
+            }
             self.notice = Some(format!("#{} merged", watch.target.number));
+            if matches!(watch.sent, Some(WriteKind::Merge(_))) {
+                watch.merged = true;
+            } else {
+                self.watches.remove(index);
+            }
         }
     }
 
@@ -523,6 +552,12 @@ impl App {
         };
         watch.sent = None;
         let (number, tab, behind) = (watch.target.number, watch.tab, watch.behind);
+        if watch.merged {
+            self.watches.retain(|watch| watch.target.key() != key);
+            self.clear_failure(Stage::Prs, key);
+            self.notice = Some(format!("#{number} merged"));
+            return;
+        }
         let refusal = result.as_ref().err().map(github_message);
         if matches!(
             kind,

@@ -29,13 +29,21 @@ impl App {
                 continue;
             };
             let in_flight = updating.contains(&key);
-            if pr.head_oid != watch.target.head_oid && (watch.repin || watch.adopt || in_flight) {
+            let settled = watch.quiet_until.is_none_or(|until| now >= until);
+            if watch.adopt && settled && pr.head_oid == watch.target.head_oid {
+                watch.adopt = false;
+            }
+            let moves =
+                pr.head_oid != watch.target.head_oid && (watch.repin || watch.adopt || in_flight);
+            if moves {
                 watch.target.head_oid.clone_from(&pr.head_oid);
                 watch.repin = false;
                 watch.adopt = false;
                 watch.moved = in_flight;
                 watch.up_to_date = false;
+                watch.refunded = false;
                 watch.unchecked = 2;
+                watch.checks_due = Some(now + FOLLOW_UP);
             }
             if pr.merge_state != MergeState::Behind {
                 watch.up_to_date = false;
@@ -43,7 +51,7 @@ impl App {
             if watch.unchecked > 0 && pr.head_oid == watch.target.head_oid {
                 if !pr.checks_detail.is_empty() {
                     watch.unchecked = 0;
-                } else if watch.quiet_until.is_none_or(|until| now >= until) {
+                } else if !moves && watch.checks_due.is_none_or(|due| now >= due) {
                     watch.unchecked -= 1;
                 }
             }
@@ -95,7 +103,10 @@ impl App {
             return;
         }
         if matches!(result, Ok(BranchUpdate::UpToDate)) {
-            watch.retries = watch.retries.saturating_sub(1);
+            if !watch.refunded {
+                watch.retries = watch.retries.saturating_sub(1);
+            }
+            watch.refunded = true;
             watch.up_to_date = true;
         }
         watch.quiet_until = Some(self.now + FOLLOW_UP);

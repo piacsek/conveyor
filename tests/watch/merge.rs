@@ -260,6 +260,23 @@ fn a_merge_refused_as_already_merged_refreshes_my_prs() {
 }
 
 #[test]
+fn the_watch_s_merge_answering_after_a_result_read_merged_keeps_saying_merged() {
+    let mut merged = ready();
+    merged.state = conveyor::model::prs::PrState::Merged;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        prs(vec![merged]),
+        merge_answer(Ok(())),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+}
+
+#[test]
 fn the_watch_s_merge_timing_out_keeps_watching() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
