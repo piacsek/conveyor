@@ -208,6 +208,27 @@ fn a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark() {
 }
 
 #[test]
+fn a_merge_refused_as_already_merged_refreshes_my_prs() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![prs(vec![ready()])]).unwrap();
+    h.requests.clear();
+
+    h.run(vec![merge_answer(Err(
+        "GraphQL: Pull Request is already merged (mergePullRequest)"
+            .to_string()
+            .into(),
+    ))])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&Request::Refresh(Stage::Prs, 0)),
+        "{:?}",
+        h.requests
+    );
+}
+
+#[test]
 fn the_watch_s_merge_timing_out_keeps_watching() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));

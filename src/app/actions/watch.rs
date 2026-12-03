@@ -552,6 +552,12 @@ impl App {
         {
             self.clear_failure(Stage::Prs, key);
             self.land(key);
+            self.outbox
+                .push(if tab == self.stage(Stage::Prs).active_tab() {
+                    Request::Refresh(Stage::Prs, tab)
+                } else {
+                    Request::RefreshOnce(Stage::Prs, tab)
+                });
             self.end_watch(key, "it is merged already", false);
             return;
         }

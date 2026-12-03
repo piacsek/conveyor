@@ -288,6 +288,30 @@ fn an_enqueue_refused_as_already_merged_waits_for_my_prs_to_catch_up() {
 }
 
 #[test]
+fn an_enqueue_refused_as_already_merged_refreshes_my_prs() {
+    let mut h = tall();
+    watched(&mut h, queued());
+    h.run(vec![prs(vec![left(EventKind::Kicked, NOW + 60)])])
+        .unwrap();
+    h.requests.clear();
+
+    h.run(vec![status_answer(
+        enqueue(),
+        Err("GraphQL: Pull request is already merged (enqueuePullRequest)"),
+    )])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&conveyor::app::Request::Refresh(
+            conveyor::app::Stage::Prs,
+            0
+        )),
+        "{:?}",
+        h.requests
+    );
+}
+
+#[test]
 fn an_enqueue_refused_for_something_else_already_merged_ends_the_watch_as_refused() {
     let mut h = tall();
     watched(&mut h, queued());
