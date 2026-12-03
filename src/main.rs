@@ -72,7 +72,7 @@ fn main() -> ExitCode {
                 log,
                 move || CliGh::default().with_log(gh_log.clone()),
                 move || CliKubectl::default().with_log(kube_log.clone()),
-                SystemOpener::default(),
+                SystemOpener::default().remembering_the_shell_cursor(),
                 false,
             )
         }

@@ -8,8 +8,9 @@ use std::sync::{Arc, OnceLock};
 
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::execute;
-use ratatui::crossterm::terminal::{EnterAlternateScreen, disable_raw_mode, enable_raw_mode};
+use ratatui::crossterm::cursor::{MoveTo, position};
+use ratatui::crossterm::queue;
+use ratatui::crossterm::terminal::{EnterAlternateScreen, disable_raw_mode, enable_raw_mode, size};
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 
@@ -31,6 +32,7 @@ pub struct Handover {
 
 pub struct SystemOpener {
     open_program: PathBuf,
+    shell_cursor: Option<(u16, u16)>,
 }
 
 impl Default for SystemOpener {
@@ -61,7 +63,17 @@ impl SystemOpener {
     /// The browser launcher to spawn instead of the platform's `open`/`xdg-open`; tests
     /// point it at a program that does not exist so nothing is ever launched.
     pub fn with_open_program(open_program: PathBuf) -> Self {
-        Self { open_program }
+        Self {
+            open_program,
+            shell_cursor: None,
+        }
+    }
+
+    pub fn remembering_the_shell_cursor(self) -> Self {
+        Self {
+            shell_cursor: position().ok(),
+            ..self
+        }
     }
 
     fn default_open_program() -> &'static str {
@@ -175,19 +187,26 @@ impl Drop for InterruptsIgnored {
     }
 }
 
-fn draw_splash(target: &K9sTarget) -> io::Result<()> {
-    let mut backend = CrosstermBackend::new(io::stdout());
-    let size = backend.size()?;
-    let area = Rect::new(0, 0, size.width, size.height);
+pub fn draw_splash(out: impl Write, area: Rect, target: &K9sTarget) -> io::Result<()> {
     let mut buffer = Buffer::empty(area);
     Splash(target).render(area, &mut buffer);
+    let mut backend = CrosstermBackend::new(out);
     backend.clear()?;
-    backend.draw(buffer.content.iter().enumerate().map(|(at, cell)| {
-        let (x, y) = buffer.pos_of(at);
-        (x, y, cell)
-    }))?;
-    backend.hide_cursor()?;
+    backend.draw(Buffer::empty(area).diff(&buffer).into_iter())?;
     Backend::flush(&mut backend)
+}
+
+fn draw_splash_on_screen(target: &K9sTarget) -> io::Result<()> {
+    let (width, height) = size()?;
+    draw_splash(io::stdout(), Rect::new(0, 0, width, height), target)
+}
+
+pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::Result<()> {
+    if let Some((column, row)) = shell_cursor {
+        queue!(out, MoveTo(column, row))?;
+    }
+    queue!(out, EnterAlternateScreen)?;
+    out.flush()
 }
 
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
@@ -235,7 +254,7 @@ impl Opener for SystemOpener {
     fn k9s(&self, target: &K9sTarget) -> Handover {
         let suspended = events::suspend();
         let ignored = ignore_interrupts();
-        let splash = draw_splash(target);
+        let splash = draw_splash_on_screen(target);
         let left = disable_raw_mode();
         let (cooked, ran) = match &left {
             Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
@@ -243,7 +262,7 @@ impl Opener for SystemOpener {
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
-        let screen = execute!(io::stdout(), EnterAlternateScreen);
+        let screen = take_back(&mut io::stdout(), self.shell_cursor);
         drop(ignored);
         drop(suspended);
         Handover {

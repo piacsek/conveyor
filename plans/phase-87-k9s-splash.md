@@ -33,12 +33,27 @@ Decided by the builder:
 - `K9sTarget` gains `env`, set in `DeployedStage::menu` next to `context` and `namespace`.
 - `SystemOpener::k9s` draws the splash itself, after the events thread is stopped and the
   signals are ignored: `ui::splash::Splash` is a widget rendered into a buffer and written
-  through the crossterm backend after a clear, with the cursor hidden. A `Terminal` is not used:
-  dropping one shows the cursor, which then blinked on the splash. `run()` does not draw it, so
+  through the crossterm backend after a clear; the cursor stays hidden from conveyor's last frame.
+  A `Terminal` is not used: dropping one shows the cursor, which then blinked on the splash. `run()` does not draw it, so
   `DemoOpener`, which never leaves the terminal, never shows it.
 - Then it leaves raw mode only (`disable_raw_mode`), not the alternate screen. Re-entering the
   alternate screen after k9s stays as it was: k9s has left it by then.
 - When the splash cannot be drawn, k9s still runs; the error is the first one the footer shows.
+- Round 1: staying on the alternate screen lets k9s's own `?1049h` overwrite the cursor the
+  terminal saved when conveyor started (xterm-style terminals keep one slot), so the shell prompt
+  came back at k9s's last position. `main` reads the cursor once with `cursor::position()` before
+  `ratatui::init()` (`SystemOpener::remembering_the_shell_cursor`); after k9s, `open::take_back`
+  moves the cursor there and then enters the alternate screen, so that entry saves the shell's
+  position again. A failed or unanswered query keeps today's behaviour (no move). The query costs
+  one round trip at each start, up to crossterm's 2 s timeout on a terminal that never answers.
+- Round 1: the splash is written as the diff of its buffer against an empty one, so the cell a
+  wide character covers is never sent (the backend skips its `MoveTo` for a cell right after the
+  last one, so a sent filler showed as a gap on a real terminal).
+- Round 1, accepted: keys typed while k9s connects echo over the splash, since the terminal is
+  cooked then. Turning echo off needs a second `stty` (or a new `rustix` dependency), and that
+  `stty` would take the place of the one the phase 78 test interrupts with Ctrl-C.
+- Round 1, checked and dropped: a cursor k9s leaves shown is hidden again, because ratatui's
+  `draw` hides the cursor on every frame with no cursor position.
 - With both context and namespace empty the second line is left out.
 - When both lines do not fit the height, the first one stays.
 - No `shoot` line in `scripts/screenshots.sh`: it drives the demo, whose opener never runs k9s,
@@ -63,6 +78,9 @@ Decided by the builder:
 | Terminal narrower than a line | the line is cut with `…` |
 | Terminal one row high | only the first line |
 | `--demo` | no splash: `demo: k9s is not run` in the footer, as before |
+| Keys typed while k9s connects | echoed over the splash (accepted); k9s still reads them |
+| conveyor quits after k9s | the shell prompt lands where it was when conveyor started |
+| The terminal does not answer the cursor query at start | conveyor starts after crossterm's timeout and the prompt's position after k9s is the terminal's |
 
 ### Drawn text
 
@@ -77,6 +95,12 @@ Decided by the builder:
    narrow terminal.
 2. `k` keeps the alternate screen and shows the splash while k9s starts (e2e under tmux with a
    `k9s` shim); the five e2e tests of phase 78 stay green.
+4. Round 1: the shell cursor read at start is put back before the alternate screen is entered
+   again (the escape order checked on a recording writer). tmux ignores a nested `?1049h`, so it
+   cannot show the overwrite itself; the e2e shim imitates its outcome by moving the main
+   screen's cursor after leaving the alternate screen, and the test proves the prompt comes back
+   on the line after the shell's output. It cannot prove which terminals keep one slot.
+5. Round 1: the splash sends no cell a wide character covers (checked on the bytes sent).
 3. Docs: the `k` bullet of `src/app/AGENTS.md`, the fragment `changes/phase-87-k9s-splash.md`
    (`kind: fix`).
 
@@ -90,10 +114,15 @@ Decided by the builder:
 - One e2e test under tmux proves the splash is on screen, the alternate screen is on and the
   cursor hidden while a `k9s` shim sleeps; seven TestBackend tests cover the layout, empty
   values, cutting with `…` in cells, and a one-row terminal.
+- Round 1: the shell cursor is read at start and put back before conveyor re-enters the
+  alternate screen, so the prompt comes back in place after k9s; the splash no longer sends the
+  cell a wide character covers. Echo over the splash while k9s connects is accepted.
 - No screenshot: `scripts/screenshots.sh` drives the demo, which never runs k9s.
 
 ## Hurdles
 
 - `design` the first splash went through a fresh ratatui `Terminal`, whose drop shows the cursor, so a cursor blinked on the splash; the e2e test now asserts it hidden and the splash is written through the backend → code
 - `test-seam` a TestBackend row read cell by cell shows a wide character's second cell as a blank, so the CJK expectation carries a space before `…` → none
+- `review-loop` round 1 found that keeping the alternate screen lets k9s's own switch overwrite the terminal's saved cursor, so the prompt came back in the wrong place; the cursor is now read at start and put back → code
+- `design` the splash wrote every buffer cell, including the one a wide character covers, which the backend sends without a `MoveTo`; it now writes the diff against an empty buffer → code
 - `tooling` commits and pushes went through plain git with the checks of `scripts/AGENTS.md` instead of `scripts/ship.sh`, by owner override → none

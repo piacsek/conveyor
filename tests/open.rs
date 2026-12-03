@@ -1,7 +1,8 @@
 use std::process::Command;
 
 use conveyor::app::K9sTarget;
-use conveyor::open::{Opener, SystemOpener, k9s_command, run_k9s, web_url};
+use conveyor::open::{Opener, SystemOpener, draw_splash, k9s_command, run_k9s, take_back, web_url};
+use ratatui::layout::Rect;
 
 #[test]
 fn copy_uses_the_platform_tool() {
@@ -120,6 +121,39 @@ fn a_k9s_that_quits_cleanly_says_nothing() {
     command.args(["-c", "exit 0"]);
 
     assert!(run_k9s(&mut command).is_ok());
+}
+
+#[test]
+fn taking_the_terminal_back_puts_the_shell_cursor_back_before_the_alternate_screen() {
+    let mut out = Vec::new();
+
+    take_back(&mut out, Some((4, 7))).unwrap();
+
+    assert_eq!(String::from_utf8(out).unwrap(), "\x1b[8;5H\x1b[?1049h");
+}
+
+#[test]
+fn taking_the_terminal_back_without_a_known_shell_cursor_only_enters_the_alternate_screen() {
+    let mut out = Vec::new();
+
+    take_back(&mut out, None).unwrap();
+
+    assert_eq!(String::from_utf8(out).unwrap(), "\x1b[?1049h");
+}
+
+#[test]
+fn the_splash_never_writes_the_cell_a_wide_character_covers() {
+    let mut out = Vec::new();
+    let wide = K9sTarget {
+        env: "修复修复".to_string(),
+        ..target("acme-staging", "acme-web")
+    };
+
+    draw_splash(&mut out, Rect::new(0, 0, 18, 4), &wide).unwrap();
+
+    let sent = String::from_utf8(out).unwrap();
+    let after = sent.split_once('修').unwrap().1;
+    assert!(after.starts_with('\x1b'), "{sent:?}");
 }
 
 fn target(context: &str, namespace: &str) -> K9sTarget {

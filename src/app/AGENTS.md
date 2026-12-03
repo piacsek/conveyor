@@ -309,8 +309,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   alternate screen, so the splash stays up until k9s draws its own, saves the mode of `/dev/tty`
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
-  kubeconfig) under `sources::spawning()`, puts the saved mode back, enters raw mode and the
-  alternate screen (k9s left it as it quit) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
+  kubeconfig) under `sources::spawning()`, puts the saved mode back, enters raw mode, moves the
+  cursor to where the shell left it (read once at start, before the alternate screen, since k9s's
+  own switch overwrites the position the terminal saved) and enters the alternate screen (k9s
+  left it as it quit, or never entered it) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
   `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches

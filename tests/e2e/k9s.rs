@@ -217,6 +217,43 @@ fn a_loading_screen_stays_on_the_alternate_screen_while_k9s_starts() {
     server.wait_for_screen("Deployed api (2)");
 }
 
+#[test]
+#[ignore]
+fn the_shell_prompt_comes_back_where_conveyor_started_after_k9s_moved_the_saved_cursor() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    k9s_shim(
+        home.path(),
+        "printf '\\033[?1049h\\033[?1049l\\033[26;150H'",
+    );
+    let config = deploy_config(home.path());
+    let server = Server::sized("k9s-saved-cursor", "26");
+    server.respawn_with_args(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        "/bin/sh",
+        &[
+            "-c",
+            "printf \"one\\ntwo\\nthree\\n\"; \"$0\"; echo AFTER; exec sleep 30",
+            env!("CARGO_BIN_EXE_conveyor"),
+        ],
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    server.wait_for_screen("Deployed api (2)");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    server.send_keys(&["q"]);
+    let screen = server.wait_for_screen("AFTER");
+    let lines: Vec<&str> = screen.lines().collect();
+
+    assert_eq!(lines[3], "AFTER", "{screen}");
+}
+
 fn k9s_shim(home: &Path, script: &str) {
     let k9s = home.join("bin").join("k9s");
     fs::write(&k9s, format!("#!/bin/sh\n{script}\n")).unwrap();
