@@ -312,7 +312,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   drained), ignores SIGINT and SIGQUIT until it is back in raw mode, leaves the alternate screen
   for a moment to read where the shell's cursor is now (`open::peek_at_the_shell`), draws the splash
   (`Opening k9s on <env>`, then `<context> / <namespace>`), leaves raw mode only and keeps the
-  alternate screen, so the splash stays up until k9s draws its own, saves the mode of `/dev/tty`
+  alternate screen, so the splash stays up until k9s draws its own (`open::make_way_for_k9s`; when
+  the cursor query got no answer it leaves the alternate screen instead and shows no splash, so
+  k9s's own switch saves the shell's cursor, #181), saves the mode of `/dev/tty`
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
   kubeconfig) under `sources::spawning()` with stdin, stdout and stderr inherited, puts the saved

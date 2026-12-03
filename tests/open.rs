@@ -1,15 +1,19 @@
 use std::collections::VecDeque;
 use std::io;
+use std::io::Write;
 use std::process::Command;
 use std::time::Duration;
 
 use conveyor::app::K9sTarget;
 use conveyor::events::EventSource;
 use conveyor::open::{
-    K9sExit, Opener, SystemOpener, draw_splash, hold_after_k9s, k9s_command, peek_at_the_shell,
-    run_k9s, take_back, web_url,
+    K9sExit, Opener, SystemOpener, draw_splash, hold_after_k9s, k9s_command, make_way_for_k9s,
+    peek_at_the_shell, run_k9s, take_back, web_url,
 };
+use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
 use ratatui::layout::Rect;
 
 #[test]
@@ -220,6 +224,48 @@ fn taking_the_terminal_back_without_a_known_shell_cursor_only_enters_the_alterna
 }
 
 #[test]
+fn an_unanswered_cursor_query_still_brings_the_prompt_back_to_the_shell_cursor() {
+    let mut terminal = OneSlotTerminal::at((3, 12));
+    execute!(terminal, EnterAlternateScreen, MoveTo(40, 20)).unwrap();
+
+    let shell_cursor =
+        peek_at_the_shell(&mut terminal, || Err(io::Error::other("no answer"))).unwrap();
+    make_way_for_k9s(
+        &mut terminal,
+        shell_cursor,
+        &target("acme-staging", "acme-web"),
+        || Ok((80, 24)),
+    )
+    .unwrap();
+    execute!(
+        terminal,
+        EnterAlternateScreen,
+        MoveTo(70, 22),
+        LeaveAlternateScreen
+    )
+    .unwrap();
+    take_back(&mut terminal, shell_cursor).unwrap();
+    execute!(terminal, LeaveAlternateScreen).unwrap();
+
+    assert_eq!(terminal.cursor, (3, 12));
+}
+
+#[test]
+fn a_known_shell_cursor_keeps_the_splash_up_until_k9s_draws() {
+    let mut out = Vec::new();
+    let staging = K9sTarget {
+        env: "acme-staging".to_string(),
+        ..target("acme-staging", "acme-web")
+    };
+
+    make_way_for_k9s(&mut out, Some((3, 12)), &staging, || Ok((80, 24))).unwrap();
+
+    let written = String::from_utf8(out).unwrap();
+    assert!(written.contains("Opening"));
+    assert!(!written.contains("\x1b[?1049l"));
+}
+
+#[test]
 fn the_splash_never_writes_the_cell_a_wide_character_covers() {
     let mut out = Vec::new();
     let wide = K9sTarget {
@@ -300,4 +346,50 @@ fn release(c: char) -> Event {
         KeyModifiers::NONE,
         KeyEventKind::Release,
     ))
+}
+
+struct OneSlotTerminal {
+    cursor: (u16, u16),
+    saved: (u16, u16),
+    pending: Vec<u8>,
+}
+
+impl OneSlotTerminal {
+    fn at(cursor: (u16, u16)) -> Self {
+        Self {
+            cursor,
+            saved: (0, 0),
+            pending: Vec::new(),
+        }
+    }
+
+    fn apply(&mut self, params: &str, last: char) {
+        match (params, last) {
+            ("?1049", 'h') => self.saved = self.cursor,
+            ("?1049", 'l') => self.cursor = self.saved,
+            (_, 'H') => {
+                let mut numbers = params.split(';').map(|n| n.parse::<u16>().unwrap_or(1));
+                let row = numbers.next().unwrap_or(1);
+                let column = numbers.next().unwrap_or(1);
+                self.cursor = (column - 1, row - 1);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Write for OneSlotTerminal {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.pending.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let text = String::from_utf8(std::mem::take(&mut self.pending)).unwrap();
+        for sequence in text.split("\x1b[").skip(1) {
+            let end = sequence.find(|c: char| ('@'..='~').contains(&c)).unwrap();
+            self.apply(&sequence[..end], sequence[end..].chars().next().unwrap());
+        }
+        Ok(())
+    }
 }
