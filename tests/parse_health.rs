@@ -69,7 +69,7 @@ fn each_add_lands_in_the_row_of_what_ended_it() {
         pull(1, &[(60, EventKind::Queued), (120, EventKind::LeftMerged)]),
         pull(2, &[(60, EventKind::Queued), (120, EventKind::Kicked)]),
         pull(3, &[(60, EventKind::Queued), (120, EventKind::Removed)]),
-        pull(4, &[(60, EventKind::Queued)]),
+        open(pull(4, &[(60, EventKind::Queued)])),
     ];
 
     let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
@@ -238,6 +238,73 @@ fn an_add_followed_by_another_add_before_any_end_is_removed_otherwise() {
     assert_eq!(day.queued, 2);
     assert_eq!(day.removed, 1);
     assert_eq!(day.merged, 1);
+}
+
+#[test]
+fn a_page_reads_each_pull_requests_base_and_whether_it_is_open() {
+    let page = page();
+
+    assert_eq!(page.pulls[0].base, "main");
+    assert!(!page.pulls[0].open);
+    assert!(page.pulls[2].open);
+}
+
+#[test]
+fn a_merge_into_a_branch_the_queue_never_saw_did_not_skip_it() {
+    let mut release = pull(2, &[(600, EventKind::Merged)]);
+    release.base = "release/1.2".to_string();
+    let pulls = vec![
+        pull(1, &[(60, EventKind::Queued), (120, EventKind::LeftMerged)]),
+        release,
+    ];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.skipped, 0);
+}
+
+#[test]
+fn a_closed_pull_request_whose_add_has_no_end_was_removed_otherwise() {
+    let pulls = vec![pull(1, &[(60, EventKind::Queued)])];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.still_queued, 0);
+}
+
+#[test]
+fn a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (60, EventKind::Queued),
+            (120, EventKind::Pushed),
+            (600, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.skipped, 1);
+}
+
+#[test]
+fn a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (60, EventKind::Queued),
+            (120, EventKind::Kicked),
+            (600, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.unchanged, 0);
 }
 
 #[test]
@@ -472,4 +539,8 @@ fn pull(number: u64, events: &[(u64, EventKind)]) -> Pull {
             .collect(),
         ..Default::default()
     }
+}
+
+fn open(pull: Pull) -> Pull {
+    Pull { open: true, ..pull }
 }

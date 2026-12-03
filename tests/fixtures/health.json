@@ -7,6 +7,8 @@
         {
           "number": 301,
           "url": "https://github.com/acme/webapp/pull/301",
+          "baseRefName": "main",
+          "state": "MERGED",
           "timelineItems": { "nodes": [
             { "__typename": "PullRequestCommit", "commit": { "committedDate": "2027-01-15T06:00:00Z" } },
             { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T06:10:00Z" },
@@ -19,6 +21,8 @@
         {
           "number": 302,
           "url": "https://github.com/acme/webapp/pull/302",
+          "baseRefName": "main",
+          "state": "MERGED",
           "timelineItems": { "nodes": [
             { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T06:15:00Z" },
             { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T06:45:00Z", "reason": "failed_checks" },
@@ -31,6 +35,8 @@
         {
           "number": 303,
           "url": "https://github.com/acme/webapp/pull/303",
+          "baseRefName": "main",
+          "state": "OPEN",
           "timelineItems": { "nodes": [
             { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T05:00:00Z" },
             { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T05:30:00Z", "reason": "manual" }
@@ -39,6 +45,8 @@
         {
           "number": 304,
           "url": "https://github.com/acme/webapp/pull/304",
+          "baseRefName": "main",
+          "state": "CLOSED",
           "timelineItems": { "nodes": [
             { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-14T23:00:00Z" },
             { "__typename": "LabeledEvent", "createdAt": "2027-01-15T00:30:00Z" },
@@ -50,6 +58,8 @@
         {
           "number": 305,
           "url": "https://github.com/acme/webapp/pull/305",
+          "baseRefName": "main",
+          "state": "MERGED",
           "timelineItems": { "nodes": [
             { "__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T02:00:00Z" },
             { "__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T02:20:00Z", "reason": "failed_checks" },

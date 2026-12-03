@@ -113,12 +113,14 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
 - **Merge queue health** (`health.rs`, #157): a removal with reason `failed_checks` is a kick,
   `merged` is a stay that ended merged (`LeftMerged`), any other reason, `null` included,
   is "removed otherwise"; a commit or a force-push is a change. `totals(pulls, from, to)` counts
-  each add inside `[from, to)` once, by what ended its stay (the next removal, merge or add of
-  its pull request), wherever it falls (#211): merged (`LeftMerged` or a merge), kicked, removed
-  otherwise (an add included), or still queued with none yet, so the rows sum to queued. Kicked
-  then merged unchanged counts per pull request one such kick whose next merge-or-change is a
-  merge. Skipped counts each `MergedEvent` inside the span, at or after the reading's first add,
-  whose pull request's last add before it ended kicked or removed before it, or that has no add
+  each add inside `[from, to)` once, by what ended its stay (the next removal, merge, add or
+  push of its pull request), wherever it falls (#211): merged (`LeftMerged` or a merge), kicked,
+  removed otherwise (an add, a push, or no end on a pull request no longer open), or still queued
+  (no end yet, the pull request open), so the rows sum to queued. Kicked then merged unchanged
+  counts per pull request one such kick whose next merge-or-change is a merge that went through
+  the queue. Skipped counts each `MergedEvent` inside the span, at or after the first add the
+  reading saw on its base (`baseRefName`; a base never queued counts none), whose pull
+  request's last add before it ended kicked, removed or pushed before it, or that has no add
   (the states: the #211 entry of `plans/unphased.md`). The chart and `last_kick` file a kick
   under its add's time too (`kicks_at`). `Totals::percent(count)`
   is count ÷ queued to a tenth, `None` with nothing queued. `Period::start` is local midnight, Monday,

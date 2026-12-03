@@ -145,6 +145,7 @@ fn an_add_still_in_the_queue_closes_the_tree() {
             },
             Pull {
                 number: 8,
+                open: true,
                 events: vec![health_event(
                     midnight() + Duration::from_secs(7200),
                     EventKind::Queued,

@@ -39,8 +39,8 @@ still report one as must when it shows new impact.
   disabled; requiring it is the owner's step by hand (`.github/AGENTS.md`, the flake build, has
   the command that shows whether it is required).
 - **Merge queue health keeps a pull request's last 100 events**: one with more queue, merge,
-  commit and force-push events than that is counted from its last 100 (`src/sources/AGENTS.md`,
-  "Merge queue health").
+  commit and force-push events than that is counted from its last 100, and a kick whose add fell
+  out of them is not counted (`src/sources/AGENTS.md`, "Merge queue health").
 - **Merge queue health reads at most 1,000 pull requests a minute**: a window still over the
   search cap once split down to a minute is read to 1,000 (`src/sources/AGENTS.md`, "Merge queue
   health").
@@ -65,8 +65,8 @@ still report one as must when it shows new impact.
   session shifts them by an hour until a restart (`src/model/AGENTS.md`, "Merge queue health";
   `plans/phase-81-queue-health.md`, decision 15).
 - **A repository that turns its merge queue off mid-period reads every later merge as skipping
-  it**: the reading cannot see when a queue rule was removed (the #211 entry of
-  `plans/unphased.md`).
+  it**: the reading cannot see when a queue rule was removed, so the cutoff is only the first
+  add the reading saw per base (the #211 entry of `plans/unphased.md`).
 - **The Insights section can come and go**: it follows the selected bar, so moving with `h`/`l`
   shows and hides it and the chart's height shifts, and a popup too short for it shows no
   unchanged count at all, since the chart keeps priority (`plans/phase-89-health-insights.md`).

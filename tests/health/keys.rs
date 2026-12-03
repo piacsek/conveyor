@@ -359,6 +359,7 @@ fn kicked_across_bars() -> Harness {
                     EventKind::Kicked,
                 ),
             ],
+            ..Default::default()
         }])),
     ))])
     .unwrap();

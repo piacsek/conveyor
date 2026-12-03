@@ -162,9 +162,15 @@ fn queue(
 }
 
 fn node(pull: &Pull) -> Value {
+    let merged = pull
+        .items
+        .iter()
+        .any(|item| item.0["__typename"] == "MergedEvent");
     json!({
         "number": pull.number,
         "url": format!("https://github.com/acme/webapp/pull/{}", pull.number),
+        "baseRefName": "main",
+        "state": if merged { "MERGED" } else { "OPEN" },
         "timelineItems": {"nodes": pull.items.iter().map(|item| item.0.clone()).collect::<Vec<_>>()},
     })
 }

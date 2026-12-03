@@ -158,9 +158,10 @@ from their fragment.
   skipped the queue (#211, fragment `fix-211-health-totals.md`, `kind: fix`). `totals` counts
   each add to the queue in the span once, in the row of what ended that stay, wherever that
   falls; the old rows counted a different event each, so last year could read 106.6%. A stay
-  ends at the next removal, merge or add of its pull request. A merge skipped the queue only
-  when no add of its pull request is open at that time or just ended merged; there is no time
-  bound. The states:
+  ends at the next removal, merge, add or push of its pull request; with none, it is still
+  queued while the pull request is open, else removed otherwise. A merge skipped the queue only
+  when no add of its pull request is open at that time or just ended merged, and only on a base
+  the reading saw queued; there is no time bound. The states:
 
   | An add in the span, or a merge | What the reading holds | Row or insight | Test in `tests/parse_health.rs` |
   | --- | --- | --- | --- |
@@ -169,7 +170,10 @@ from their fragment.
   | add | a `failed_checks` removal after it | `kicked` | `each_add_lands_in_the_row_of_what_ended_it` |
   | add | any other removal after it | `removed otherwise` | `each_add_lands_in_the_row_of_what_ended_it` |
   | add | another add before any end | `removed otherwise` | `an_add_followed_by_another_add_before_any_end_is_removed_otherwise` |
-  | add | no end after it yet | `still queued` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | no end after it yet, the pull request open | `still queued` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | no end after it, the pull request closed or merged | `removed otherwise` | `a_closed_pull_request_whose_add_has_no_end_was_removed_otherwise` |
+  | add | a push after it, then a merge | `removed otherwise`, the merge skipped the queue | `a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue` |
+  | add | kicked, then a merge with no add between | `kicked`, not merged unchanged, the merge skipped the queue | `a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged` |
   | add in the span | its end after the span ends | the end's row | `an_add_in_the_span_is_judged_by_what_ended_it_after_the_span` |
   | add before the span | a `merged` removal and a merge inside it | in no row | `a_merge_whose_add_came_before_the_span_is_in_no_row` |
   | two adds | kicked, added again, merged | `queued 2`, `kicked 1`, `merged 1` | `a_pull_request_kicked_and_merged_was_queued_twice` |
@@ -178,6 +182,7 @@ from their fragment.
   | merge in the span | no add of its pull request | skipped the queue | `a_merge_with_no_merged_removal_skipped_the_queue` |
   | merge in the span | its last stay ended kicked or removed before it | skipped the queue | `a_merge_after_a_stay_that_ended_otherwise_skipped_the_queue` |
   | merge in the span | before the first add the reading saw | not counted | `a_merge_before_the_first_add_the_reading_saw_is_not_counted` |
+  | merge in the span | into a base the reading never saw queued | not counted | `a_merge_into_a_branch_the_queue_never_saw_did_not_skip_it` |
 
   `still queued` is drawn only when it is not 0, above the closing `└`; each insight only when
   its count is above 0 and it fits, added one at a time with the flaky one first, and the

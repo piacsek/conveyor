@@ -190,6 +190,7 @@ fn add_before_seven_kicked_after() -> Vec<Pull> {
                 EventKind::Kicked,
             ),
         ],
+        ..Default::default()
     }]
 }
 
