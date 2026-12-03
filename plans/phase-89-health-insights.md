@@ -37,6 +37,8 @@ Decided by the builder:
   were likely flaky`; more read as the issue's line.
 - The heading and the insight are not styled; a blank line sits between the tree and the heading.
 - The insight wraps to the width less its two-space indent, every line indented.
+- In a popup narrower than the tree, the labels are cut with `…` first, so the counts and
+  percentages stay on screen; the whole line is cut only when even they do not fit.
 
 ## Design
 
@@ -49,7 +51,7 @@ before, so it shrinks first and the bottom of the tail is cut only when no chart
 | Case | What shows |
 | --- | --- |
 | `queued` 0 | each branch's percentage is `–` |
-| Popup narrower than a tree line | the line is cut with `…` |
+| Popup narrower than a tree line | the labels are cut with `…`, counts and percentages kept |
 | Popup narrower than the insight | the insight wraps, each line under the two-space indent |
 | CJK text | none drawn: every label is fixed ASCII and box-drawing text |
 
@@ -63,4 +65,15 @@ before, so it shrinks first and the bottom of the tail is cut only when no chart
 
 ## Outcome
 
+The flowing totals are gone: `tree` lays out `queued` and its three branches with counts and
+percentages (`Totals::percent`, which replaces `rate`) in right-aligned columns, and `insights`
+adds the section when a kicked pull request merged unchanged. The chart keeps taking what the
+tail leaves, so the insights cost it two to three rows and it gets them back without them. The
+demo's year already held such pull requests, so `docs/queue-health.png` shows the section with
+no change to the demo data; `docs/demo.gif` never opens the popup and was not rerecorded.
+
 ## Hurdles
+
+- `tooling` `share`, the first name for `Totals::percent`, collided with the toolchain's `Clone::share`, so the first red run was a compile error about the wrong method → none
+- `test-seam` The longer tail left the y-axis test with an odd 11 plot rows at 34 rows, which drops the half tick, so it now runs at 30 rows (10 plot rows) → none
+- `tooling` `scripts/screenshots.sh` rewrote ten images whose views this change does not draw; only `docs/queue-health.png` was kept → none
