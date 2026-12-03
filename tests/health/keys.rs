@@ -1,7 +1,7 @@
 use conveyor::app::{Input, Mode, Request};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{asked, failed, opened, read, read_today, this_week, today};
+use crate::helpers::{asked, count, failed, opened, read, read_today, this_week, today};
 use crate::support::{Harness, key};
 
 #[test]
@@ -23,7 +23,7 @@ fn left_goes_back_to_today_without_asking_again() {
 
     assert_eq!(h.requests.len(), 1);
     assert_eq!(h.requests[0], asked(this_week()));
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(7), "{}", h.screen());
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn left_stops_at_today() {
     h.run(vec![key(KeyCode::Left)]).unwrap();
 
     assert_eq!(h.requests, Vec::<Request>::new());
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(7), "{}", h.screen());
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn h_selects_the_bar_of_now_and_its_totals() {
 
     let screen = h.screen();
     assert!(screen.contains("Jan 15 08:00–09:00"), "{screen}");
-    assert!(screen.contains("queued 0"), "{screen}");
+    assert_eq!(count(&screen, "queued"), Some(0), "{screen}");
 }
 
 #[test]
@@ -105,8 +105,8 @@ fn h_moves_back_a_bar_at_a_time() {
 
     let screen = h.screen();
     assert!(screen.contains("Jan 15 06:00–07:00"), "{screen}");
-    assert!(screen.contains("queued 3"), "{screen}");
-    assert!(screen.contains("kicked 2"), "{screen}");
+    assert_eq!(count(&screen, "queued"), Some(3), "{screen}");
+    assert_eq!(count(&screen, "kicked"), Some(2), "{screen}");
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn esc_clears_the_bar_before_it_closes() {
 
     let screen = h.screen();
     assert!(screen.contains("merge queue health"), "{screen}");
-    assert!(screen.contains("queued 7"), "{screen}");
+    assert_eq!(count(&screen, "queued"), Some(7), "{screen}");
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn a_reading_of_this_week_waits_in_its_own_period() {
     ])
     .unwrap();
 
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(7), "{}", h.screen());
 }
 
 #[test]

@@ -112,3 +112,14 @@ pub fn last_year() -> HealthKey {
         UNIX_EPOCH + Duration::from_secs(JAN_1_2027 - 365 * DAY),
     )
 }
+
+pub fn count(screen: &str, label: &str) -> Option<u64> {
+    screen.lines().find_map(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.windows(3).find_map(|window| {
+            (["│", "├", "└"].contains(&window[0]) && window[1] == label)
+                .then(|| window[2].parse().ok())
+                .flatten()
+        })
+    })
+}

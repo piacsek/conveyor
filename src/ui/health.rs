@@ -8,14 +8,16 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
+use crate::config::Icons;
 use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
-use crate::text::{clock, display_width, truncate, wrap};
+use crate::text::{clock, display_width, pad_right, truncate, wrap};
 use crate::ui::columns::tab_line;
 use crate::ui::style::{ACCENT, dim};
 
 const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 30;
 const MAX_PLOT_ROWS: usize = 12;
+const MIN_CHART: usize = 3;
 const HINT: &str = "←/→ period · h/l bar · b open · r refresh · Esc close";
 const READING: &str = "reading pull requests…";
 const WAITING: &str = "waiting for GitHub's rate limit…";
@@ -133,7 +135,7 @@ fn chart(
     let offset = app.utc_offset_secs;
     let (from, to) = app.health_span(view);
     let shown = totals(pulls, from, to);
-    let numbers = flow(&figures(&shown), width);
+    let numbers = tree(&shown, width);
     let scope = match app.health_bar(view) {
         Some(_) => bar_name(view, app, from, to),
         None => format!("{} · read at {}", view.key.period.label(), read_at(app, at)),
@@ -143,19 +145,27 @@ fn chart(
         Line::styled(truncate(&scope, width), dim()),
     ];
     tail.extend(numbers.into_iter().map(Line::from));
+    let insights = insights(app.config.ui.icons, shown.unchanged, width);
+    let chart = if plot.counts.is_empty() { 0 } else { MIN_CHART };
+    if tail.len() + insights.len() + 1 + chart <= room {
+        tail.extend(insights);
+    }
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
     let counts = &plot.counts;
     let top = round_top(counts.iter().copied().max().unwrap_or(0));
     let label_width = plot.label;
-    let rows = chart_room.saturating_sub(2).min(MAX_PLOT_ROWS);
+    let rows = match chart_room.saturating_sub(2).min(MAX_PLOT_ROWS) {
+        rows if rows >= 4 && top.is_multiple_of(2) => rows - rows % 2,
+        rows => rows,
+    };
     if counts.is_empty() || rows == 0 {
         let why = if counts.is_empty() {
             "too narrow for the chart"
         } else {
             "too short for the chart"
         };
-        if chart_room > 0 {
+        if room > tail.len() {
             lines.push(Line::styled(why, dim()));
         }
     } else {
@@ -258,32 +268,76 @@ fn kicks(since: SystemTime, length: Duration, pulls: &[Pull], step: Option<Durat
     counts
 }
 
-fn figures(totals: &Totals) -> Vec<String> {
-    vec![
-        format!("queued {}", totals.queued),
-        format!("merged {}", totals.merged),
-        format!(
-            "kicked {}  {}",
-            totals.kicked,
-            totals.rate().unwrap_or_else(|| "–".to_string())
+fn tree(totals: &Totals, width: usize) -> Vec<String> {
+    let percent = |count| totals.percent(count).unwrap_or_else(|| "–".to_string());
+    let rows = [
+        ("queued", totals.queued, String::new()),
+        ("├ merged", totals.merged, percent(totals.merged)),
+        ("├ kicked", totals.kicked, percent(totals.kicked)),
+        (
+            "└ removed otherwise",
+            totals.removed,
+            percent(totals.removed),
         ),
-        format!("removed otherwise {}", totals.removed),
-        format!("kicked, then merged unchanged {}", totals.unchanged),
-    ]
+    ];
+    let count = rows
+        .iter()
+        .map(|row| row.1.to_string().len())
+        .max()
+        .unwrap_or(0);
+    let share = rows
+        .iter()
+        .map(|row| display_width(&row.2))
+        .max()
+        .unwrap_or(0);
+    let label = rows
+        .iter()
+        .map(|row| display_width(row.0))
+        .max()
+        .unwrap_or(0)
+        .min(width.saturating_sub(2 * GAP.len() + count + share))
+        .max(1);
+    rows.iter()
+        .map(|(name, number, percent)| {
+            let mut line = format!("{}{GAP}{number:>count$}", pad_right(name, label));
+            if !percent.is_empty() {
+                let pad = " ".repeat(share - display_width(percent));
+                line.push_str(&format!("{GAP}{pad}{percent}"));
+            }
+            truncate(&line, width)
+        })
+        .collect()
 }
 
-fn flow(items: &[String], width: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for item in items {
-        match lines.last_mut() {
-            Some(last) if display_width(last) + GAP.len() + display_width(item) <= width => {
-                last.push_str(GAP);
-                last.push_str(item);
-            }
-            _ if display_width(item) > width => lines.extend(wrap(item, width, 2)),
-            _ => lines.push(item.clone()),
-        }
+fn insights(icons: Icons, unchanged: u64, width: usize) -> Vec<Line<'static>> {
+    if unchanged == 0 {
+        return Vec::new();
     }
+    let bulb = match icons {
+        Icons::Plain => '*',
+        Icons::Nerd => '\u{f0eb}',
+    };
+    let insight = if unchanged == 1 {
+        "1 kicked pull request merged unchanged: the checks that kicked it were likely flaky"
+            .to_string()
+    } else {
+        format!(
+            "{unchanged} kicked pull requests merged unchanged: the checks that kicked them were likely flaky"
+        )
+    };
+    let wrapped = wrap(&insight, width.saturating_sub(2), usize::MAX);
+    if wrapped.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        Line::default(),
+        Line::raw(truncate(&format!("{bulb} Insights"), width)),
+    ];
+    lines.extend(
+        wrapped
+            .into_iter()
+            .map(|line| Line::raw(format!("  {line}"))),
+    );
     lines
 }
 

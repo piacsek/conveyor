@@ -5,8 +5,8 @@ use conveyor::model::health::{EventKind, Period, Pull};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
-    DAY, JAN_1_2027, asked, last_year, midnight, read, read_today, rights, this_quarter, this_year,
-    today,
+    DAY, JAN_1_2027, asked, count, last_year, midnight, read, read_today, rights, this_quarter,
+    this_year, today,
 };
 use crate::support::{Harness, NOW, entry, health_event, health_key, key, queue_in, tick_at};
 
@@ -105,7 +105,7 @@ fn this_year_draws_a_bar_a_week_from_the_first_of_january() {
         .unwrap();
 
     assert!(h.screen().contains("Jan 15–Jan 21"), "{}", h.screen());
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(7), "{}", h.screen());
 }
 
 #[test]
@@ -185,7 +185,7 @@ fn a_year_whose_tick_labels_leave_too_few_columns_for_its_bars_says_so() {
 
     let screen = h.screen();
     assert!(screen.contains("too narrow"), "{screen}");
-    assert!(screen.contains("kicked 9"), "{screen}");
+    assert_eq!(count(&screen, "kicked"), Some(9), "{screen}");
 }
 
 #[test]
@@ -204,8 +204,8 @@ fn a_year_too_wide_for_the_popup_says_so_and_keeps_the_totals() {
 
     let screen = h.screen();
     assert!(screen.contains("too narrow"), "{screen}");
-    assert!(screen.contains("queued 8"), "{screen}");
-    assert!(screen.contains("kicked 3  37.5%"), "{screen}");
+    assert!(screen.contains("│ que…   8         │"), "{screen}");
+    assert!(screen.contains("│ ├ k…   3   37.5% │"), "{screen}");
 }
 
 #[test]
