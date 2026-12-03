@@ -293,7 +293,8 @@ fn tree(totals: &Totals, width: usize) -> Vec<String> {
         .map(|row| display_width(row.0))
         .max()
         .unwrap_or(0)
-        .min(width.saturating_sub(2 * GAP.len() + count + share));
+        .min(width.saturating_sub(2 * GAP.len() + count + share))
+        .max(1);
     rows.iter()
         .map(|(name, number, percent)| {
             let mut line = format!("{}{GAP}{number:>count$}", pad_right(name, label));

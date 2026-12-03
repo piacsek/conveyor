@@ -162,6 +162,22 @@ fn a_popup_too_short_for_the_insights_keeps_the_tree_and_no_half_sentence() {
     assert!(!screen.contains("kicked pull request"), "{screen}");
 }
 
+#[test]
+fn a_very_narrow_popup_still_marks_each_cut_label() {
+    let mut h = Harness::with_size(16, 40);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ …   7        │"), "{screen}");
+    assert!(screen.contains("│ …   3   42.… │"), "{screen}");
+}
+
 fn line_with(screen: &str, needle: &str) -> String {
     screen
         .lines()
