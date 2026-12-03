@@ -1,0 +1,62 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "web",
+    "namespace": "web",
+    "generation": 7,
+    "labels": {
+      "app.kubernetes.io/name": "web"
+    }
+  },
+  "spec": {
+    "replicas": 3,
+    "progressDeadlineSeconds": 600,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "web"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "web"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "web",
+            "image": "ghcr.io/acme/web:3f9a1c7e5b2d4086a1c3e5f7092b4d6f8a0c2e41"
+          }
+        ]
+      }
+    }
+  },
+  "status": {
+    "observedGeneration": 7,
+    "replicas": 3,
+    "updatedReplicas": 3,
+    "readyReplicas": 2,
+    "availableReplicas": 2,
+    "conditions": [
+      {
+        "type": "Available",
+        "status": "True",
+        "reason": "MinimumReplicasAvailable",
+        "message": "Deployment has minimum availability.",
+        "lastTransitionTime": "2026-11-30T08:02:11Z",
+        "lastUpdateTime": "2026-11-30T08:02:11Z"
+      },
+      {
+        "type": "Progressing",
+        "status": "True",
+        "reason": "NewReplicaSetAvailable",
+        "message": "ReplicaSet \"web-5c8d7f9b46\" has successfully progressed.",
+        "lastTransitionTime": "2026-12-01T14:20:37Z",
+        "lastUpdateTime": "2026-12-01T14:21:02Z"
+      }
+    ],
+    "unavailableReplicas": 1
+  }
+}

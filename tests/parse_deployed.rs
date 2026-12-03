@@ -405,12 +405,41 @@ fn a_deployment_caught_up_with_its_spec_is_not_rolling_out() {
 }
 
 #[test]
-fn a_deployment_with_fewer_ready_replicas_than_desired_is_rolling_out() {
-    let mut rollout =
-        parse_deployment(include_str!("fixtures/deployment-rolled-out.json")).unwrap();
-    rollout.ready = 3;
+fn a_crash_loop_at_the_current_template_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-crash-loop.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(), None);
+}
+
+#[test]
+fn old_replicas_still_running_are_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-old-replicas.json")).unwrap();
+
+    assert_eq!(rollout.replicas, 5);
+    assert_eq!(rollout.rolling_out(), Some((4, 4)));
+}
+
+#[test]
+fn ready_replicas_not_yet_available_are_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-min-ready.json")).unwrap();
 
     assert_eq!(rollout.rolling_out(), Some((4, 4)));
+}
+
+#[test]
+fn a_paused_deployment_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-paused.json")).unwrap();
+
+    assert!(rollout.paused);
+    assert_eq!(rollout.rolling_out(), None);
+}
+
+#[test]
+fn a_deployment_whose_progress_says_paused_is_not_rolling_out() {
+    let mut rollout = parse_deployment(include_str!("fixtures/deployment-paused.json")).unwrap();
+    rollout.paused = false;
+
+    assert_eq!(rollout.rolling_out(), None);
 }
 
 #[test]

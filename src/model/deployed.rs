@@ -59,6 +59,8 @@ pub struct Rollout {
     pub updated: u64,
     pub ready: u64,
     pub available: u64,
+    pub replicas: u64,
+    pub paused: bool,
     pub generation: u64,
     pub observed_generation: u64,
     pub conditions: Vec<Condition>,
@@ -66,10 +68,17 @@ pub struct Rollout {
 
 impl Rollout {
     pub fn rolling_out(&self) -> Option<(u64, u64)> {
-        let behind = self.updated < self.desired
-            || self.ready < self.desired
-            || self.observed_generation < self.generation;
-        (behind && !self.stalled()).then_some((self.updated, self.desired))
+        let behind = self.observed_generation < self.generation
+            || self.updated < self.desired
+            || self.replicas > self.updated
+            || self.available < self.ready.min(self.updated);
+        let held = self.paused
+            || self.stalled()
+            || self
+                .conditions
+                .iter()
+                .any(|c| c.reason == "DeploymentPaused");
+        (behind && !held).then_some((self.updated, self.desired))
     }
 
     fn stalled(&self) -> bool {
@@ -103,6 +112,11 @@ pub fn parse_deployment(json: &str) -> Result<Rollout, String> {
         updated: count("/status/updatedReplicas"),
         ready: count("/status/readyReplicas"),
         available: count("/status/availableReplicas"),
+        replicas: count("/status/replicas"),
+        paused: value
+            .pointer("/spec/paused")
+            .and_then(|v| v.as_bool())
+            .unwrap_or_default(),
         generation: count("/metadata/generation"),
         observed_generation: count("/status/observedGeneration"),
         conditions: value

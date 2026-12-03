@@ -48,11 +48,13 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   go further: one field per line rather than a joined-and-truncated `meta()`, the PR title
   before the author, wrapped with `text::wrap` over at most `DEPLOYED_TITLE_LINES` lines. Card
   height varies per row; the list widget handles it.
-- **A Deployed card's marker drops its gap first, then its age, never `↓N`** (#176): the name
+- **A Deployed card's marker drops its gap first, then its age, never `↓N`** (#176), except while
+  rolling out (#182): the name
   says which environment the card is, so the marker shrinks before it is cut.
 - **While its Deployment rolls out, a Deployed card reads `◐` and `rolling out U/D`** (#182),
-  updated over desired, in place of its marker, `U/D` alone when narrow; `Rollout::rolling_out`
-  decides, and a stalled rollout keeps today's marker, since its health line already says so.
+  updated over desired, in place of its marker, then `U/D`, then nothing, so the name stays whole;
+  `Rollout::rolling_out` decides with `kubectl rollout status`'s rule, and a stalled or paused
+  rollout keeps today's marker, since nothing is moving.
 - **A PR card carries a pull-request icon** after its check glyph, picked by `[ui] icons`
   (`config::Icons`): `pr_glyph` gives green for an open pull request, yellow once it has a
   merge queue position and grey for a draft, so the meta line no longer says `draft`. The

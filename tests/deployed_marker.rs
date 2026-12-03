@@ -247,6 +247,20 @@ fn a_narrow_card_rolling_out_keeps_only_the_counts() {
     assert!(!prod.contains("rolling"), "{prod}");
 }
 
+#[test]
+fn a_card_too_narrow_for_the_counts_keeps_its_name_whole() {
+    let mut h = Harness::with_config(68, 20, narrow_columns());
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![rolling_out("eu-central", 26, rollout(1, 3))]),
+    ])
+    .unwrap();
+
+    let card = card_line(&h.screen(), "eu-central");
+    assert!(card.ends_with("◐ eu-central"), "{}", h.screen());
+}
+
 fn narrow_columns() -> Config {
     let mut config = Config::default();
     config.ui.min_column_width = 10;

@@ -398,12 +398,10 @@ fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> St
 
 fn rolling_marker((updated, desired): (u64, u64), room: usize) -> String {
     let counts = format!("{updated}/{desired}");
-    let full = format!("rolling out {counts}");
-    if display_width(&full) <= room {
-        full
-    } else {
-        counts
-    }
+    [format!("rolling out {counts}"), counts]
+        .into_iter()
+        .find(|text| display_width(text) <= room)
+        .unwrap_or_default()
 }
 
 fn health_reason(health: &Health) -> Option<(&str, Color)> {
