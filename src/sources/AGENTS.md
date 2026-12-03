@@ -85,6 +85,14 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `builds` runs. kubectl may itself start a teleport browser login when the session is
   expired; `DEADLINE` (below) returns the row to an error instead of hanging, and it kills that
   login with kubectl, so a login cannot be finished through conveyor: log in from a shell.
+  **A timed-out row on a Teleport context says how** (#203): when a fetch has a Deployment call
+  that timed out, `Kube::kubeconfig` runs `kubectl config view -o json` once for that fetch
+  (kubectl merges `KUBECONFIG` the way it does for the call itself), and
+  `model::kubeconfig::teleport_clusters` maps each context whose user's `exec.command` is named
+  `tsh` with args `kube credentials … --kube-cluster=<name>` (or `--kube-cluster <name>`) to
+  `<name>`, and an empty `context` to the `current-context`'s cluster, as kubectl does; the row's
+  `teleport_cluster` then draws `logged out? tsh kube login <name>`. Any other failure, exec
+  or unreadable kubeconfig reads as before, and a fetch with no timeout makes no extra call.
   **The request timeout is not a limit on the call, so the process has one.**
   `--request-timeout=10s` bounds one HTTP request, and kubectl retries API discovery: against a
   proxy that stopped answering, each call took 40 s (three failed attempts 10 s apart, then the
@@ -262,7 +270,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   agreements; a fixture change that breaks one fails there.
 - **`Kube` answers per deployment, then environment name** from `deployments.json` and
   `pods.json` (`api` in four environments, `worker` in staging and prod, the second Deployed
-  tab); any other environment (`uat`) fails with `ERROR: Active profile expired.`, so the demo shows an error row.
+  tab); any other environment (`uat`) times out like a hung kubectl, and `kubeconfig.json` gives
+  its context a `tsh` exec, so the demo shows the login hint below a timed-out row.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.

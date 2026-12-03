@@ -91,3 +91,6 @@ still report one as must when it shows new impact.
 - **A watch that updated a behind branch adopts the next new head it sees**, even one someone
   else pushed in that window, since telling them apart needs the head's parents and #197 accepts
   it (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #197).
+- **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
+  leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
+  `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).

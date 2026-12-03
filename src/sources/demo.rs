@@ -23,13 +23,13 @@ const DOCS_RUNS: &str = include_str!("demo/docs-runs.json");
 const MERGE_GROUP_RUNS: &str = include_str!("demo/merge-group-runs.json");
 const WORKFLOWS: &str = include_str!("demo/workflows.json");
 const PULLS: &str = include_str!("demo/pulls.json");
+const KUBECONFIG: &str = include_str!("demo/kubeconfig.json");
 const JOBS: &str = include_str!("demo/jobs.json");
 const DEPLOYMENTS: &str = include_str!("demo/deployments.json");
 const PODS: &str = include_str!("demo/pods.json");
 const FAILED_LOG: &str = include_str!("demo/failed.log");
 const SESSIONS_LOG: &str = include_str!("demo/sessions.log");
 const CONFIG: &str = include_str!("demo/config.toml");
-const EXPIRED: &str = "ERROR: Active profile expired.";
 const REPOSITORY: &str = r#"{"default_branch":"main"}"#;
 const NO_COMMITS: &str = r#"{"data":{"repository":{}}}"#;
 const EMPTY_QUEUE: &str = r#"{"data":{"repository":{"mergeQueue":{"url":"https://github.com/acme/infra/queue/main","entries":{"nodes":[]}}}}}"#;
@@ -63,7 +63,12 @@ impl Demo {
             .get(&env.deployment)
             .and_then(|deployment| deployment.get(&env.name))
             .map(Value::to_string)
-            .ok_or_else(|| Failure::from(EXPIRED.to_string()))
+            .ok_or_else(|| {
+                Failure::timed_out(format!(
+                    "kubectl did not answer within {}s",
+                    crate::sources::kube::DEADLINE.as_secs()
+                ))
+            })
     }
 }
 
@@ -230,5 +235,9 @@ impl Kube for Demo {
 
     fn pods(&self, env: &DeployEnv, _selector: &str) -> Result<String, Failure> {
         self.environment(PODS, env)
+    }
+
+    fn kubeconfig(&self) -> Result<String, Failure> {
+        Ok(KUBECONFIG.to_string())
     }
 }
