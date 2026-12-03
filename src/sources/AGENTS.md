@@ -218,8 +218,11 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   reading fails it. **The limit outlives the reading** (#177): `Pace::rate_limit` keeps until
   when it lasts and the step reached, one per health worker, because a new reading that started
   over sent four calls into a spent limit on every period switch. A reading started before that
-  time sends its first page alone after what is left, `waiting` from its first report; a limit
-  after it ran out takes the kept step; any page answering puts the step back to 1 minute, and
+  time sends its first page alone after what is left (at most the wait kept, so a clock set back
+  cannot stretch it), `waiting` from its first report unless a newer reading is already asked
+  for; once that page answers it goes back to four calls unless it was limited itself. A limit
+  after it ran out takes the kept step; a page sent after a wait answering, or any page while no
+  limit runs, puts the step back to 1 minute (a page in flight when the limit hit does not), and
   a reading that fails on its fifth limit still keeps the wait it would have taken. Each report
   is one `Progress { done, total, waiting }`, `waiting` true from the limit until the probe
   answers or is lost to the network. A page lost to the network (`Offline`, `TimedOut`,

@@ -190,6 +190,10 @@ impl Kept {
         *self.clock.lock().unwrap() += time;
     }
 
+    pub fn rewind(&self, time: Duration) {
+        *self.clock.lock().unwrap() -= time;
+    }
+
     fn now(&self) -> SystemTime {
         *self.clock.lock().unwrap()
     }

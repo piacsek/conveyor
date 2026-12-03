@@ -53,10 +53,10 @@ still report one as must when it shows new impact.
   of the 5,000 an hour that the other columns share (`src/sources/AGENTS.md`, "Merge queue
   health"; `plans/phase-84-health-parallel.md`).
 - **Merge queue health gives up after four waits for the rate limit in one reading** (each the
-  ladder's next step of 1, 2, 4 and 5 minutes, carried from the reading before until a page
-  answers, so 20 minutes at most plus what was left of a limit, one call in flight from the
-  first): a primary limit spent for most of an hour fails the reading, and `r` reads it again
-  after the limit's next wait (`src/sources/AGENTS.md`, "Merge queue health";
+  ladder's next step of 1, 2, 4 and 5 minutes, carried from the reading before until a page sent
+  after a wait answers, so 20 minutes at most plus what was left of a limit, one call in flight
+  from the first): a primary limit spent for most of an hour fails the reading, and `r` reads it
+  again after the limit's next wait (`src/sources/AGENTS.md`, "Merge queue health";
   `plans/phase-84-health-parallel.md`).
 - **A health reading left running is dropped by any newer reading asked for**: another
   repository, period or day, and it starts again from zero when it is shown again

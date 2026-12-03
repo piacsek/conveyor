@@ -99,6 +99,7 @@ pub struct Pace<'a> {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RateLimit {
     until: Option<SystemTime>,
+    wait: Duration,
     step: usize,
 }
 
@@ -206,6 +207,7 @@ struct Reading<'a> {
     held: Vec<Job>,
     waits: usize,
     step: usize,
+    limited: bool,
 }
 
 impl<'a> Reading<'a> {
@@ -218,6 +220,7 @@ impl<'a> Reading<'a> {
         let left = kept
             .until
             .and_then(|until| until.duration_since((pace.now)()).ok())
+            .map(|left| left.min(kept.wait))
             .filter(|left| !left.is_zero());
         let (pending, probe, limit) = match left {
             Some(left) => {
@@ -240,6 +243,7 @@ impl<'a> Reading<'a> {
             held: Vec::new(),
             waits: 0,
             step: kept.step,
+            limited: false,
         }
     }
 
@@ -255,7 +259,7 @@ impl<'a> Reading<'a> {
     ) -> Result<bool, Failure> {
         let pace = self.pace;
         let mut ended: Result<bool, Failure> = Ok(true);
-        if self.waiting() {
+        if self.waiting() && (pace.still_latest)() {
             self.report(progress);
         }
         loop {
@@ -313,8 +317,16 @@ impl<'a> Reading<'a> {
     fn take(&mut self, job: Job, page: Page) {
         if job.probe {
             self.resume();
+            if !self.limited {
+                self.limit = IN_FLIGHT;
+            }
         }
-        lock(self.pace.rate_limit).step = 0;
+        let now = (self.pace.now)();
+        let mut kept = lock(self.pace.rate_limit);
+        if job.probe || kept.until.is_none_or(|until| until <= now) {
+            kept.step = 0;
+        }
+        drop(kept);
         self.done += 1;
         self.owed -= job.owed;
         let pages = job.pages + 1;
@@ -350,6 +362,7 @@ impl<'a> Reading<'a> {
         job.wait = Duration::ZERO;
         if failure.kind() == FailureKind::RateLimited {
             self.limit = 1;
+            self.limited = true;
             if self.waiting() && !probe {
                 self.held.push(job);
                 return Ok(());
@@ -359,6 +372,7 @@ impl<'a> Reading<'a> {
             self.step += 1;
             *lock(self.pace.rate_limit) = RateLimit {
                 until: Some((self.pace.now)() + wait),
+                wait,
                 step: self.step,
             };
             if self.waits == RATE_LIMIT_WAITS.len() {
