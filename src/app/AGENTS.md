@@ -137,7 +137,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i w`) avoid every
   Normal-mode key, so a press from habit closes the popup instead of writing. There are two
   exceptions, both because they write nothing: `c` (the changelog key in Normal mode) checks the
-  pull request out, undone with `git switch -`, and `k` (move up in Normal mode) opens k9s.
+  pull request out, undone with `git switch -` (in Deployed it copies the missing merges), and
+  `k` (move up in Normal mode) opens k9s.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
   older than they look), on the selected row while a write started on it is in flight (the
@@ -168,7 +169,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
     merge queue, `c` check out locally, `x` close PR, `v` approve, `w` watch / unwatch (below). Main builds: `f` only.
-    Deployed: `k` and `u` sync (below).
+    Deployed: `k`, `u` sync and `c` copy missing (below).
   - Merge queue: `e` remove from the merge queue (`StatusChange::Dequeue`) and `i` move to the
     front (`StatusChange::Enqueue { jump: true }`: `enqueuePullRequest` with `jump: true` and the
     head as `expectedHeadOid`), both asking `y`: the pull request may be someone else's, and a
@@ -338,6 +339,13 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   on a success (`may_have_happened`). A Deployed row's key is its
   environment and target (`deployment_key`), so the same environment name in two deploys is two
   rows: a sync on one leaves the other free. `u` is not a Normal-mode key.
+- **`c` in Deployed copies the merges an environment lacks** (#183,
+  `plans/phase-93-copy-missing.md`). It acts on the letter: the Main builds above the deployed
+  sha (`Context::behind_main`), one line per sha, newest first, as Markdown through
+  `Opener::copy`; the header's age is `Context::missing_since`, left out when unknown, so the
+  age has one source. Authors are bare names, so a paste never pings. Dim with `<env> is at
+  main, nothing to copy`, `<env>'s build is not in Main builds`, or `Main builds is still
+  loading` while that column holds no build.
 - **`f` reruns failed jobs.** It reruns failed jobs with
   `gh run rerun <run> --failed -R <repo>`: in Main builds the selected run, only when it is the
   newest main build (highest `run_number`) and has settled as a failure or a cancellation.

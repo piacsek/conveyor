@@ -6,6 +6,7 @@ use crate::model::prs::StatusChange;
 use super::{Action, App, Mode, Stage};
 
 mod checkout;
+mod copy;
 mod failures;
 mod k9s;
 mod merge;
@@ -17,6 +18,8 @@ mod watch;
 mod writes;
 
 pub use checkout::CheckoutTarget;
+pub use copy::Missing;
+pub(super) use copy::copy_offer;
 pub use failures::Failure;
 use failures::{may_have_happened, timed_out};
 pub use k9s::K9sTarget;
@@ -41,6 +44,7 @@ pub enum Choice {
     Checkout(CheckoutTarget),
     K9s(K9sTarget),
     Sync(SyncTarget),
+    Copy(Missing),
     Watch(WatchTarget),
     Unwatch(WatchTarget),
 }
@@ -216,6 +220,10 @@ impl App {
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
             Choice::K9s(target) => return Action::K9s(target),
+            Choice::Copy(missing) => {
+                self.notice = Some(missing.notice());
+                return Action::Copy(missing.markdown(self.now));
+            }
             Choice::Sync(target) => self.mode = Mode::Confirm(Pending::Sync(target)),
             Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
             Choice::Unwatch(_) => {}

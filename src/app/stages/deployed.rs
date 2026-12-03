@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use crate::app::actions::{offer, sync_offer};
+use crate::app::actions::{copy_offer, offer, sync_offer};
 use crate::app::{Choice, Column, K9sTarget, Listing, Menu, Row};
 use crate::model::deployed::Deployment;
 use crate::sources::failure::Failure;
@@ -148,6 +148,7 @@ impl StageView for DeployedStage {
                     })),
                 ),
                 sync_offer(row, context),
+                copy_offer(row, context),
             ],
         })
     }
