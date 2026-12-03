@@ -446,11 +446,11 @@ impl App {
         if matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
             && refusal
                 .as_ref()
-                .is_some_and(|text| text.contains("already merged"))
+                .is_some_and(|text| text.contains("pull request is already merged"))
         {
-            self.watches.retain(|watch| watch.target.key() != key);
             self.clear_failure(Stage::Prs, key);
-            self.notice = Some(format!("#{number} is merged already"));
+            self.land(key);
+            self.end_watch(key, "it is merged already", false);
             return;
         }
         let harmless = refusal.and_then(|text| harmless(kind, &text));
@@ -484,11 +484,14 @@ impl App {
 
 fn github_message(failure: &crate::sources::failure::Failure) -> String {
     let message = failure.to_string().to_ascii_lowercase();
-    message
-        .strip_suffix(')')
-        .and_then(|rest| rest.rsplit_once(" ("))
-        .map_or(message.as_str(), |(text, _)| text)
-        .to_string()
+    let mut text = String::new();
+    let mut rest = message.as_str();
+    while let Some((before, after)) = rest.split_once(" (") {
+        text.push_str(before);
+        rest = after.split_once(')').map_or("", |(_, tail)| tail);
+    }
+    text.push_str(rest);
+    text
 }
 
 fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {

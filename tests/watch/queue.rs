@@ -262,12 +262,71 @@ fn an_enqueue_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark(
     .unwrap();
 
     assert!(
-        footer(&h).starts_with("#4821 is merged already "),
+        footer(&h).starts_with("stopped watching #4821: it is merged already "),
         "{}",
         footer(&h)
     );
     assert!(!h.screen().contains("failed"), "{}", h.screen());
     assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn an_enqueue_refused_as_already_merged_waits_for_my_prs_to_catch_up() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: Pull request is already merged (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.merge_landing.len(), 1);
+}
+
+#[test]
+fn an_enqueue_refused_for_something_else_already_merged_ends_the_watch_as_refused() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: The base branch has already merged a conflicting change (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it could not be added to the merge queue"),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn an_enqueue_refused_with_several_errors_takes_no_queue_from_their_mutation_names() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: Pull request was already closed (enqueuePullRequest), Head commit is missing (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it could not be added to the merge queue"),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]
