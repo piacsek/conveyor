@@ -8,7 +8,7 @@ use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
 use crate::text::{cells, display_width, short_repo, take_width};
 use crate::ui::help::{column_name, custom_title};
 use crate::ui::link::link;
-use crate::ui::rows::{PrIcons, build_row, deployed_row, pr_row, queue_row};
+use crate::ui::rows::{Position, PrIcons, build_row, deployed_row, pr_row, queue_row};
 use crate::ui::style::{ACCENT, dim};
 
 type Pull = Option<(u64, String)>;
@@ -254,13 +254,31 @@ pub(crate) fn draw_column(
         }
         Stage::Deployed => {
             let deploy_branch = app.context().deploy_builds().branch.clone();
-            let behind: Vec<Option<usize>> = app
+            let context = app.context();
+            let all = app.deployed.active().column.all();
+            let positions: Vec<Position> = app
                 .deployed
                 .active()
                 .column
                 .visible()
                 .iter()
-                .map(|row| app.behind_main(row))
+                .map(|row| {
+                    let behind = context.behind_main(row);
+                    let before = all
+                        .iter()
+                        .position(|other| other.key() == row.key())
+                        .and_then(|at| at.checked_sub(1))
+                        .and_then(|at| all.get(at));
+                    let gap = before.and_then(|before| {
+                        let gap = behind?.checked_sub(context.behind_main(before)?)?;
+                        (gap > 0).then(|| (gap, before.env.clone()))
+                    });
+                    Position {
+                        behind,
+                        since: behind.and_then(|behind| context.missing_since(behind)),
+                        gap,
+                    }
+                })
                 .collect();
             let spinner = app.spinner();
             let busy: Vec<Option<String>> = app
@@ -285,12 +303,19 @@ pub(crate) fn draw_column(
                         .as_ref()
                         .map(|pull| (pull.number, pull.url.clone()))
                         .filter(|_| linked);
-                    let behind = behind.get(i).copied().flatten();
+                    let position = positions.get(i).cloned().unwrap_or_default();
                     let word = busy.get(i).cloned().flatten();
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let failure = failures.get(i).and_then(Option::as_ref);
                     (
-                        deployed_row(row, (behind, &deploy_branch), (busy, failure), now, on, w),
+                        deployed_row(
+                            row,
+                            (&position, &deploy_branch),
+                            (busy, failure),
+                            now,
+                            on,
+                            w,
+                        ),
                         pull,
                     )
                 },

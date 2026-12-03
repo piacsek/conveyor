@@ -131,6 +131,14 @@ impl<'a> Context<'a> {
             .position(|build| &build.sha == sha)
     }
 
+    pub fn missing_since(&self, behind: usize) -> Option<SystemTime> {
+        self.deploy_builds()
+            .column
+            .all()
+            .get(behind.checked_sub(1)?)?
+            .started_at
+    }
+
     pub fn deploy_repo(&self) -> Option<String> {
         self.deploy
             .map(|repo| repo.name.clone())

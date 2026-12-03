@@ -1,0 +1,173 @@
+mod support;
+
+use std::time::{Duration, UNIX_EPOCH};
+
+use conveyor::config::Config;
+use conveyor::model::builds::{Build, BuildStatus};
+use conveyor::model::deployed::Deployment;
+use ratatui::crossterm::event::KeyCode;
+use support::{Harness, NOW, build, builds, deployed, deployment, key};
+
+#[test]
+fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_started() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![builds(main_builds()), deployed(staging_then_prod())])
+        .unwrap();
+
+    let staging = card_line(&h.screen(), "staging");
+    assert!(staging.ends_with("↓1 · 45m"), "{staging}");
+}
+
+#[test]
+fn a_card_behind_the_environment_listed_before_it_names_the_gap() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![builds(main_builds()), deployed(staging_then_prod())])
+        .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓3 staging · ↓4 · 5h"), "{prod}");
+}
+
+#[test]
+fn a_card_at_main_shows_no_age() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("staging", 30, None)]),
+    ])
+    .unwrap();
+
+    let staging = card_line(&h.screen(), "staging");
+    assert!(staging.ends_with("at main"), "{staging}");
+}
+
+#[test]
+fn a_card_level_with_or_ahead_of_the_one_before_it_shows_no_gap() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![
+            deployment("staging", 26, None),
+            deployment("prod", 29, None),
+            deployment("uat", 29, None),
+        ]),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓1 · 45m"), "{prod}");
+    let uat = card_line(&h.screen(), "uat");
+    assert!(uat.ends_with("↓1 · 45m"), "{uat}");
+}
+
+#[test]
+fn a_card_after_one_whose_position_is_unknown_shows_no_gap() {
+    let mut unknown = deployment("staging", 99, None);
+    unknown.sha = None;
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![unknown, deployment("prod", 26, None)]),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓4 · 5h"), "{prod}");
+}
+
+#[test]
+fn the_gap_is_to_the_environment_listed_before_even_when_the_filter_hides_it() {
+    let mut h = Harness::with_size(160, 20);
+    h.run(vec![builds(main_builds()), deployed(staging_then_prod())])
+        .unwrap();
+    h.run(focus_deployed()).unwrap();
+
+    h.run(typed_filter("prod")).unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓3 staging · ↓4 · 5h"), "{prod}");
+}
+
+#[test]
+fn a_narrow_card_drops_the_gap_first() {
+    let mut h = Harness::with_config(92, 20, narrow_columns());
+
+    h.run(vec![builds(main_builds()), deployed(staging_then_prod())])
+        .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓4 · 5h"), "{prod}");
+    assert!(!prod.contains("staging"), "{prod}");
+}
+
+#[test]
+fn a_narrower_card_drops_the_age_too() {
+    let mut h = Harness::with_config(68, 20, narrow_columns());
+
+    h.run(vec![builds(main_builds()), deployed(staging_then_prod())])
+        .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with(" ↓4"), "{prod}");
+    assert!(!prod.contains("5h"), "{prod}");
+}
+
+fn narrow_columns() -> Config {
+    let mut config = Config::default();
+    config.ui.min_column_width = 10;
+    config
+}
+
+fn staging_then_prod() -> Vec<Deployment> {
+    vec![
+        deployment("staging", 29, None),
+        deployment("prod", 26, None),
+    ]
+}
+
+fn main_builds() -> Vec<Build> {
+    (26..=30)
+        .rev()
+        .map(|run| {
+            let mut build = build(run, BuildStatus::Success, None);
+            build.started_at = Some(match run {
+                30 => UNIX_EPOCH + Duration::from_secs(NOW - 45 * 60),
+                27 => UNIX_EPOCH + Duration::from_secs(NOW - 5 * 3600),
+                _ => UNIX_EPOCH + Duration::from_secs(NOW - 2 * 86_400),
+            });
+            build
+        })
+        .collect()
+}
+
+fn card_line(screen: &str, env: &str) -> String {
+    let deployed: String = screen
+        .lines()
+        .map(|line| {
+            let width = line.chars().count() / 4;
+            line.chars().skip(3 * width).collect::<String>()
+        })
+        .find(|line| line.contains(&format!(" {env} ")))
+        .unwrap_or_default();
+    deployed.trim_end_matches(['│', ' ']).to_string()
+}
+
+fn focus_deployed() -> Vec<std::io::Result<conveyor::app::Input>> {
+    vec![
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+    ]
+}
+
+fn typed_filter(query: &str) -> Vec<std::io::Result<conveyor::app::Input>> {
+    let mut keys = vec![key(KeyCode::Char('/'))];
+    keys.extend(query.chars().map(|c| key(KeyCode::Char(c))));
+    keys.push(key(KeyCode::Enter));
+    keys
+}

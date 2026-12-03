@@ -48,6 +48,11 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   go further: one field per line rather than a joined-and-truncated `meta()`, the PR title
   before the author, wrapped with `text::wrap` over at most `DEPLOYED_TITLE_LINES` lines. Card
   height varies per row; the list widget handles it.
+- **A Deployed card's marker drops its gap first, then its age, never `↓N`** (#176). It reads
+  `↓G <env before> · ↓N · <age>`: the age is the oldest missing main build's start
+  (`Context::missing_since`), the gap is to the row listed before it in the tab's rows, not the
+  visible ones, so a filter does not move it. The marker shrinks before the name is cut, since the
+  name says which environment the card is.
 - **A PR card carries a pull-request icon** after its check glyph, picked by `[ui] icons`
   (`config::Icons`): `pr_glyph` gives green for an open pull request, yellow once it has a
   merge queue position and grey for a draft, so the meta line no longer says `draft`. The
