@@ -131,6 +131,9 @@ the root only when it must hold on every turn.
   `.claude/worktrees/` is gitignored. Each worktree builds its own `target/` from cold the first
   time. `conveyor-dev` points at the worktree that last ran `dev-install.sh`, so re-run it in the
   worktree you are testing. Remove the worktree (`git worktree remove`) once its PR is merged.
+  A builder that ends a round (pushed, its own gates and tests finished) runs `cargo clean` from
+  inside its own worktree with `CARGO_TARGET_DIR` unset, and never in the main checkout or
+  another worktree, since each `target/` holds several GB and the others belong to running builds.
   Agents that share a scratch directory put their branch in the name of every file they write
   there (a log, a PR body). Wait on your own ship by its process or its log, never by a
   `pgrep -f scripts/ship.sh`, which matches the ships of every other worktree too.
