@@ -37,11 +37,18 @@ sweep of phases 83 to 84 goes to the next phase started after phase 84 merges.
 
 ## Decided
 
+#197 later took GitHub's auto-merge out of the watch: `y` enables nothing, a green and mergeable
+pull request is merged or enqueued whatever auto-merge reads, merged by any route ends the watch
+with `#N merged`, and on a base without a merge queue a behind branch is updated with the merge
+method. The items and rows below that it changed say so; its states are in
+[plans/unphased.md](unphased.md) (#197).
+
 Given by the orchestrator:
 
 1. Starting a watch (after `y`) also enables auto-merge when `viewerCanEnableAutoMerge`, the
    `StatusChange::EnableAutoMerge` `a` sends, pinned to the watched head. Where auto-merge is
-   already on, nothing is sent. The confirm dialog names what will happen.
+   already on, nothing is sent. The confirm dialog names what will happen. (Removed by #197:
+   `y` sends nothing.)
 2. With no auto-merge, checks all green and the pull request mergeable, the watch sends the
    merge `m` sends (`Request::Merge`, `--match-head-commit` the watched head; on a merge-queue
    base `StatusChange::Enqueue`). A merge that went through ends the watch (`#N merged by its
@@ -103,12 +110,14 @@ Decided by the builder (smallest option, reversible by a later pull request):
 - The watch waits while its row is in `merge_landing`. A write the watch sent on a tab not on
   screen also waits for a fetch of the watch's own tab, so a result fetched before the answer
   never sends the same write twice.
-- Enabling auto-merge at the start is a write of the watch: refused, it ends the watch with the
+- (Removed by #197, with the clean-status success below.) Enabling auto-merge at the start is a
+  write of the watch: refused, it ends the watch with the
   write's own mark (`! enable auto-merge failed: …`), except for a clean status; timed out, the
   watch goes on.
 - After the watch's own merge went through, the footer reads `#N merged by its watch` and the
   watch ends at once; a merge that reached the queue or GitHub's auto-merge ends it on the
-  refresh that reads `MERGED` (`stopped watching #N: it was merged`), as in #164.
+  refresh that reads `MERGED` (`stopped watching #N: it was merged`, `#N merged` since #197), as
+  in #164.
 - The footer after a refused write: `stopped watching #N: its merge failed`, `… it could not be
   added to the merge queue`, `… auto-merge could not be enabled`.
 - Screenshots: nothing new on the main interface; `scripts/screenshots.sh` shoots the merge
@@ -133,15 +142,15 @@ written there.
 
 | External state on a result of the watch's tab | What conveyor does | Card and footer |
 | --- | --- | --- |
-| `y` on the watch, `viewerCanEnableAutoMerge`, not queued, not `CLEAN`/`HAS_HOOKS`/`UNSTABLE` | enables auto-merge pinned to the watched head, and watches | eye; spinner and `enabling auto-merge…`; footer `watching #N` |
+| `y` on the watch, `viewerCanEnableAutoMerge`, not queued, not `CLEAN`/`HAS_HOOKS`/`UNSTABLE` | enables auto-merge pinned to the watched head, and watches (#197: nothing sent) | eye; spinner and `enabling auto-merge…`; footer `watching #N` |
 | `y` on the watch, auto-merge already on or not allowed, the pull request queued or able to merge now | watches; nothing sent | eye; footer `watching #N` |
-| The start's enable refused with `Pull request is in clean status` | keeps watching; waits for a fetch after it | no mark; footer `#N can merge now; its watch merges it` |
-| The start's enable refused otherwise | ends | its own mark `! enable auto-merge failed: …`; footer `stopped watching #N: auto-merge could not be enabled` |
-| The start's enable timed out | keeps watching | `! auto-merge may be on` (the write's own) |
-| Green (or no checks), no news, no queue on the base, auto-merge on | waits; GitHub merges it | eye; `✓` |
+| The start's enable refused with `Pull request is in clean status` (gone with #197) | keeps watching; waits for a fetch after it | no mark; footer `#N can merge now; its watch merges it` |
+| The start's enable refused otherwise (gone with #197) | ends | its own mark `! enable auto-merge failed: …`; footer `stopped watching #N: auto-merge could not be enabled` |
+| The start's enable timed out (gone with #197) | keeps watching | `! auto-merge may be on` (the write's own) |
+| Green (or no checks), no news, no queue on the base, auto-merge on | waits; GitHub merges it (#197: merges as with auto-merge off) | eye; `✓` |
 | Green, no news, mergeable (`CLEAN`/`HAS_HOOKS`/`UNSTABLE`), no queue on the base, auto-merge off | sends the merge, `--match-head-commit` the watched head: free the first time, a retry after | spinner and `merging…`; footer `merging #N…` |
 | Green, no news, mergeable, a queue on the base, not queued, auto-merge on or off | sends `enqueuePullRequest` pinned to the watched head: free the first time, a retry after | spinner and `adding to the merge queue…` |
-| Green, not mergeable (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits | eye; `✓` |
+| Green, not mergeable (`BLOCKED`: a review still required; `BEHIND`; `UNKNOWN`) | waits (#197: `BEHIND` on a base without a merge queue updates the branch) | eye; `✓` |
 | A write is due with no retry left | ends | `! watch failed: no retries left after N tries` (`retries are off (prs.watch_retries = 0)`); footer the same reason |
 | Failing checks, rerunnable, no retry left (was: `still failing after N reruns`, `reruns are off …`) | ends | the same reason as the row above |
 | The watch's merge went through | ends | footer `#N merged by its watch` |

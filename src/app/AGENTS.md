@@ -163,7 +163,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the popup is open does not redraw its offers: a dim offer that became possible stays dim until
   `S` is pressed again (nothing is sent either way). **Only sensitive actions
   ask `y` second**: merge (`m`), enabling auto-merge (`a` while off: on a merge-queue repo it
-  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns, may turn auto-merge on and merges) and a rebase update (`u` with `prs.update_method =
+  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns, updates a behind branch and merges) and a rebase update (`u` with `prs.update_method =
   "rebase"`, a force-push) and a Deployed sync (`u`, it deploys to a shared environment) go to the confirm dialog; the rest act on the letter, since the popup
   already was the confirmation and each is cheap to undo. Offers per stage:
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
@@ -239,28 +239,37 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   app makes on its own go through `App::outbox`, which `run()` drains after every input. With
   `background_tabs` off, a watch whose tab is not on screen asks `RefreshOnce` for it every
   `refresh_secs` from the tick, so a watch never stalls.
-  **A watch merges** (#165, `plans/phase-86-watch-merge.md` holds every state it adds). At `y`
-  it also sends the `a` enable when the row then allows it and the pull request is neither
-  queued nor able to merge now; the dialog says what the watch will do below the question.
-  Green and mergeable (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`, and on a merge-queue base `BEHIND` with
-  `reviewDecision` `APPROVED` or empty, since the queue does not need the branch up to date, #172;
-  `BEHIND` still gets the enable at `y`, and a refused enqueue of it ends the watch with GitHub's
-  own reason, since `BEHIND` can hide other requirements), it sends `m`'s write pinned to the
-  watched head: `Request::Merge`, or `StatusChange::Enqueue` where `isMergeQueueEnabled` (there
-  whatever auto-merge reads; elsewhere auto-merge on means it waits). It keeps watching a queued
-  pull request. History is not news: `Watch::seen` is the last queue event
+  **A watch merges** (#165, `plans/phase-86-watch-merge.md` holds every state it adds) by
+  conveyor's own writes, never through GitHub's auto-merge (#197: auto-merge added states and
+  nothing else); `y` sends nothing and `a` stays for use by hand. Green and mergeable (`CLEAN`,
+  `HAS_HOOKS`, `UNSTABLE`, and on a merge-queue base `BEHIND` with `reviewDecision` `APPROVED`
+  or empty, since the queue does not need the branch up to date, #172; a refused enqueue of it
+  ends the watch with GitHub's own reason, since `BEHIND` can hide other requirements), it sends
+  `m`'s write pinned to the watched head whatever auto-merge reads: `Request::Merge`, or
+  `StatusChange::Enqueue` where `isMergeQueueEnabled`. **Behind on a base without a merge
+  queue** (`BEHIND`, review `APPROVED` or empty) it sends `u`'s `WriteKind::Update` with the
+  merge method, one retry each since the checks restart; with `prs.update_method = "rebase"` it
+  never force-pushes and ends with the mark `behind its base; update the branch`. `Updated` sets
+  `Watch::repin` and quiets it for `FOLLOW_UP`: it waits until a result shows a new head and
+  moves its pin there (a push by someone else in that window is adopted too, accepted); any
+  other head change ends it. `already up-to-date` sends nothing more until the next result,
+  conflicts end it with the update's own mark (`has conflicts with its base`), another refusal
+  with `its update failed`. Merged by any route ends it with `#N merged` and no mark. It keeps
+  watching a queued pull request. History is not news: `Watch::seen` is the last queue event
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
   kick (`failed_checks`) is re-added, any other removal ends the watch; conveyor's clock is never
   compared with GitHub's. One budget: the first merge or enqueue is free, every later write
-  (rerun, re-add, resend after a timeout) spends a retry of `prs.watch_retries`. `Watch::sent` is
-  the write it waits on; `watched_write_landed` hears its answer from `receive_merged` and
-  `receive_status`: refused ends it (the write's mark stays) except an enqueue already queued and
-  a clean-status enable, which count as success, and an enqueue refused with "pull request is
-  already merged", which lands the row and ends it with `it is merged already` and no mark (all
-  matched without any of gh's `(<mutation>)` suffixes, since `(enqueuePullRequest)` holds "queue"); the merge going through ends it with `#N merged
-  by its watch`. It waits while its row is in `merge_landing`, which for a watch on a hidden tab
-  also needs a fetch of that tab. Unwatch acts on the row's key alone, busy or not, and says so
-  only when it removed a watch.
+  (rerun, update, re-add, resend after a timeout) spends a retry of `prs.watch_retries`.
+  `Watch::sent` is the write it waits on; `watched_write_landed` hears its answer from
+  `receive_merged` and `receive_status` (`watched_update_landed` from `receive_branch_update`):
+  refused ends it (the write's mark stays) except an enqueue already queued, which counts as
+  success, and a merge or enqueue refused with "pull request is already merged", which lands the
+  row and ends it with `it is merged already` and no mark (all matched without any of gh's
+  `(<mutation>)` suffixes, since `(enqueuePullRequest)` holds "queue"); the merge going through
+  ends it with `#N merged by its watch` (`gh pr merge` on a pull request it reads as merged
+  exits 0, gh v2.103.3 source). It waits while its row is in `merge_landing`, which for a watch
+  on a hidden tab also needs a fetch of that tab. Unwatch acts on the row's key alone, busy or
+  not, and says so only when it removed a watch.
 - **`c` checks the pull request out locally.** It acts on the letter and sends
   `Request::Checkout(CheckoutTarget)`: the number, the repo and `dir`, the first `path` among
   the `[[repo]]` entries whose name matches the pull request's repository (ASCII case
