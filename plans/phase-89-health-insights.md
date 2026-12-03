@@ -40,14 +40,18 @@ Decided by the builder:
 - In a popup narrower than the tree, the labels are cut with `…` first, so the counts and
   percentages stay on screen; the whole line is cut only when even they do not fit.
   A label keeps at least one cell, so the `…` always shows (round 1).
-- The `Insights` section is drawn only when all its lines fit with a line left for the chart;
-  otherwise it is left out whole, never cut mid-sentence, and `too short for the chart` takes
-  that line (round 1).
-- Below 12 rows, the plot's rows are rounded down to an even number above 2, so the half tick
-  shows whether or not the section takes lines (round 1).
-- Declined: a branch's percentage over 100%, or `–` beside a count, on one bar; the issue makes
-  each a share of `queued` and accepts branches that do not sum to it. It is in
-  `docs/known-limits.md` (round 1).
+- The `Insights` section is drawn only when it leaves the chart its axis, its dates and one
+  row, and when the insight has room to wrap; otherwise it is left out whole, never cut
+  mid-sentence and never a heading alone. When no chart fits, `too short for the chart` may take
+  the spacer line above the hint (rounds 1 and 2).
+- The plot's rows are rounded down to even from 4 when the top is even, so the half tick shows
+  whether or not the section takes lines; an odd count that would gain nothing keeps its rows
+  (rounds 1 and 2).
+- Declined: a branch's percentage over 100%, or `–` beside a count, in any span; the issue makes
+  each a share of `queued` and accepts branches that do not sum to it (rounds 1 and 2).
+- Declined: the section follows the selected bar, so it comes and goes with `h`/`l` and the
+  chart's height shifts, and a popup too short for it shows no unchanged count, since the chart
+  keeps priority (round 2). Both declines are in `docs/known-limits.md`.
 
 ## Design
 
@@ -87,4 +91,5 @@ no change to the demo data; `docs/demo.gif` never opens the popup and was not re
 - `review-loop` The longer tail left the chart an odd 11 rows at 34, which drops the half tick; the build moved the y-axis test to 30 rows instead of fixing it, and round 1 asked for even rows → code
 - `review-loop` Round 1 found a short popup cutting the insight mid-sentence and losing `too short for the chart`; the tree's priority had been tested, the section's own cut had not → code
 - `design` Round 1 found the branch percentages of one bar can pass 100%, since each is a share of what was queued in that bar → known limit
+- `review-loop` Round 1's fit rule let the section take the last rows of a chart that fit without it; round 2 made it leave the chart its minimum, the issue's priority read literally → code
 - `tooling` `scripts/screenshots.sh` rewrote ten images whose views this change does not draw; only `docs/queue-health.png` was kept → none

@@ -54,7 +54,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   default `plain` draws `↑`, `→` and `≈`: one cell wide in Menlo, SF Mono, DejaVu Sans Mono,
   Cascadia Mono and FiraCode (checked in the font files, phase 50), and unlike any check,
   deploy or selection glyph. `nerd` draws GitHub's octicons U+F407, U+F4DB (git-merge-queue)
-  and U+F4DD, and the watch's eye U+F441, the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  and U+F4DD, the watch's eye U+F441 and the merge queue health lightbulb U+F0EB, the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
@@ -175,14 +175,15 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   (`Totals::percent`, `–` with none queued) right-aligned in their columns, the labels cut with
   `…` first when the popup is narrow. When a kicked pull request merged unchanged, a blank line,
   `* Insights` (U+F0EB for the `*` under nerd icons, never the emoji, whose width differs
-  between terminals) and the count, wrapped under a two-space indent; without one, or when its lines
-  do not fit with one line left for the chart, the section is not drawn. The chart takes what
-  the tail leaves, its rows rounded down to even below 12 so the half tick shows. The plot width is
+  between terminals) and the count, wrapped under a two-space indent; without one, when the insight has no room to wrap, or when
+  the section would leave the chart less than its axis, dates and one row, the section is not
+  drawn. The chart takes what the tail leaves, its rows rounded down to even from 4 when the
+  top is even, so the half tick shows. The plot width is
   worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`
   widens the labels until the tallest bar at the step the rest of the width allows fits them, so
   every row is exactly the width; one pass over the kicks buckets them per bar. The width is
   written to `App::health_plot`. No step fits: `too narrow for the chart`; no row
-  for a bar: `too short for the chart`; the tree and the insights still drawn either way.
+  for a bar: `too short for the chart`; the tree still drawn either way.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.
