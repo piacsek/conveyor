@@ -545,6 +545,14 @@ fn a_recreate_back_to_an_existing_replica_set_with_nothing_available_is_rolling_
     assert_eq!(rollout.rolling_out(&[]), Some((4, 4)));
 }
 
+#[test]
+fn a_steady_crash_loop_whose_pods_were_read_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-crash-loop.json")).unwrap();
+    let pods = parse_pods(PODS).unwrap();
+
+    assert_eq!(rollout.rolling_out(&pods), None);
+}
+
 fn in_flight(json: &str) -> Rollout {
     let mut rollout = parse_deployment(json).unwrap();
     for condition in &mut rollout.conditions {

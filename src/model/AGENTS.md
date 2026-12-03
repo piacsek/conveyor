@@ -124,20 +124,15 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   period: a bar is a fixed length from the period start (a calendar month would make bars of
   different lengths), so a week bar starts on 1 January's weekday and a year's last 4w bar is a
   day or two long. An unknown event type, or one without a time, is skipped.
-- **Rolling out is `kubectl rollout status`'s rule, minus a failing current-template pod**
-  (#182): `Rollout::rolling_out(&pods)` is true while the generation is unobserved,
-  `updated < desired`, `status.replicas > updated` or `available < updated`, except that the
-  last is excused by a live pod whose sha is the template's, read from both images (`None`
-  never matches), that `health` flags as stuck (the shared `failing`), since a crash loop is
-  health, not progress. A stalled or paused Deployment is not rolling out, and neither is a done
-  one (#188): its generation observed, its `Progressing` reason `NewReplicaSetAvailable`,
-  `replicas == updated` and `available > 0`. The controller sets that reason when a rollout
-  completes and keeps it through scale-ups and pods turning unready, which are not shown as a
-  rollout, pods read or not. A rollback to an existing ReplicaSet can keep the reason stale for
-  its whole rollout; the counts still show it while old pods remain or nothing is available, and
-  a rollback that already has new pods available reads done. A steady Deployment with every pod
-  unready therefore reads rolling out, beside its red health. The states and what the card
-  shows: the #188 entry of `plans/unphased.md`. Why it is not the issue's ready count: Decided in
+- **Rolling out is a Deployment behind its spec, unless a failing current-template pod or a done
+  Deployment explains it** (#182, #188): `Rollout::rolling_out(&pods)` is true while the
+  generation is unobserved, `updated < desired`, `status.replicas > updated` or
+  `available < updated`. The last is excused by a live pod whose sha is the template's (`None`
+  never matches) that `health` flags as stuck (the shared `failing`), and none counts once the
+  Deployment is done: generation observed, `Progressing` reason `NewReplicaSetAvailable`,
+  `replicas == updated` and `available > 0`. A stalled or paused Deployment is not rolling out.
+  Crash loops, scale-ups and unready pods are health, not progress. The states, what the card
+  shows and why: the #188 entry of `plans/unphased.md` and Decided in
   `plans/phase-92-rollout-progress.md`.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
