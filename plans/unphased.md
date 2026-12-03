@@ -46,3 +46,34 @@ from their fragment.
   The `version` check no longer accepts the trim: with `main` at the heading, any change to
   `CHANGELOG.md` is refused again. `every_released_tag_keeps_its_entry` reads only `vX.Y.Z`
   tags, so a stray tag such as `v0.42.0-rc1` cannot turn `check` red.
+- Rolling out once a rollout is done (#188, fragment `fix-188-rollout-steady.md`, `kind: fix`):
+  a Deployment is done when its generation is observed, its `Progressing` reason is
+  `NewReplicaSetAvailable`, no old-ReplicaSet pod is left (`replicas == updated`) and some pod is
+  available (`available > 0`); a done Deployment is never rolling out. The
+  crash-loop excuse matches the template sha only when there is one. The states, with `U`
+  updated, `D` desired, `R` `status.replicas` and `A` available:
+
+  | State | What the Deployment says | The card | Test in `tests/parse_deployed.rs` |
+  | --- | --- | --- | --- |
+  | Steady | done, `A == U` | its marker, `↓N · age` | `a_deployment_caught_up_with_its_spec_is_not_rolling_out` |
+  | Scale-up | done, `A < U` | its marker | `a_scale_up_is_not_rolling_out` |
+  | Unready pod, no restart | done, `A < U`, no pod stuck | its marker, no icon | `a_steady_deployment_with_an_unready_pod_is_not_rolling_out` |
+  | Crash loop, pods read | done, `A < U` | its marker, `⚠` | `a_steady_crash_loop_whose_pods_were_read_is_not_rolling_out`; in flight `a_crash_loop_at_the_current_template_is_not_rolling_out` |
+  | Crash loop, pods not read | done, `A < U` | its marker, grey `?`, `pods not read` | `a_steady_crash_loop_whose_pods_were_not_read_is_not_rolling_out` |
+  | Rollout in flight | `ReplicaSetUpdated` | `◐ rolling out U/D` | `a_deployment_with_fewer_updated_replicas_than_desired_is_rolling_out` |
+  | Rollback to an existing ReplicaSet | stale `NewReplicaSetAvailable`, `U == 0`, `R == D` | `◐ rolling out 0/D` | `a_rollback_to_an_existing_replica_set_is_rolling_out` |
+  | Recreate mid-way | stale `NewReplicaSetAvailable`, `R == U == 0` | `◐ rolling out 0/D` | `a_recreate_with_no_pod_left_is_rolling_out` |
+  | Recreate back to an existing ReplicaSet, its pods up, none available | stale `NewReplicaSetAvailable`, `R == U == D`, `A == 0` | `◐ rolling out D/D` | `a_recreate_back_to_an_existing_replica_set_with_nothing_available_is_rolling_out` |
+  | Steady, every pod unready | done but for `A == 0` | `◐ rolling out D/D` beside the red `‼ 0 of D available`; accepted, the health says it | none |
+  | Crash loop of an older template, image without a sha | in flight, `A < U` | `◐ rolling out U/D` | `a_template_without_a_sha_never_excuses_a_crash_loop_without_one` |
+  | Paused | `spec.paused` or `DeploymentPaused` | its marker | `a_paused_deployment_is_not_rolling_out` |
+  | Stalled | `ProgressDeadlineExceeded` | its marker, `⚠ rollout stalled` | `a_stalled_rollout_is_not_rolling_out` |
+  | Generation unobserved | `observedGeneration < generation` | `◐ rolling out U/D` | `a_deployment_whose_generation_is_not_yet_observed_is_rolling_out` |
+  | Recreate rollback with one pod available; scale-up from zero | stale `NewReplicaSetAvailable` | the first reads done, the second `◐ rolling out`; open in #192 | none |
+  | Broken image, first new pod crash-looping | in flight, `U < D` | `◐ rolling out U/D` until the progress deadline (`docs/known-limits.md`) | none |
+
+  Why: the controller sets `NewReplicaSetAvailable` when a rollout completes and keeps it through
+  scale-ups and pods turning unready, so those read done, pods read or not. A rollback to an
+  existing ReplicaSet can keep that reason stale for its whole rollout; the counts
+  (`replicas == updated`, `available > 0`) still show it while old pods remain or nothing is
+  available, and one that already has new pods available reads done.
