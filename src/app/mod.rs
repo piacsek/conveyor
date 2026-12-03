@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -154,6 +155,7 @@ pub struct App {
     pub health: HashMap<HealthKey, Reading>,
     pub health_plot: u16,
     pub health_latest: Arc<Mutex<Option<HealthKey>>>,
+    pub health_asked: Arc<AtomicU64>,
     writes: Vec<Write>,
     watches: Vec<Watch>,
     outbox: Vec<Request>,
@@ -203,6 +205,7 @@ impl App {
             health: HashMap::new(),
             health_plot: 0,
             health_latest: Arc::default(),
+            health_asked: Arc::default(),
             writes: Vec::new(),
             watches: Vec::new(),
             outbox: Vec::new(),

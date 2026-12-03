@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use conveyor::app::{Mode, Request};
 use ratatui::crossterm::event::KeyCode;
 
@@ -104,4 +106,14 @@ fn capital_r_while_reading_asks_nothing() {
 
     assert_eq!(h.requests, Vec::<Request>::new());
     assert!(!h.screen().contains(QUESTION), "{}", h.screen());
+}
+
+#[test]
+fn every_read_asked_for_is_counted_for_the_worker() {
+    let mut h = read_today();
+    let before = h.app.health_asked.load(Ordering::SeqCst);
+
+    h.run(vec![key(KeyCode::Char('r'))]).unwrap();
+
+    assert_eq!(h.app.health_asked.load(Ordering::SeqCst), before + 1);
 }

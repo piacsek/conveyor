@@ -258,18 +258,25 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   local start falls inside it still writes it, at the cost of reading that month whole once),
   else the period's start; a closed period's `created:<=` is rounded up to its UTC month's end
   once that month is closed. A reading `Found::whole` (not abandoned, not failed, no window over
-  the cap at a minute) writes every closed month it covered from its first second, events kept
-  by their own time, after one more whole search for `updated:>=<the reading's start>` is merged
-  in, since a pull request updated while the windows were read can move into a window already
-  read; that search failing writes nothing. The worker shows the reading (`News::Read`) before
-  that search and the writes (`Keep::write`), then sends `News::Kept`. A month also keeps, for
-  each kick in it, the pull request's first merge or push after it, even in a later month, so
-  "merged unchanged" reads the same from disk. Cached and live pull requests merge by number,
-  events deduplicated. A file names `VERSION`: bump it with any change to the health query or
-  its parser, since a file of another version is ignored, never mixed in. A file that does not
-  load is read again from GitHub; a write that fails is a no-op. `R` deletes the files of every
-  UTC month the period overlaps (`HealthCache::forget`, run by `main` before the request reaches
-  the worker). The demo has no cache.
+  the cap at a minute) writes every closed month it covered from its first second. The worker
+  shows the reading (`News::Read`) first, then `Keep::write` runs one more whole search for
+  `updated:>=<the reading's start less MOVED_MARGIN>` (5 minutes, for the search index's lag),
+  since a pull request updated while the windows were read can move into a window already read,
+  merges it in and writes, then the worker sends `News::Kept`. That search failing writes
+  nothing. The write is not cancelled by stepping to another period, only by quitting
+  (`health_latest` set to `None`) or a new request for the same key (`App::health_asked`, a
+  counter), so `r` and `R` never wait behind it; `R` goes through the health worker
+  (`HealthAsk::fresh`, `worker::reread_health`), which deletes the files of every UTC month the
+  period overlaps (`HealthCache::forget`) after any write in flight. A month file keeps the whole
+  timeline and the base of every pull request with an event in it, so a stay's end, a merge
+  after a kick and the add before a merge read the same from disk as live; a pull request read
+  from disk only is closed (`open` false), a live one gives its own state and base. A month
+  where an open pull request's add has no end yet, or its kick no merge or push after it, is
+  left to a later reading until it ended `SETTLE` (7 days) ago. Cached and live pull requests
+  merge by number, events deduplicated. A file names `VERSION`: bump it with any change to the
+  health query, its parser or what a file keeps, since a file of another version is ignored,
+  never mixed in. A file that does not load is read again from GitHub; a write that fails is a
+  no-op. The demo has no cache.
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)

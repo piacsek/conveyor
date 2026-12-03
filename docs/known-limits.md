@@ -88,7 +88,9 @@ still report one as must when it shows new impact.
   it enqueues an approved `BEHIND` pull request and, when GitHub refuses, ends naming GitHub's
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
 - **Merge queue health trusts the months it kept on disk**: a pull request deleted, or a
-  repository transferred, after its month was written still counts there until `R`; at a negative
+  repository transferred, after its month was written still counts there until `R`; a month
+  written 7 days after it ended keeps an open pull request's unended add or unfollowed kick as
+  it was, so a closed period read from disk misses what followed; at a negative
   UTC offset last year still asks GitHub, until 2 February, for the pull requests created before
   its end and updated since 1 January UTC
   (`src/sources/AGENTS.md`, "Merge queue health keeps ended UTC months on disk";

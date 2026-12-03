@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -109,6 +110,7 @@ impl App {
             },
         );
         self.mark_latest(&key);
+        self.health_asked.fetch_add(1, Ordering::SeqCst);
         Action::Health(key)
     }
 

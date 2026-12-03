@@ -1,5 +1,6 @@
 use std::io;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -88,11 +89,17 @@ impl Task for SyncTarget {
     }
 }
 
-impl Task for HealthKey {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealthAsk {
+    pub key: HealthKey,
+    pub fresh: bool,
+}
+
+impl Task for HealthAsk {
     const WORKER: &'static str = "health";
 
     fn crashed(self, failure: Failure) -> Input {
-        Input::Health(self, News::Read(Err(failure)))
+        Input::Health(self.key, News::Read(Err(failure)))
     }
 }
 
@@ -134,6 +141,20 @@ pub struct Pacing<'a> {
     pub now: &'a (dyn Fn() -> SystemTime + Sync),
     pub wait: &'a (dyn Fn(Duration) + Sync),
     pub cache: Option<&'a HealthCache>,
+    pub asked: &'a AtomicU64,
+}
+
+pub fn reread_health(
+    gh: &(impl Github + Sync),
+    key: HealthKey,
+    offset_secs: i32,
+    pacing: &Pacing,
+    report: &dyn Fn(Input),
+) -> Input {
+    if let Some(cache) = pacing.cache {
+        cache.forget(&key.repo, key.since, key.period.end(key.since, offset_secs));
+    }
+    read_health(gh, key, offset_secs, pacing, report)
 }
 
 pub fn read_health(
@@ -143,6 +164,7 @@ pub fn read_health(
     pacing: &Pacing,
     report: &dyn Fn(Input),
 ) -> Input {
+    let asked = pacing.asked.load(Ordering::SeqCst);
     let still_latest = || {
         pacing
             .latest
@@ -174,7 +196,18 @@ pub fn read_health(
             keep: Some(keep),
         })) => {
             report(Input::Health(key.clone(), News::Read(Ok(pulls))));
-            keep.write(gh, &pace);
+            let still_going = || match pacing.latest.lock().ok().and_then(|latest| latest.clone()) {
+                None => false,
+                Some(latest) if latest == key => pacing.asked.load(Ordering::SeqCst) == asked,
+                Some(_) => true,
+            };
+            keep.write(
+                gh,
+                &Pace {
+                    still_latest: &still_going,
+                    ..pace
+                },
+            );
             Input::Health(key.clone(), News::Kept)
         }
         Ok(None) => Input::Health(key.clone(), News::Abandoned),

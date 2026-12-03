@@ -58,17 +58,22 @@ Decided by the builder:
    and sorted, so a kick in a cached month and its merge in the live part still count as merged
    unchanged. A cached pull request's link is `https://github.com/<owner>/<repo>/pull/<N>`, as
    `model::builds` builds one; a live one keeps GitHub's.
-7. **The file** is `{"version": 2, "pulls": [{"number": N, "events": [{"kind": "kicked", "at":
-   "<RFC 3339>"}]}]}`. `VERSION` is bumped by hand with any change to the health query, its
-   parser or what a file keeps; a file of another version is ignored and read again from GitHub,
-   which rewrites it. Besides its own events, a month keeps, for each kick in it, the pull
-   request's first merge or push after the kick even when it falls in a later month, so "merged
-   unchanged" reads the same from disk as live (review round 2, `VERSION` 2).
+7. **The file** is `{"version": 3, "pulls": [{"number": N, "base": "main", "events": [{"kind":
+   "kicked", "at": "<RFC 3339>"}]}]}`. `VERSION` is bumped by hand with any change to the health
+   query, its parser or what a file keeps; a file of another version is ignored and read again
+   from GitHub, which rewrites it. A month keeps the whole timeline and the base of every pull
+   request with an event in it (review round 4, after #212 made the totals read a stay's end,
+   the merge after a kick and the add before a merge, any of which can fall in another month).
+   A pull request read only from disk is closed (`open` false): an add of a written month always
+   has its end (decision 12), so `open` only decides adds the live part reads, which carry their
+   own state.
 8. **`R`** shows `y/n: re-read <period> from GitHub, dropping its cached months?` in place of
-   the hint line, not dimmed, the keys first so a narrow popup never cuts them (review round 2); `y` deletes the files of
-   every UTC month the period overlaps and reads it (`Request::RereadHealth`), any other key
-   cancels and does nothing else. `R` does nothing while the period is reading, as `r`. The files
-   are deleted by `main` before the request reaches the health worker.
+   the hint line, not dimmed, the keys first so a narrow popup never cuts them (review round 2);
+   `y` deletes the files of every UTC month the period overlaps and reads it
+   (`Request::RereadHealth`), any other key cancels and does nothing else. `R` does nothing while
+   the period is reading, as `r`. The files are deleted by the health worker
+   (`worker::reread_health`), after any write in flight, so a write cannot put them back (review
+   round 4).
 9. **No cache** in the demo, or when neither an absolute `XDG_CACHE_HOME` nor an absolute
    `HOME` gives a base; an empty `XDG_CACHE_HOME` counts as unset.
 10. Accepted (from the issue): a pull request deleted, or a repository transferred, after its
@@ -76,7 +81,18 @@ Decided by the builder:
     hours of this January, so in January and on 1 February it still asks GitHub for those hours.
 11. **The reading shows before the months are written** (review round 2): the worker sends
    `News::Read` first, then runs the search for pull requests updated meanwhile and the writes
-   (`Keep::write`), and ends with `News::Kept`, which the app ignores.
+   (`Keep::write`), and ends with `News::Kept`, which the app ignores. The write is not stopped
+   by stepping to another period, only by quitting or by a new request for the same key
+   (`App::health_asked`, counted per request), so `r` never waits behind it (review round 4).
+12. **A month is written once it settled** (review round 4): while an open pull request's add in
+   it has no end yet, or its kick no merge or push after it, the month is left to a later reading,
+   since a closed period read wholly from disk would never see what followed. After `SETTLE`
+   (7 days past the month's end) it is written anyway, so one abandoned kicked pull request does
+   not stop every later month from being kept.
+13. **The search for pull requests updated meanwhile starts `MOVED_MARGIN` (5 minutes) before the
+   reading's start** (review round 4): GitHub's search index can lag an update by a minute or
+   so, so a pull request updated just before the reading began can be missing from both of the
+   windows it moved between.
 
 ## Design
 
@@ -119,6 +135,9 @@ flowchart LR
 | A window over 1,000 at a minute | none |
 | Every month of a closed period on disk | none, and no call |
 | Complete, but the search for pull requests updated meanwhile fails | none |
+| Complete, the user steps to another period during the write | as complete |
+| Complete, `r` or `R` on the same period, or quit, during the write | none |
+| Complete, an open pull request's add unended or kick unfollowed in a month | not that month, until 7 days after it ended |
 
 ### What it reads from outside conveyor
 
@@ -169,3 +188,6 @@ flowchart LR
   pull request created in a January still running → code
 - `review-loop` round 2 found that a month file dropped the merge after a kick when it fell in the
   next month, and that a whole reading waited for its second search before it showed → code
+- `review-loop` round 4, after #212 changed the totals, found that month files had to keep whole
+  timelines and bases, that a write could be cancelled by stepping away or race `R`, and that a
+  month could be written before a kick in it was followed → code

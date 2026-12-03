@@ -3,7 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use conveyor::model::health::{Event, EventKind, Pull};
+use conveyor::model::health::{EventKind, Pull};
 use conveyor::model::prs::parse_timestamp;
 use conveyor::sources::health_cache::{HealthCache, Month, root};
 
@@ -40,17 +40,11 @@ fn a_relative_or_empty_base_never_puts_the_cache_under_the_working_directory() {
 }
 
 #[test]
-fn a_month_keeps_only_its_own_events() {
+fn a_month_keeps_only_the_pull_requests_with_an_event_in_it() {
     let dir = tempfile::tempdir().unwrap();
     let cache = HealthCache::new(dir.path().to_path_buf());
     let pulls = vec![
-        pull(
-            7,
-            &[
-                (EventKind::Queued, "2027-01-31T23:59:59Z"),
-                (EventKind::Kicked, "2027-02-01T00:00:00Z"),
-            ],
-        ),
+        pull(7, &[(EventKind::Kicked, "2027-02-01T00:00:00Z")]),
         pull(8, &[(EventKind::Merged, "2027-03-01T00:00:00Z")]),
     ];
 
@@ -60,10 +54,6 @@ fn a_month_keeps_only_its_own_events() {
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].number, 7);
     assert_eq!(loaded[0].url, "https://github.com/acme/webapp/pull/7");
-    assert_eq!(
-        loaded[0].events,
-        vec![event(EventKind::Kicked, "2027-02-01T00:00:00Z")]
-    );
 }
 
 #[test]
@@ -87,6 +77,38 @@ fn every_kind_of_event_survives_the_disk() {
         "2027-02-01T00:00:06Z",
     ];
     let events: Vec<(EventKind, &str)> = kinds.into_iter().zip(stamps).collect();
+
+    cache.store("acme/webapp", february(), &[pull(7, &events)]);
+
+    let loaded = cache.load("acme/webapp", february()).unwrap();
+    assert_eq!(loaded[0], pull(7, &events));
+}
+
+#[test]
+fn a_month_keeps_the_base_of_each_pull_request_and_reads_it_as_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let mut queued = pull(7, &[(EventKind::Queued, "2027-02-03T00:00:00Z")]);
+    queued.base = "release".to_string();
+    queued.open = true;
+
+    cache.store("acme/webapp", february(), &[queued]);
+
+    let loaded = cache.load("acme/webapp", february()).unwrap();
+    assert_eq!(loaded[0].base, "release");
+    assert!(!loaded[0].open);
+}
+
+#[test]
+fn a_month_keeps_every_event_of_a_pull_request_with_one_in_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let events = [
+        (EventKind::Queued, "2027-01-31T23:00:00Z"),
+        (EventKind::Queued, "2027-02-27T23:00:00Z"),
+        (EventKind::LeftMerged, "2027-03-01T01:00:00Z"),
+        (EventKind::Merged, "2027-03-01T01:00:01Z"),
+    ];
 
     cache.store("acme/webapp", february(), &[pull(7, &events)]);
 
@@ -130,7 +152,7 @@ fn a_file_of_another_version_is_ignored() {
     let file = dir.path().join("acme/webapp/2027-02.json");
     let older = fs::read_to_string(&file)
         .unwrap()
-        .replace("\"version\":2", "\"version\":1");
+        .replace("\"version\":3", "\"version\":2");
     fs::write(&file, older).unwrap();
 
     assert_eq!(cache.load("acme/webapp", february()), None);
@@ -210,10 +232,6 @@ fn february() -> Month {
 
 fn time(at: &str) -> SystemTime {
     parse_timestamp(at).unwrap()
-}
-
-fn event(kind: EventKind, at: &str) -> Event {
-    health_event(time(at), kind)
 }
 
 fn pull(number: u64, events: &[(EventKind, &str)]) -> Pull {

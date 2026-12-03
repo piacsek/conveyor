@@ -1,8 +1,9 @@
-use conveyor::model::health::totals;
+use conveyor::model::health::{EventKind, Pull, totals};
 use serde_json::json;
 
 use crate::health_fake::Searches;
-use crate::health_months::{cache, read, time};
+use crate::health_months::{cache, month, read, time};
+use crate::support::health_event;
 
 #[test]
 fn a_kick_whose_merge_falls_in_the_next_month_counts_the_same_from_disk() {
@@ -46,7 +47,47 @@ fn kicked_then_merged() -> Searches {
                 {"__typename": "AddedToMergeQueueEvent", "createdAt": "2026-12-30T09:00:00Z"},
                 {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2026-12-30T10:00:00Z",
                     "reason": "FAILED_CHECKS"},
-                {"__typename": "MergedEvent", "createdAt": "2027-01-03T10:00:00Z"}
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-03T09:00:00Z"},
+                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-03T10:00:00Z",
+                    "reason": "MERGED"},
+                {"__typename": "MergedEvent", "createdAt": "2027-01-03T10:00:01Z"}
             ]}}]}}}))
     })
+}
+
+#[test]
+fn a_pull_request_read_live_takes_its_state_from_github() {
+    let (_dir, cache) = cache();
+    let mut queued = Pull {
+        number: 7,
+        events: vec![health_event(
+            time("2027-02-10T00:00:00Z"),
+            EventKind::Queued,
+        )],
+        ..Default::default()
+    };
+    queued.base = "main".to_string();
+    cache.store("acme/webapp", month("2027-02-10T00:00:00Z"), &[queued]);
+    let gh = Searches::new(|_, _| {
+        Ok(json!({"data": {"search": {"issueCount": 1,
+        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "nodes": [{"number": 7, "url": "https://github.com/acme/webapp/pull/7",
+            "baseRefName": "next", "state": "OPEN",
+            "timelineItems": {"nodes": [
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-03-02T09:00:00Z"}
+            ]}}]}}}))
+    });
+
+    let pulls = read(
+        &gh,
+        Some(&cache),
+        "2027-02-01T00:00:00Z",
+        None,
+        "2027-03-10T00:00:00Z",
+    )
+    .unwrap()
+    .unwrap();
+
+    assert!(pulls[0].open);
+    assert_eq!(pulls[0].base, "next");
 }

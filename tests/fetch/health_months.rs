@@ -206,7 +206,7 @@ fn a_period_starting_inside_an_ended_utc_month_reads_that_month_whole() {
     );
     assert_eq!(
         queries[1],
-        "repo:acme/webapp is:pr updated:>=2027-05-10T00:00:00+00:00"
+        "repo:acme/webapp is:pr updated:>=2027-05-09T23:55:00+00:00"
     );
     assert_eq!(
         cache
@@ -300,7 +300,7 @@ fn a_closed_period_ending_inside_a_utc_month_reads_that_month_whole() {
     );
     assert_eq!(
         queries[1],
-        "repo:acme/webapp is:pr updated:>=2027-01-15T08:00:00+00:00 created:<=2027-01-01T00:00:00+00:00"
+        "repo:acme/webapp is:pr updated:>=2027-01-15T07:55:00+00:00 created:<=2027-01-01T00:00:00+00:00"
     );
     assert_eq!(
         cache
@@ -347,7 +347,7 @@ fn a_closed_period_read_once_costs_no_call() {
 fn a_pull_request_updated_while_the_reading_runs_still_lands_in_its_month() {
     let (_dir, cache) = cache();
     let gh = Searches::new(|q, _| {
-        if q.contains("updated:>=2027-03-10T00:00:00+00:00") {
+        if q.contains("updated:>=2027-03-09T23:55:00+00:00") {
             Ok(events_page(&[(
                 7,
                 &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")],
@@ -377,7 +377,7 @@ fn a_pull_request_updated_while_the_reading_runs_still_lands_in_its_month() {
 fn a_failed_look_for_pull_requests_updated_meanwhile_writes_nothing() {
     let (_dir, cache) = cache();
     let gh = Searches::new(|q, _| {
-        if q.contains("updated:>=2027-03-10T00:00:00+00:00") {
+        if q.contains("updated:>=2027-03-09T23:55:00+00:00") {
             Err("HTTP 404".to_string().into())
         } else {
             Ok(events_page(&[(
@@ -502,7 +502,7 @@ fn a_file_of_another_version_is_read_again_and_rewritten() {
     let file = dir.path().join("acme/webapp/2027-02.json");
     let older = fs::read_to_string(&file)
         .unwrap()
-        .replace("\"version\":2", "\"version\":1");
+        .replace("\"version\":3", "\"version\":2");
     fs::write(&file, older).unwrap();
     let gh = answering(&[(7, &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")])]);
 
@@ -523,7 +523,7 @@ fn a_file_of_another_version_is_read_again_and_rewritten() {
     );
     assert_eq!(
         queries[1],
-        "repo:acme/webapp is:pr updated:>=2027-03-10T00:00:00+00:00"
+        "repo:acme/webapp is:pr updated:>=2027-03-09T23:55:00+00:00"
     );
     assert_eq!(
         cache

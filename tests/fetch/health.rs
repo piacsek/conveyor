@@ -281,7 +281,7 @@ fn the_reading_is_shown_before_the_worker_looks_for_pull_requests_updated_meanwh
     let shown_first = Arc::new(Mutex::new(None));
     let first = Arc::clone(&shown_first);
     let gh = Searches::new(move |q, _| {
-        if q.contains("updated:>=2027-01-15T08:00:00+00:00") {
+        if q.contains("updated:>=2027-01-15T07:55:00+00:00") {
             *first.lock().unwrap() = Some(seen.load(Ordering::SeqCst));
         }
         Ok(page(1, None, &[1]))
@@ -401,5 +401,6 @@ fn pacing<'a>(
         now: &|| at(NOW),
         wait: &no_wait,
         cache: None,
+        asked: Box::leak(Box::default()),
     }
 }

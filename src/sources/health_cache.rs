@@ -14,8 +14,10 @@ use crate::sources::failure::Failure;
 use crate::sources::github::Github;
 use crate::sources::health::{Pace, Progress, Search, fetch_health};
 
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const MARGIN: Duration = Duration::from_secs(24 * 3600);
+const MOVED_MARGIN: Duration = Duration::from_secs(5 * 60);
+const SETTLE: Duration = Duration::from_secs(7 * 24 * 3600);
 
 pub fn root(xdg_cache_home: Option<PathBuf>, home: &Path) -> Option<PathBuf> {
     let base = xdg_cache_home
@@ -83,6 +85,7 @@ struct File {
 #[derive(Serialize, Deserialize)]
 struct Entry {
     number: u64,
+    base: String,
     events: Vec<Stamp>,
 }
 
@@ -161,8 +164,9 @@ impl HealthCache {
                 Some(Pull {
                     number: entry.number,
                     url: link(repo, entry.number),
+                    base: entry.base,
+                    open: false,
                     events,
-                    ..Pull::default()
                 })
             })
             .collect()
@@ -174,19 +178,19 @@ impl HealthCache {
         };
         let pulls = pulls
             .iter()
-            .filter_map(|pull| {
-                let events: Vec<Stamp> = kept_in(month, &pull.events)
-                    .into_iter()
+            .filter(|pull| pull.events.iter().any(|event| month.holds(event.at)))
+            .map(|pull| Entry {
+                number: pull.number,
+                base: pull.base.clone(),
+                events: pull
+                    .events
+                    .iter()
                     .map(|event| Stamp {
                         kind: event.kind.into(),
                         at: DateTime::<Utc>::from(event.at)
                             .to_rfc3339_opts(SecondsFormat::AutoSi, true),
                     })
-                    .collect();
-                (!events.is_empty()).then_some(Entry {
-                    number: pull.number,
-                    events,
-                })
+                    .collect(),
             })
             .collect();
         let Ok(text) = serde_json::to_vec(&File {
@@ -232,29 +236,6 @@ impl HealthCache {
         };
         (plain(owner) && plain(name)).then(|| self.root.join(owner).join(name))
     }
-}
-
-fn kept_in(month: Month, events: &[Event]) -> Vec<&Event> {
-    let mut kept: Vec<&Event> = Vec::new();
-    for (i, event) in events.iter().enumerate() {
-        if !month.holds(event.at) {
-            continue;
-        }
-        kept.push(event);
-        if event.kind != EventKind::Kicked {
-            continue;
-        }
-        let next = events[i + 1..]
-            .iter()
-            .find(|after| matches!(after.kind, EventKind::Merged | EventKind::Pushed))
-            .filter(|after| !month.holds(after.at));
-        if let Some(next) = next
-            && !kept.contains(&next)
-        {
-            kept.push(next);
-        }
-    }
-    kept
 }
 
 fn link(repo: &str, number: u64) -> String {
@@ -352,21 +333,40 @@ impl Keep {
     pub fn write(self, gh: &(impl Github + Sync), pace: &Pace) {
         let moved = Search {
             repo: &self.repo,
-            since: self.since,
+            since: self.since - MOVED_MARGIN,
             until: self.until,
             now: (pace.now)(),
         };
         let Ok(Some(caught)) = fetch_health(gh, &moved, pace, &mut |_| {}) else {
             return;
         };
-        if !caught.whole {
+        if !caught.whole || !(pace.still_latest)() {
             return;
         }
         let read = merge(self.read, caught.pulls);
+        let now = (pace.now)();
         for month in self.months {
-            self.cache.store(&self.repo, month, &read);
+            if month.end() + SETTLE <= now || settled(month, &read) {
+                self.cache.store(&self.repo, month, &read);
+            }
         }
     }
+}
+
+fn settled(month: Month, pulls: &[Pull]) -> bool {
+    pulls.iter().filter(|pull| pull.open).all(|pull| {
+        pull.events.iter().enumerate().all(|(i, event)| {
+            let after = &pull.events[i + 1..];
+            !month.holds(event.at)
+                || match event.kind {
+                    EventKind::Queued => !after.is_empty(),
+                    EventKind::Kicked => after
+                        .iter()
+                        .any(|next| matches!(next.kind, EventKind::Merged | EventKind::Pushed)),
+                    _ => true,
+                }
+        })
+    })
 }
 
 fn merge(cached: Vec<Pull>, live: Vec<Pull>) -> Vec<Pull> {
@@ -375,6 +375,8 @@ fn merge(cached: Vec<Pull>, live: Vec<Pull>) -> Vec<Pull> {
         match pulls.get_mut(&pull.number) {
             Some(kept) => {
                 kept.url = pull.url;
+                kept.base = pull.base;
+                kept.open = pull.open;
                 for event in pull.events {
                     if !kept.events.contains(&event) {
                         kept.events.push(event);

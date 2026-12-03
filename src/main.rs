@@ -4,13 +4,14 @@ use std::io;
 use std::panic;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, HealthKey, Input, MergeTarget, Request, Rows, Stage, StatusTarget,
-    SyncTarget, UpdateTarget, run,
+    App, CheckoutTarget, Input, MergeTarget, Request, Rows, Stage, StatusTarget, SyncTarget,
+    UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -217,23 +218,24 @@ where
     let health_gh = gh();
     let health_latest = Arc::new(Mutex::new(None));
     let latest = Arc::clone(&health_latest);
+    let health_asked = Arc::new(AtomicU64::new(0));
+    let asked = Arc::clone(&health_asked);
     let rate_limit = Mutex::new(RateLimit::default());
-    let cache = (!demo).then(health_cache).flatten();
-    let health_cache = cache.clone();
-    let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
-        worker::read_health(
-            &health_gh,
-            key,
-            utc_offset_secs,
-            &worker::Pacing {
-                latest: &latest,
-                rate_limit: &rate_limit,
-                now: &SystemTime::now,
-                wait: &thread::sleep,
-                cache: health_cache.as_ref(),
-            },
-            report,
-        )
+    let health_cache = (!demo).then(health_cache).flatten();
+    let health = worker::spawn_reporting(tx.clone(), move |ask: worker::HealthAsk, report| {
+        let pacing = worker::Pacing {
+            latest: &latest,
+            rate_limit: &rate_limit,
+            now: &SystemTime::now,
+            wait: &thread::sleep,
+            cache: health_cache.as_ref(),
+            asked: &asked,
+        };
+        if ask.fresh {
+            worker::reread_health(&health_gh, ask.key, utc_offset_secs, &pacing, report)
+        } else {
+            worker::read_health(&health_gh, ask.key, utc_offset_secs, &pacing, report)
+        }
     });
     events::start(tx);
     let mut app = App::new(config);
@@ -241,6 +243,7 @@ where
     app.demo = demo;
     app.utc_offset_secs = utc_offset_secs;
     app.health_latest = health_latest;
+    app.health_asked = health_asked;
     let result = run(
         &mut terminal,
         &mut app,
@@ -286,20 +289,16 @@ where
                 let _ = reruns.send((repo, run_ids));
             }
             Request::Health(key) => {
-                let _ = health.send(key);
+                let _ = health.send(worker::HealthAsk { key, fresh: false });
             }
             Request::RereadHealth(key) => {
-                if let Some(cache) = &cache {
-                    cache.forget(
-                        &key.repo,
-                        key.since,
-                        key.period.end(key.since, utc_offset_secs),
-                    );
-                }
-                let _ = health.send(key);
+                let _ = health.send(worker::HealthAsk { key, fresh: true });
             }
         },
     );
+    if let Ok(mut latest) = app.health_latest.lock() {
+        *latest = None;
+    }
     ratatui::restore();
     log.line("conveyor quit");
     result
