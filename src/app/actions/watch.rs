@@ -164,7 +164,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32, update: UpdateMethod) ->
             Verdict::End("behind its base; update the branch".to_string(), true)
         }
         None if updatable_behind(pr) && watch.retries >= budget => {
-            Verdict::End(out_of_retries(budget), true)
+            Verdict::End(format!("behind its base; {}", out_of_retries(budget)), true)
         }
         None if updatable_behind(pr) => Verdict::Update,
         None if !ready => Verdict::Wait,

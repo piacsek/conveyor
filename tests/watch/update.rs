@@ -57,12 +57,12 @@ fn each_update_spends_a_retry() {
 
     assert_eq!(updates(&h).len(), 1);
     assert!(
-        footer(&h).contains("stopped watching #4821: no retries left after 1 try"),
+        footer(&h).contains("stopped watching #4821: behind its base; no retries left after 1 try"),
         "{}",
         footer(&h)
     );
     assert!(
-        h.screen().contains("! watch failed: no retries left a"),
+        h.screen().contains("! watch failed: behind its base"),
         "{}",
         h.screen()
     );
@@ -256,6 +256,25 @@ fn the_first_result_right_after_an_update_timed_out_sends_nothing_more() {
     .unwrap();
 
     assert_eq!(updates(&h).len(), 1);
+}
+
+#[test]
+fn with_retries_off_a_behind_watch_ends_naming_why() {
+    let mut config = Config::default();
+    config.prs.watch_retries = 0;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind()])]).unwrap();
+
+    assert!(updates(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains(
+            "stopped watching #4821: behind its base; retries are off (prs.watch_retries = 0)"
+        ),
+        "{}",
+        footer(&h)
+    );
 }
 
 fn merges(h: &crate::support::Harness) -> Vec<conveyor::app::MergeTarget> {
