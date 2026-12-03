@@ -59,6 +59,9 @@ Phase 90 is skipped on purpose; phase 89 is built in parallel.
    helper, not a second detection): a crash loop is health, not progress. Narrowing by counts
    instead (`available < min(ready, updated)`, round 1) said done while the last pod was still
    on its readiness probe and never showed a Recreate rolling out (review round 2).
+7. Not fixed here: a steady Deployment with an unready pod, a scale-up or unread pods reading
+   `rolling out N/N`, a template sha that cannot be read matching a pod's missing one, and a
+   broken image reading `rolling out 1/2` until the progress deadline (#188).
 
 ## Outcome
 
@@ -74,6 +77,8 @@ Phase 90 is skipped on purpose; phase 89 is built in parallel.
 - Review round 2: kubectl's `available < updated` came back whole, with the crash loop told
   apart by its pods; `updated` is capped at desired; the rule moved to `src/model/AGENTS.md`;
   the counts and the paused Deployment's missing hint went to `docs/known-limits.md`.
+- Review round 3 closed the loop at the owner's round limit with no must left; its should
+  findings are logged as #188, and `kind: feat` stays, as the issue sets it.
 - Tests: `tests/parse_deployed.rs` (fixtures: mid-rollout, done, generation not yet
   observed, a crash loop, old replicas still running, inside `minReadySeconds`, paused, the
   last pod still starting, a Recreate, a scale-down not yet observed),
@@ -87,3 +92,4 @@ Phase 90 is skipped on purpose; phase 89 is built in parallel.
 - `test-seam` The argocd e2e's kubectl shim answered a Deployment with no `updatedReplicas` or `readyReplicas`, which now reads as rolling out `0/1` and hid the `↓1` it waits for; only the full run with the ignored tests caught it, and the shim now answers a finished rollout → none
 - `api-shape` The issue's "fewer ready than desired" read a crash loop at the current template as a rollout and missed old pods still serving; review round 1 moved the rule to `kubectl rollout status`'s → code
 - `design` Round 1 told a crash loop from a rollout by the counts alone, which also hid the last pod of a rolling update and every Recreate; round 2 told them apart by the pods `health` already reads → code
+- `review-loop` Round 3 still found should-level gaps in telling a rollout from a health problem by status counts and pods; the loop closed at the owner's round limit and they went to #188 → backlog
