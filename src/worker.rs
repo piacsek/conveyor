@@ -5,12 +5,14 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use crate::app::{
-    CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget, UpdateTarget,
+    CheckoutTarget, HealthAsked, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget,
+    UpdateTarget,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
-use crate::sources::health::{Pace, RateLimit, Search, fetch_health};
+use crate::sources::health::{Pace, RateLimit, Search};
+use crate::sources::health_cache::{Cached, HealthCache, Keep, read_cached};
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -87,11 +89,17 @@ impl Task for SyncTarget {
     }
 }
 
-impl Task for HealthKey {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealthAsk {
+    pub key: HealthKey,
+    pub fresh: bool,
+}
+
+impl Task for HealthAsk {
     const WORKER: &'static str = "health";
 
     fn crashed(self, failure: Failure) -> Input {
-        Input::Health(self, News::Read(Err(failure)))
+        Input::Health(self.key, News::Read(Err(failure)))
     }
 }
 
@@ -132,6 +140,29 @@ pub struct Pacing<'a> {
     pub rate_limit: &'a Mutex<RateLimit>,
     pub now: &'a (dyn Fn() -> SystemTime + Sync),
     pub wait: &'a (dyn Fn(Duration) + Sync),
+    pub cache: Option<&'a HealthCache>,
+    pub asked: &'a HealthAsked,
+    pub write: &'a (dyn Fn(Writing) + Sync),
+}
+
+#[derive(Debug)]
+pub struct Writing {
+    key: HealthKey,
+    asked: u64,
+    keep: Keep,
+}
+
+pub fn reread_health(
+    gh: &(impl Github + Sync),
+    key: HealthKey,
+    offset_secs: i32,
+    pacing: &Pacing,
+    report: &dyn Fn(Input),
+) -> Input {
+    if let Some(cache) = pacing.cache {
+        cache.forget(&key.repo, key.since, key.period.end(key.since, offset_secs));
+    }
+    read_health(gh, key, offset_secs, pacing, report)
 }
 
 pub fn read_health(
@@ -141,30 +172,60 @@ pub fn read_health(
     pacing: &Pacing,
     report: &dyn Fn(Input),
 ) -> Input {
-    let result = fetch_health(
+    let asked = pacing.asked.count(&key);
+    let still_latest = || {
+        pacing
+            .latest
+            .lock()
+            .is_ok_and(|newest| newest.as_ref() == Some(&key))
+    };
+    let pace = Pace {
+        still_latest: &still_latest,
+        wait: pacing.wait,
+        now: pacing.now,
+        rate_limit: pacing.rate_limit,
+    };
+    let result = read_cached(
         gh,
+        pacing.cache,
         &Search {
             repo: &key.repo,
             since: key.since,
             until: key.until(offset_secs),
             now: (pacing.now)(),
         },
+        &pace,
+        &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
+    );
+    match result {
+        Ok(Some(Cached { pulls, keep })) => {
+            if let Some(keep) = keep {
+                (pacing.write)(Writing {
+                    key: key.clone(),
+                    asked,
+                    keep,
+                });
+            }
+            Input::Health(key, News::Read(Ok(pulls)))
+        }
+        Ok(None) => Input::Health(key, News::Abandoned),
+        Err(failure) => Input::Health(key, News::Read(Err(failure))),
+    }
+}
+
+pub fn write_health(gh: &(impl Github + Sync), writing: Writing, pacing: &Pacing) {
+    let Writing { key, asked, keep } = writing;
+    let still_going = || {
+        pacing.latest.lock().is_ok_and(|latest| latest.is_some())
+            && pacing.asked.count(&key) == asked
+    };
+    keep.write(
+        gh,
         &Pace {
-            still_latest: &|| {
-                pacing
-                    .latest
-                    .lock()
-                    .is_ok_and(|newest| newest.as_ref() == Some(&key))
-            },
+            still_latest: &still_going,
             wait: pacing.wait,
             now: pacing.now,
             rate_limit: pacing.rate_limit,
         },
-        &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
     );
-    match result {
-        Ok(Some(pulls)) => Input::Health(key, News::Read(Ok(pulls))),
-        Ok(None) => Input::Health(key, News::Abandoned),
-        Err(failure) => Input::Health(key, News::Read(Err(failure))),
-    }
 }

@@ -26,7 +26,7 @@ pub use actions::{
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
-pub use health::{HealthKey, HealthView, News, Reading};
+pub use health::{HealthAsked, HealthKey, HealthView, News, Reading};
 pub use jobs::{JobsState, LogState};
 pub use run::run;
 pub use stages::{
@@ -80,6 +80,7 @@ pub enum Action {
     K9s(K9sTarget),
     Sync(SyncTarget),
     Health(HealthKey),
+    RereadHealth(HealthKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +106,7 @@ pub enum Request {
     Checkout(CheckoutTarget),
     Sync(SyncTarget),
     Health(HealthKey),
+    RereadHealth(HealthKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -152,6 +154,7 @@ pub struct App {
     pub health: HashMap<HealthKey, Reading>,
     pub health_plot: u16,
     pub health_latest: Arc<Mutex<Option<HealthKey>>>,
+    pub health_asked: Arc<HealthAsked>,
     writes: Vec<Write>,
     watches: Vec<Watch>,
     outbox: Vec<Request>,
@@ -201,6 +204,7 @@ impl App {
             health: HashMap::new(),
             health_plot: 0,
             health_latest: Arc::default(),
+            health_asked: Arc::default(),
             writes: Vec::new(),
             watches: Vec::new(),
             outbox: Vec::new(),

@@ -56,10 +56,10 @@ tests/dead_code.rs no unused `pub` item
   never found and the real `gh` ran. Sockets are per test so parallel tests never share a
   server.
 - **A scratch `HOME` does not isolate the config or the log.** `XDG_CONFIG_HOME`,
-  `CONVEYOR_CONFIG`, `XDG_STATE_HOME` and `CONVEYOR_LOG` outrank `HOME` (and `CONVEYOR_DENYLIST`
+  `CONVEYOR_CONFIG`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `CONVEYOR_LOG` outrank `HOME` (and `CONVEYOR_DENYLIST`
   names the real denylist, so the `ship.sh` and `scrub-check.sh` tests remove it), and a shell that exports one made the e2e panes and `screenshots.sh` read the
   real config (real repo names on screen, three e2e failures that CI never saw). Both launch the
-  binary with `env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u CONVEYOR_LOG …`; any new launcher must do the same.
+  binary with `env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u XDG_CACHE_HOME -u CONVEYOR_LOG …`; any new launcher must do the same.
 - **`gh` shim tests share one process, so they race on fork.** `tests/github/` writes a
   shell script per test and spawns it; on Linux CI one test's `fs::write` was still open when
   another test's `Command` forked, the child inherited the fd and `exec` failed with

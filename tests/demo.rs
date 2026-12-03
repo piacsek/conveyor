@@ -519,7 +519,8 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
         &mut |_| {},
     )
     .unwrap()
-    .unwrap();
+    .unwrap()
+    .pulls;
 
     assert!(pulls.len() > 500, "{}", pulls.len());
     assert!(pulls.len() < 1000, "{}", pulls.len());
@@ -577,7 +578,8 @@ fn the_demo_has_a_whole_last_year_of_merge_queue_history() {
         &mut |step| calls = step.done,
     )
     .unwrap()
-    .unwrap();
+    .unwrap()
+    .pulls;
 
     let year = totals(&pulls, since, until);
     let january = totals(&pulls, since, since + Duration::from_secs(31 * 86_400));
@@ -637,7 +639,8 @@ fn the_demo_has_no_merge_queue_history_for_other_repositories() {
         &mut |_| {},
     )
     .unwrap()
-    .unwrap();
+    .unwrap()
+    .pulls;
 
     assert!(pulls.is_empty());
 }
