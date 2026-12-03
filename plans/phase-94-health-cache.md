@@ -36,14 +36,24 @@ Decided by the builder:
 3. **The first month is read whole when it is closed.** A period whose local start falls inside
    a closed UTC month (this year at UTC+2 starts at 22:00 on 31 December) searches from that
    month's first second, so the month is written and every later session reuses it. While the
-   first month is still open (today, this week inside one month, this month) the search starts at
-   the period's start as before, so those periods cost no more than today.
+   first month is still open (today, this week inside one month, this month at UTC or a negative
+   offset) the search starts at the period's start as before. A period whose start falls in the
+   month before (this month at a positive offset, this week across a month boundary) reads that
+   whole UTC month once, until it is on disk: the price of writing it (review round 1).
 4. **A closed period's `created:<=` bound is rounded up** to the end of the UTC month holding the
-   period's end, so its last month is read whole (at UTC+2 last year ends at 22:00 on 31 December).
+   period's end once that month is closed, so its last month is read whole (at UTC+2 last year
+   ends at 22:00 on 31 December). While that month still runs (at UTC-5 last year ends at 05:00
+   on 1 January) the bound stays the period's end, so the pull requests created this January are
+   not read (review round 1).
 5. **What a complete reading writes**: every closed month that starts at or after the search's
    start and ends at or before its `created:<=` bound, each file holding the events whose own
    time falls inside the month, per pull request number. Nothing is written by a reading that was
    abandoned, failed, or had a window over the cap at a minute (`Found::whole` false).
+   Before writing, one more search for `updated:>=<the reading's start>` (same bound) is merged
+   in: a pull request updated while the windows were read can move from an older window not yet
+   read into a newer one already read, and would otherwise be missing from a month written for
+   good. When that search fails, is abandoned or is not whole, nothing is written and the reading
+   is shown as it is (review round 1).
 6. **Cached and live pull requests merge by number**, their events deduplicated by time and kind
    and sorted, so a kick in a cached month and its merge in the live part still count as merged
    unchanged. A cached pull request's link is `https://github.com/<owner>/<repo>/pull/<N>`, as
@@ -89,7 +99,7 @@ flowchart LR
 | This version, parses | takes it, asks GitHub nothing for it | the period, sooner |
 | Another version | ignored, read from GitHub, rewritten | as missing |
 | Unreadable or not JSON | ignored, read from GitHub, rewritten (a write that fails is a no-op) | as missing |
-| Written for a month not yet closed | never: only closed months are written or read | — |
+| Written for a month not yet closed | never: only closed months are written or read | none |
 | Deleted by `R` | read whole from GitHub, written again | the period read again |
 
 ### States of a reading
@@ -101,14 +111,15 @@ flowchart LR
 | Failed (any failure, the rate limit's fifth wait included) | none |
 | A window over 1,000 at a minute | none |
 | Every month of a closed period on disk | none, and no call |
+| Complete, but the search for pull requests updated meanwhile fails | none |
 
 ### What it reads from outside conveyor
 
 | Thing read | Missing | Changed in between | Shared |
 | --- | --- | --- | --- |
-| `XDG_CACHE_HOME`, `HOME` | `~/.cache`; neither absolute: no cache, everything from GitHub | read at start only | — |
+| `XDG_CACHE_HOME`, `HOME` | `~/.cache`; neither absolute: no cache, everything from GitHub | read at start only | none |
 | A month file | read from GitHub | a file replaced while read is ignored if it no longer parses | two conveyors write the same complete month: the last write wins, both hold the same events |
-| The directory | created `0700`, files `0600`, since both name repositories | — | `conveyor` and `conveyor-dev` share it, same version or ignored |
+| The directory | created `0700`, files `0600`, since both name repositories | none | `conveyor` and `conveyor-dev` share it, same version or ignored |
 
 ### Drawn text
 
@@ -146,4 +157,6 @@ flowchart LR
 
 ## Hurdles
 
-- none recorded
+- `review-loop` round 1 found that a pull request moving between search windows mid-reading
+  would be missing from a month written for good, and that last year's rounded bound read every
+  pull request created in a January still running → code

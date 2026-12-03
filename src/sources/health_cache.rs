@@ -271,26 +271,60 @@ pub fn read_cached(
     } else {
         month.start()
     };
-    let until = search
-        .until
-        .map(|until| Month::of(until - Duration::from_secs(1)).end());
+    let until = search.until.map(|until| {
+        let last = Month::of(until - Duration::from_secs(1));
+        if closed(last) { last.end() } else { until }
+    });
     let live = Search {
         repo,
         since: from,
         until,
         now: search.now,
     };
-    let Some(found) = fetch_health(gh, &live, pace, progress)? else {
+    let mut last = Progress {
+        done: 0,
+        total: 0,
+        waiting: false,
+    };
+    let Some(found) = fetch_health(gh, &live, pace, &mut |step| {
+        last = step;
+        progress(step);
+    })?
+    else {
         return Ok(None);
     };
-    if found.whole {
-        let mut written = Month::of(from);
-        while closed(written) && until.is_none_or(|until| written.end() <= until) {
-            cache.store(repo, written, &found.pulls);
-            written = written.next();
-        }
+    let months: Vec<Month> =
+        std::iter::successors(Some(Month::of(from)), |month| Some(month.next()))
+            .take_while(|month| closed(*month) && until.is_none_or(|until| month.end() <= until))
+            .collect();
+    if !found.whole || months.is_empty() {
+        return Ok(Some(merge(pulls, found.pulls)));
     }
-    Ok(Some(merge(pulls, found.pulls)))
+    let moved = Search {
+        repo,
+        since: search.now,
+        until,
+        now: (pace.now)(),
+    };
+    let caught = fetch_health(gh, &moved, pace, &mut |step| {
+        progress(Progress {
+            done: last.done + step.done,
+            total: last.done + step.total,
+            waiting: step.waiting,
+        });
+    });
+    let read = merge(found.pulls, Vec::new());
+    let read = match caught {
+        Ok(Some(caught)) if caught.whole => {
+            let read = merge(read, caught.pulls);
+            for month in months {
+                cache.store(repo, month, &read);
+            }
+            read
+        }
+        _ => read,
+    };
+    Ok(Some(merge(pulls, read)))
 }
 
 fn merge(cached: Vec<Pull>, live: Vec<Pull>) -> Vec<Pull> {

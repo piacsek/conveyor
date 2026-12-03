@@ -90,7 +90,8 @@ still report one as must when it shows new impact.
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
 - **Merge queue health trusts the months it kept on disk**: a pull request deleted, or a
   repository transferred, after its month was written still counts there until `R`; at a negative
-  UTC offset last year still asks GitHub for the first hours of January until 2 February
+  UTC offset last year still asks GitHub, until 2 February, for the pull requests created before
+  its end and updated since 1 January UTC
   (`src/sources/AGENTS.md`, "Merge queue health keeps ended UTC months on disk";
   `plans/phase-94-health-cache.md`).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a

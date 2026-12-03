@@ -253,10 +253,13 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   repositories. `read_cached` takes, from the UTC month holding the period's start, each month
   that ended at least 24 hours before `now` and loads, up to the first gap, and asks
   `fetch_health` from there: the first month's own start when it is closed (so a period whose
-  local start falls inside it still writes it), else the period's start; a closed period's
-  `created:<=` is rounded up to its UTC month's end. A reading `Found::whole` (not abandoned, not
-  failed, no window over the cap at a minute) writes every closed month it covered from its
-  first second, events kept by their own time. Cached and live pull requests merge by number,
+  local start falls inside it still writes it, at the cost of reading that month whole once),
+  else the period's start; a closed period's `created:<=` is rounded up to its UTC month's end
+  once that month is closed. A reading `Found::whole` (not abandoned, not failed, no window over
+  the cap at a minute) writes every closed month it covered from its first second, events kept
+  by their own time, after one more whole search for `updated:>=<the reading's start>` is merged
+  in, since a pull request updated while the windows were read can move into a window already
+  read; that search failing writes nothing. Cached and live pull requests merge by number,
   events deduplicated. A file names `VERSION`: bump it with any change to the health query or
   its parser, since a file of another version is ignored, never mixed in. A file that does not
   load is read again from GitHub; a write that fails is a no-op. `R` deletes the files of every

@@ -194,7 +194,10 @@ fn a_period_starting_inside_an_ended_utc_month_reads_that_month_whole() {
 
     assert_eq!(
         gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00".to_string()]
+        vec![
+            "repo:acme/webapp is:pr updated:>=2027-03-01T00:00:00+00:00".to_string(),
+            "repo:acme/webapp is:pr updated:>=2027-05-10T00:00:00+00:00".to_string()
+        ]
     );
     assert_eq!(
         cache
@@ -278,7 +281,10 @@ fn a_closed_period_ending_inside_a_utc_month_reads_that_month_whole() {
 
     assert_eq!(
         gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2025-12-01T00:00:00+00:00 created:<=2027-01-01T00:00:00+00:00".to_string()]
+        vec![
+            "repo:acme/webapp is:pr updated:>=2025-12-01T00:00:00+00:00 created:<=2027-01-01T00:00:00+00:00".to_string(),
+            "repo:acme/webapp is:pr updated:>=2027-01-15T08:00:00+00:00 created:<=2027-01-01T00:00:00+00:00".to_string()
+        ]
     );
     assert_eq!(
         cache
@@ -319,6 +325,87 @@ fn a_closed_period_read_once_costs_no_call() {
 
     assert!(gh.queries().is_empty());
     assert_eq!(pulls.len(), 1);
+}
+
+#[test]
+fn a_pull_request_updated_while_the_reading_runs_still_lands_in_its_month() {
+    let (_dir, cache) = cache();
+    let gh = Searches::new(|q, _| {
+        if q.contains("updated:>=2027-03-10T00:00:00+00:00") {
+            Ok(events_page(&[(
+                7,
+                &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")],
+            )]))
+        } else {
+            Ok(events_page(&[]))
+        }
+    });
+
+    read(
+        &gh,
+        Some(&cache),
+        "2027-02-01T00:00:00Z",
+        None,
+        "2027-03-10T00:00:00Z",
+    )
+    .unwrap();
+
+    let february = cache
+        .load("acme/webapp", month("2027-02-10T00:00:00Z"))
+        .unwrap();
+    assert_eq!(february.len(), 1);
+    assert_eq!(february[0].number, 7);
+}
+
+#[test]
+fn a_failed_look_for_pull_requests_updated_meanwhile_writes_nothing() {
+    let (_dir, cache) = cache();
+    let gh = Searches::new(|q, _| {
+        if q.contains("updated:>=2027-03-10T00:00:00+00:00") {
+            Err("HTTP 404".to_string().into())
+        } else {
+            Ok(events_page(&[(
+                7,
+                &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")],
+            )]))
+        }
+    });
+
+    let pulls = read(
+        &gh,
+        Some(&cache),
+        "2027-02-01T00:00:00Z",
+        None,
+        "2027-03-10T00:00:00Z",
+    )
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(pulls.len(), 1);
+    assert_eq!(
+        cache.load("acme/webapp", month("2027-02-10T00:00:00Z")),
+        None
+    );
+}
+
+#[test]
+fn last_year_at_a_negative_offset_keeps_its_bound_while_january_runs() {
+    let (_dir, cache) = cache();
+    let gh = answering(&[]);
+
+    read(
+        &gh,
+        Some(&cache),
+        "2026-01-01T05:00:00Z",
+        Some("2027-01-01T05:00:00Z"),
+        "2027-01-20T12:00:00Z",
+    )
+    .unwrap();
+
+    assert_eq!(
+        gh.queries()[0],
+        "repo:acme/webapp is:pr updated:>=2026-01-01T00:00:00+00:00 created:<=2027-01-01T05:00:00+00:00"
+    );
 }
 
 #[test]
@@ -414,7 +501,10 @@ fn a_file_of_another_version_is_read_again_and_rewritten() {
 
     assert_eq!(
         gh.queries(),
-        vec!["repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00".to_string()]
+        vec![
+            "repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00".to_string(),
+            "repo:acme/webapp is:pr updated:>=2027-03-10T00:00:00+00:00".to_string()
+        ]
     );
     assert_eq!(
         cache
@@ -489,21 +579,23 @@ fn read_pacing(
 }
 
 fn answering(pulls: &'static [(u64, &'static [(&'static str, &'static str)])]) -> Searches {
-    Searches::new(move |_, _| {
-        let nodes: Vec<Value> = pulls
-            .iter()
-            .map(|(number, events)| {
-                let items: Vec<Value> = events
-                    .iter()
-                    .map(|(kind, at)| json!({"__typename": kind, "createdAt": at}))
-                    .collect();
-                json!({"number": number, "url": format!("https://github.com/acme/webapp/pull/{number}"),
+    Searches::new(move |_, _| Ok(events_page(pulls)))
+}
+
+fn events_page(pulls: &[(u64, &[(&str, &str)])]) -> Value {
+    let nodes: Vec<Value> = pulls
+        .iter()
+        .map(|(number, events)| {
+            let items: Vec<Value> = events
+                .iter()
+                .map(|(kind, at)| json!({"__typename": kind, "createdAt": at}))
+                .collect();
+            json!({"number": number, "url": format!("https://github.com/acme/webapp/pull/{number}"),
                     "timelineItems": {"nodes": items}})
-            })
-            .collect();
-        Ok(json!({"data": {"search": {"issueCount": nodes.len(),
-            "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": nodes}}}))
-    })
+        })
+        .collect();
+    json!({"data": {"search": {"issueCount": nodes.len(),
+            "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": nodes}}})
 }
 
 fn search(count: u64, after: Option<&str>, numbers: &[u64]) -> Value {
