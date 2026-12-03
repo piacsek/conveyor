@@ -69,18 +69,26 @@ pub struct Rollout {
 impl Rollout {
     pub fn rolling_out(&self, pods: &[Pod]) -> Option<(u64, u64)> {
         let template = sha_from_image(&self.image).ok();
-        let crashing = failing(pods).any(|pod| pod.sha == template);
+        let crashing = template.is_some() && failing(pods).any(|pod| pod.sha == template);
         let behind = self.observed_generation < self.generation
             || self.updated < self.desired
             || self.replicas > self.updated
             || (self.available < self.updated && !crashing);
-        let held = self.paused
+        let held = self.done()
+            || self.paused
             || self.stalled()
             || self
                 .conditions
                 .iter()
                 .any(|c| c.reason == "DeploymentPaused");
         (behind && !held).then_some((self.updated.min(self.desired), self.desired))
+    }
+
+    fn done(&self) -> bool {
+        self.observed_generation >= self.generation
+            && self.conditions.iter().any(|condition| {
+                condition.kind == "Progressing" && condition.reason == "NewReplicaSetAvailable"
+            })
     }
 
     fn stalled(&self) -> bool {

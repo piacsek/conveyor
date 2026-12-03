@@ -127,9 +127,12 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
 - **Rolling out is `kubectl rollout status`'s rule, minus a failing current-template pod**
   (#182): `Rollout::rolling_out(&pods)` is true while the generation is unobserved,
   `updated < desired`, `status.replicas > updated` or `available < updated`, except that the
-  last is excused by a live pod of the template's sha that `health` flags as stuck (the shared
-  `failing`), since a crash loop is health, not progress. A stalled or paused Deployment is not
-  rolling out. Why it is not the issue's ready count: Decided in
+  last is excused by a live pod whose sha is the template's, read from both images (`None`
+  never matches), that `health` flags as stuck (the shared `failing`), since a crash loop is
+  health, not progress. A stalled or paused Deployment is not rolling out, and neither is one
+  whose generation is observed and whose `Progressing` reason is `NewReplicaSetAvailable` (#188):
+  the controller sets that reason when a rollout completes and leaves it through scale-ups and
+  pods turning unready, which then read as health, not progress, pods read or not. Why it is not the issue's ready count: Decided in
   `plans/phase-92-rollout-progress.md`.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.

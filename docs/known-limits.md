@@ -71,4 +71,6 @@ still report one as must when it shows new impact.
 - **A rollout's counts can read `rolling out 4/4`**, while old pods drain, pods sit inside
   `minReadySeconds` or the generation is unobserved, and a Deployment paused mid-rollout shows
   its sha's marker with no paused hint: the marker is updated over desired, kept short on
-  purpose (`plans/phase-92-rollout-progress.md`).
+  purpose (`plans/phase-92-rollout-progress.md`). A rollout of a broken image reads
+  `rolling out 1/2` while its first new pod crash-loops, until `progressDeadlineSeconds` passes
+  and it reads stalled (#188).
