@@ -87,6 +87,13 @@ pub fn fetch_jobs(
     Ok(crate::model::jobs::parse_jobs(&value))
 }
 
+pub fn awaits_reviewers(gh: &impl Github, repo: &str, run_id: u64) -> Result<bool, Failure> {
+    let value = gh.rest(&format!(
+        "repos/{repo}/actions/runs/{run_id}/pending_deployments"
+    ))?;
+    Ok(crate::model::prs::awaits_reviewers(&value))
+}
+
 /// How many lines of the failed step's log the details pane keeps.
 pub const LOG_TAIL: usize = 40;
 

@@ -5,7 +5,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use crate::app::{
-    CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget, UpdateTarget,
+    ApprovalTarget, CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget,
+    UpdateTarget,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
@@ -44,6 +45,14 @@ impl Task for (String, Vec<u64>) {
                 .map(|run_id| (run_id, Err(failure.clone())))
                 .collect(),
         )
+    }
+}
+
+impl Task for ApprovalTarget {
+    const WORKER: &'static str = "approval";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::Approval(self, Err(failure))
     }
 }
 

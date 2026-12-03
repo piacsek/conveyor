@@ -71,6 +71,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   Many workflows run on main (`issue_comment` bots, per-app deploys), so the build workflow is
   per-repo config (default `CI/CD`).
 - Jobs (`repos/{r}/actions/runs/{id}/jobs?per_page=100`, `fetch::fetch_jobs`): see `src/app/AGENTS.md`; the parsing is in `src/model/AGENTS.md`.
+- Pending deployments (`repos/{r}/actions/runs/{id}/pending_deployments`, `fetch::awaits_reviewers`,
+  #170): true when some pending environment lists `reviewers`; the watch asks it, see `src/app/AGENTS.md`.
 - **Deployed**: `kubectl --context C -n NS get deploy D -o json --request-timeout=10s`
   per `[[repo.deploy.env]]` (the image is `.spec.template.spec.containers[0].image`); verified live 2026-09-10: the tag is the bare 40-hex commit sha
   (a GitOps image updater writes it; preview deployments use `<label>-<sha>`, which

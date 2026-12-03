@@ -5,7 +5,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
 use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
-    CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
+    Check, CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision,
+    StatusChange,
 };
 use crate::sources::failure::FailureKind;
 
@@ -26,6 +27,12 @@ impl WatchTarget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalTarget {
+    pub repo: String,
+    pub run_id: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Watch {
     pub target: WatchTarget,
     pub tab: usize,
@@ -35,10 +42,12 @@ pub struct Watch {
     ask_at: SystemTime,
     seen: Option<Event>,
     wrote: bool,
+    approvals: Vec<(u64, Option<bool>)>,
 }
 
 enum Verdict {
     Wait,
+    Ask(Vec<u64>),
     Rerun(Vec<u64>),
     Merge {
         node_id: String,
@@ -77,7 +86,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
                 || checks.iter().any(|check| {
                     check.conclusion == CheckConclusion::Failure
                         && check.run_id.is_some()
-                        && (!(check.run_finished || check.run_waits_for_approval)
+                        && (!(check.run_finished || check.run_held_by.is_some())
                             || check.newer_run_working)
                 }) =>
         {
@@ -85,10 +94,8 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         }
         PrState::Open if pr.checks == CheckState::Failure || has(CheckConclusion::Failure) => {
             let runs = pr.rerunnable_beside_approvals();
-            if let (true, Some(waiting)) = (runs.is_empty(), held_by_approval(pr)) {
-                Verdict::End(format!("{waiting} waits for an approval"), true)
-            } else if runs.is_empty() {
-                Verdict::End("a failing check cannot be rerun".to_string(), true)
+            if runs.is_empty() {
+                held(watch, checks)
             } else if watch.retries >= budget {
                 Verdict::End(out_of_retries(budget), true)
             } else {
@@ -99,19 +106,32 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
     }
 }
 
-fn held_by_approval(pr: &PullRequest) -> Option<&str> {
-    let checks = &pr.checks_detail;
-    checks
+fn held(watch: &Watch, checks: &[Check]) -> Verdict {
+    let held: Option<Vec<(u64, &str)>> = checks
         .iter()
-        .filter(|check| {
-            check.conclusion == CheckConclusion::Failure && check.run_waits_for_approval
-        })
-        .find_map(|failed| {
-            checks
-                .iter()
-                .find(|check| check.waits_for_approval && check.run_id == failed.run_id)
-        })
-        .map(|check| check.name.as_str())
+        .filter(|check| check.conclusion == CheckConclusion::Failure)
+        .map(|check| Some((check.run_id?, check.run_held_by.as_deref()?)))
+        .collect();
+    let Some(held) = held.filter(|held| !held.is_empty()) else {
+        return Verdict::End("a failing check cannot be rerun".to_string(), true);
+    };
+    if let Some((_, job)) = held
+        .iter()
+        .find(|(run, _)| watch.approvals.contains(&(*run, Some(true))))
+    {
+        return Verdict::End(format!("{job} waits for an approval"), true);
+    }
+    let mut unasked: Vec<u64> = Vec::new();
+    for (run, _) in held {
+        if !watch.approvals.iter().any(|(asked, _)| *asked == run) && !unasked.contains(&run) {
+            unasked.push(run);
+        }
+    }
+    if unasked.is_empty() {
+        Verdict::Wait
+    } else {
+        Verdict::Ask(unasked)
+    }
 }
 
 fn mergeable(pr: &PullRequest) -> bool {
@@ -233,6 +253,7 @@ impl App {
             ask_at: self.now + self.refresh_interval(),
             seen,
             wrote: false,
+            approvals: Vec::new(),
         });
         enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
     }
@@ -297,6 +318,7 @@ impl App {
         for (key, verdict) in verdicts {
             match verdict {
                 Verdict::Wait => {}
+                Verdict::Ask(run_ids) => self.ask_approvals(key, run_ids),
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
                 Verdict::Merge {
                     node_id,
@@ -305,6 +327,48 @@ impl App {
                 } => self.watch_merge(key, node_id, queue, paid),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
             }
+        }
+    }
+
+    fn ask_approvals(&mut self, key: u64, run_ids: Vec<u64>) {
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        for run_id in run_ids {
+            watch.approvals.push((run_id, None));
+            self.outbox.push(Request::Approval(ApprovalTarget {
+                repo: watch.target.repo.clone(),
+                run_id,
+            }));
+        }
+    }
+
+    pub(in crate::app) fn receive_approval(
+        &mut self,
+        target: &ApprovalTarget,
+        result: &Result<bool, crate::sources::failure::Failure>,
+    ) {
+        let (repo, run_id) = (target.repo.as_str(), target.run_id);
+        let reviewers = *result.as_ref().unwrap_or(&false);
+        let mut tabs: Vec<usize> = Vec::new();
+        for watch in &mut self.watches {
+            if watch.target.repo != repo {
+                continue;
+            }
+            for (asked, answer) in &mut watch.approvals {
+                if *asked == run_id && answer.is_none() {
+                    *answer = Some(reviewers);
+                    tabs.push(watch.tab);
+                }
+            }
+        }
+        tabs.dedup();
+        for tab in tabs {
+            self.judge_watches(tab);
         }
     }
 

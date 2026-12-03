@@ -32,7 +32,7 @@ pub(super) use sync::sync_offer;
 pub use update::UpdateTarget;
 pub(super) use update::conflicts;
 pub(super) use watch::watch_offer;
-pub use watch::{Watch, WatchTarget};
+pub use watch::{ApprovalTarget, Watch, WatchTarget};
 pub use writes::{Write, WriteKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -21,8 +21,8 @@ mod run;
 mod stages;
 
 pub use actions::{
-    CheckoutTarget, Choice, Failure, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
-    StatusTarget, SyncTarget, UpdateTarget, Watch, WatchTarget, Write, WriteKind,
+    ApprovalTarget, CheckoutTarget, Choice, Failure, K9sTarget, Menu, MergeTarget, Offer, Pending,
+    Rerun, StatusTarget, SyncTarget, UpdateTarget, Watch, WatchTarget, Write, WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
@@ -50,6 +50,10 @@ pub enum Input {
     StatusChanged(StatusTarget, Result<(), crate::sources::failure::Failure>),
     CheckedOut(CheckoutTarget, Result<(), crate::sources::failure::Failure>),
     Synced(SyncTarget, Result<(), crate::sources::failure::Failure>),
+    Approval(
+        ApprovalTarget,
+        Result<bool, crate::sources::failure::Failure>,
+    ),
     Health(HealthKey, News),
     Tick(SystemTime),
     Resize,
@@ -104,6 +108,7 @@ pub enum Request {
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
     Sync(SyncTarget),
+    Approval(ApprovalTarget),
     Health(HealthKey),
 }
 

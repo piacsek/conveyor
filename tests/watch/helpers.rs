@@ -28,7 +28,7 @@ pub fn waiting_for_approval(name: &str, run_id: u64) -> Check {
         conclusion: CheckConclusion::Pending,
         run_id: Some(run_id),
         waits_for_approval: true,
-        run_waits_for_approval: true,
+        run_held_by: Some(name.to_string()),
         ..Check::default()
     }
 }

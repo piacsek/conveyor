@@ -501,10 +501,22 @@ fn a_run_open_only_for_an_approval_says_so() {
         check_run("preview", "REQUESTED", "null", 7, 90, RUNNING),
     ]);
 
-    assert!(pr.checks_detail[0].run_waits_for_approval);
-    assert!(!pr.checks_detail[2].run_waits_for_approval);
-    assert!(!pr.checks_detail[5].run_waits_for_approval);
+    assert_eq!(pr.checks_detail[0].run_held_by.as_deref(), Some("deploy"));
+    assert!(pr.checks_detail[2].run_held_by.is_none());
+    assert!(pr.checks_detail[5].run_held_by.is_none());
     assert!(pr.rerunnable_runs().is_empty());
+}
+
+#[test]
+fn a_held_run_names_its_waiting_job_even_when_a_newer_run_hides_it() {
+    let pr = with_checks(&[
+        ci_check("test", "COMPLETED", FAILED, 1, 70, RUNNING),
+        ci_check("deploy", "WAITING", "null", 2, 70, RUNNING),
+        ci_check("deploy", "COMPLETED", PASSED, 3, 80, PASSED),
+    ]);
+
+    assert_eq!(pr.checks_detail[0].run_held_by.as_deref(), Some("deploy"));
+    assert_eq!(pr.checks_detail.len(), 2);
 }
 
 #[test]
@@ -535,7 +547,7 @@ fn a_run_is_not_approval_only_when_checks_were_cut() {
         ci_check("build", "WAITING", "null", 4, 80, RUNNING),
     ));
 
-    assert!(!pr.checks_detail[0].run_waits_for_approval);
+    assert!(pr.checks_detail[0].run_held_by.is_none());
     assert!(pr.checks_detail[2].newer_run_working);
 }
 

@@ -1,0 +1,15 @@
+[
+  {
+    "environment": {
+      "id": 161088069,
+      "node_id": "MDExOkVudmlyb25tZW50MTYxMDg4MDY5",
+      "name": "staging",
+      "url": "https://api.github.com/repos/acme/webapp/environments/staging",
+      "html_url": "https://github.com/acme/webapp/deployments/activity_log?environments_filter=staging"
+    },
+    "wait_timer": 30,
+    "wait_timer_started_at": "2026-11-23T22:00:40Z",
+    "current_user_can_approve": false,
+    "reviewers": []
+  }
+]

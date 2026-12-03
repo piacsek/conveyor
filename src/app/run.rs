@@ -79,6 +79,7 @@ where
                 }
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
+            Input::Approval(target, result) => app.receive_approval(&target, &result),
             Input::Synced(target, result) => {
                 if let Some((stage, tab)) = app.receive_sync(&target, &result) {
                     if tab == app.stage(stage).active_tab() {

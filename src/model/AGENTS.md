@@ -31,6 +31,12 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   after its replacement passed. `prs::overall` reads the deduplicated checks: any failure, else
   any pending, else any unknown, else success; the rollup only answers when there are no
   contexts. The card can therefore read `✓` while GitHub's page still shows a red cross.
+  **A run held by a `WAITING` job is not running, for the watch only** (#170). `WAITING` is an
+  environment's approval, wait timer or custom rule; `REQUESTED` is not one. A failed check's
+  `run_held_by` names the waiting job when every unfinished check of its run, read from the raw
+  nodes (dedup can hide it), is `WAITING`; `newer_run_working` is `newer_run_running` without
+  such runs. Neither is set while the last page of checks still says `hasNextPage`, since an
+  unread page may hold a running job. `f` reads `run_finished` and `newer_run_running` only.
   **Each check line carries its time.** `CheckRun.startedAt`/`completedAt` feed `Check::took`:
   finished checks show how long they took, running ones the time since they started (redrawn
   on every tick). A check with no `startedAt`, a `StatusContext` (no timing in the schema) and

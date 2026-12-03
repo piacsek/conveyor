@@ -88,28 +88,39 @@ from their fragment.
   (`docs/known-limits.md`).
 
 - A watch held by an approval (#170, fragment `fix-170-watch-approval.md`, `kind: fix`): a
-  check run whose `status` is `WAITING` (a job waiting for an environment approval) no longer
-  counts as running for the watch's verdict, nor does a run whose only unfinished checks are
-  such checks (`Check::waits_for_approval`, `Check::run_waits_for_approval`), nor a newer run
-  of the same workflow open only for one (`Check::newer_run_working`). GitHub refuses to rerun
-  a run that has not completed, so the watch reruns finished runs only and ends, naming the
-  waiting check, when the failures left sit in runs held by an approval. `REQUESTED` is a short
-  state before the queue and stays running. A run is approval-only only when every page of
-  checks was read. The card still draws the check as pending, and `f` is unchanged. No bounded
-  wait. The states:
+  check run whose `status` is `WAITING` (an environment approval, a wait timer or a custom
+  protection rule) no longer counts as running for the watch's verdict, nor does a run whose
+  only unfinished checks are such checks (`Check::waits_for_approval`, `Check::run_held_by`, the
+  name of its waiting job, read from the raw nodes), nor a newer run of the same workflow open
+  only for one (`Check::newer_run_working`). GitHub refuses to rerun a run that has not
+  completed, so the watch reruns finished runs only. When every failure left sits in a held run,
+  it asks `repos/<owner>/<repo>/actions/runs/<run>/pending_deployments` once per held run
+  (`Request::Approval`) and ends, naming the waiting job, only when a pending environment lists
+  reviewers; a timer, no reviewers or a failed call keep it waiting, as before this change.
+  `REQUESTED` is a short state before the queue and stays running. A run is held only when
+  every page of checks was read. The card still draws the check as pending, and `f` is
+  unchanged. No bounded wait. The states:
 
   | Check states on a result of the watch's tab | What the watch does | Test |
   | --- | --- | --- |
   | A failed check, and a check `WAITING` in another run | reruns the failed run | `a_failed_check_beside_a_job_waiting_for_an_approval_is_rerun` |
-  | A failed check in a run held open only by `WAITING` checks, and a failed check in a finished run | reruns the finished run only | `only_the_finished_run_is_rerun_beside_one_held_by_an_approval` |
-  | The only failed checks sit in runs held open only by `WAITING` checks | ends with a mark: `<check> waits for an approval` | `a_failure_held_only_by_an_approval_ends_the_watch_naming_it` |
+  | A failed check in a held run, and a failed check in a finished run | reruns the finished run only | `only_the_finished_run_is_rerun_beside_one_held_by_an_approval` |
+  | Every failure left sits in held runs, not asked yet | asks `pending_deployments` once per held run, waits | `a_failure_held_by_a_waiting_job_asks_github_what_it_waits_for` |
+  | The same, a pending environment lists reviewers | ends with a mark: `<job> waits for an approval` | `a_failure_held_by_an_approval_ends_the_watch_naming_the_job` |
+  | The same, no environment lists reviewers (a wait timer, a custom rule) | keeps waiting, asks no more | `a_failure_held_by_a_wait_timer_keeps_waiting` |
+  | The same, the call fails | keeps waiting, asks no more | `a_failed_question_about_a_waiting_job_keeps_waiting` |
+  | A failure in a held run, and a failure that can never be rerun (a status, another app) | ends with a mark: `a failing check cannot be rerun` | `a_failure_with_no_run_beside_a_held_one_cannot_be_rerun` |
   | A failed check whose run also has a `QUEUED`, `IN_PROGRESS`, `PENDING` or `REQUESTED` check | waits, as before | `a_failed_check_whose_run_has_not_concluded_yet_is_waited_for` |
   | A check `QUEUED`, `IN_PROGRESS`, `PENDING` or `REQUESTED` beside a failure, or no contexts and a `PENDING` rollup | waits, as before | `the_watch_waits_while_a_check_still_runs` |
-  | A failed check of an older finished run, a newer run of its workflow open only for an approval | reruns the older run | `a_newer_run_waiting_only_for_an_approval_does_not_hold_an_older_failure` |
+  | A failed check of an older finished run, a newer run of its workflow open only for a `WAITING` job | reruns the older run | `a_newer_run_waiting_only_for_an_approval_does_not_hold_an_older_failure` |
   | A failed check under a newer run of its workflow still running otherwise | waits, as before | `a_failed_check_under_a_newer_run_still_running_is_waited_for` |
   | Every other check green, one `WAITING` | settles as if green: waits while `mergeStateStatus` is `BLOCKED` (a required check, `docs/known-limits.md`), merges when GitHub says it can | `a_job_waiting_for_an_approval_that_is_not_required_does_not_hold_the_merge` |
-  | Checks cut at `MAX_CHECK_PAGES` (`hasNextPage` still true) | no run is approval-only: a held run counts as running | `a_run_is_not_approval_only_when_checks_were_cut` |
+  | Checks cut at `MAX_CHECK_PAGES` (`hasNextPage` still true) | no run is held: a held run counts as running | covered by parsing only: `a_run_is_not_approval_only_when_checks_were_cut` |
 
-  Parsing, in `tests/parse_prs.rs`: `a_check_waiting_for_an_approval_says_so`,
-  `a_run_open_only_for_an_approval_says_so`, `a_newer_run_open_only_for_an_approval_is_not_working`
-  and `a_run_is_not_approval_only_when_checks_were_cut`.
+  Watch tests are in `tests/watch/approval.rs`. Parsing, in `tests/parse_prs.rs`:
+  `a_check_waiting_for_an_approval_says_so`, `a_run_open_only_for_an_approval_says_so`,
+  `a_held_run_names_its_waiting_job_even_when_a_newer_run_hides_it`,
+  `a_newer_run_open_only_for_an_approval_is_not_working` and
+  `a_run_is_not_approval_only_when_checks_were_cut`. The reply of `pending_deployments`, in
+  `tests/fetch/runs.rs`, from `tests/fixtures/pending-deployments-*.json` (GitHub's documented
+  shape, invented `acme` data: no capture of a held run was at hand).

@@ -1,0 +1,24 @@
+[
+  {
+    "environment": {
+      "id": 161088068,
+      "node_id": "MDExOkVudmlyb25tZW50MTYxMDg4MDY4",
+      "name": "production",
+      "url": "https://api.github.com/repos/acme/webapp/environments/production",
+      "html_url": "https://github.com/acme/webapp/deployments/activity_log?environments_filter=production"
+    },
+    "wait_timer": 0,
+    "wait_timer_started_at": "2026-11-23T22:00:40Z",
+    "current_user_can_approve": true,
+    "reviewers": [
+      {
+        "type": "Team",
+        "reviewer": {
+          "id": 1,
+          "name": "Release managers",
+          "slug": "release-managers"
+        }
+      }
+    ]
+  }
+]

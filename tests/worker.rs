@@ -2,7 +2,9 @@ use std::io;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use conveyor::app::{CheckoutTarget, Input, MergeTarget, StatusTarget, UpdateTarget};
+use conveyor::app::{
+    ApprovalTarget, CheckoutTarget, Input, MergeTarget, StatusTarget, UpdateTarget,
+};
 use conveyor::config::UpdateMethod;
 use conveyor::model::prs::{BranchUpdate, PullRequest, StatusChange};
 use conveyor::sources::failure::{Failure, FailureKind};
@@ -116,6 +118,29 @@ fn a_crashed_log_fetch_fails_that_job_and_the_next_log_loads() {
 
     assert_eq!(next(&inputs), Input::Log(10, Err(crashed("boom"))));
     assert_eq!(next(&inputs), Input::Log(11, Ok(vec!["ok".to_string()])));
+}
+
+#[test]
+fn a_crashed_question_about_a_waiting_job_fails_that_run_and_the_next_one_is_asked() {
+    let (inputs_tx, inputs) = mpsc::channel();
+    let requests = worker::spawn(inputs_tx, |target: ApprovalTarget| {
+        if target.run_id == 70 {
+            panic!("boom");
+        }
+        Input::Approval(target, Ok(true))
+    });
+
+    requests.send(approval_target(70)).unwrap();
+    requests.send(approval_target(80)).unwrap();
+
+    assert_eq!(
+        next(&inputs),
+        Input::Approval(approval_target(70), Err(crashed("boom")))
+    );
+    assert_eq!(
+        next(&inputs),
+        Input::Approval(approval_target(80), Ok(true))
+    );
 }
 
 #[test]
@@ -296,6 +321,13 @@ const WAIT: Duration = Duration::from_secs(5);
 
 fn next(inputs: &mpsc::Receiver<io::Result<Input>>) -> Input {
     inputs.recv_timeout(WAIT).unwrap().unwrap()
+}
+
+fn approval_target(run_id: u64) -> ApprovalTarget {
+    ApprovalTarget {
+        repo: "acme/webapp".to_string(),
+        run_id,
+    }
 }
 
 fn crashed(message: &str) -> Failure {

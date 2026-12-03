@@ -35,7 +35,7 @@ pub struct Check {
     pub run_finished: bool,
     pub newer_run_running: bool,
     pub waits_for_approval: bool,
-    pub run_waits_for_approval: bool,
+    pub run_held_by: Option<String>,
     pub newer_run_working: bool,
 }
 
@@ -338,10 +338,10 @@ fn overall(checks: &[Check]) -> Option<CheckState> {
 fn newest_checks(nodes: &[serde_json::Value], whole: bool) -> Vec<Check> {
     let newest_runs = newest_runs(nodes);
     let running_runs = running_runs(nodes);
-    let held = |run: u64| whole && waits_only_for_approval(nodes, run);
+    let held = |run: u64| held_by(nodes, run).filter(|_| whole);
     let working_runs: Vec<((String, String), u64)> = running_runs
         .iter()
-        .filter(|(_, run)| !held(*run))
+        .filter(|(_, run)| held(*run).is_none())
         .cloned()
         .collect();
     let mut newest: Vec<(CheckKey, u64, Check)> = Vec::new();
@@ -358,7 +358,7 @@ fn newest_checks(nodes: &[serde_json::Value], whole: bool) -> Vec<Check> {
             .is_some_and(|v| !v.is_null());
         check.newer_run_running = newer_run_in(node, &key, &running_runs);
         check.newer_run_working = newer_run_in(node, &key, &working_runs);
-        check.run_waits_for_approval = !check.run_finished && run_id(node).is_some_and(held);
+        check.run_held_by = run_id(node).filter(|_| !check.run_finished).and_then(held);
         let id = node.get("databaseId").and_then(|v| v.as_u64()).unwrap_or(0);
         match newest.iter_mut().find(|(kept, _, _)| *kept == key) {
             Some(kept) if id > kept.1 => *kept = (key, id, check),
@@ -374,14 +374,33 @@ fn run_id(node: &serde_json::Value) -> Option<u64> {
         .and_then(|v| v.as_u64())
 }
 
-fn waits_only_for_approval(nodes: &[serde_json::Value], run: u64) -> bool {
-    let open: Vec<Option<&str>> = nodes
+pub fn awaits_reviewers(pending: &serde_json::Value) -> bool {
+    pending.as_array().is_some_and(|environments| {
+        environments.iter().any(|environment| {
+            environment
+                .get("reviewers")
+                .and_then(|v| v.as_array())
+                .is_some_and(|reviewers| !reviewers.is_empty())
+        })
+    })
+}
+
+fn held_by(nodes: &[serde_json::Value], run: u64) -> Option<String> {
+    let open: Vec<(Option<&str>, Option<&str>)> = nodes
         .iter()
         .filter(|node| run_id(node) == Some(run))
-        .map(|node| node.get("status").and_then(|v| v.as_str()))
-        .filter(|status| *status != Some("COMPLETED"))
+        .map(|node| {
+            (
+                node.get("status").and_then(|v| v.as_str()),
+                node.get("name").and_then(|v| v.as_str()),
+            )
+        })
+        .filter(|(status, _)| *status != Some("COMPLETED"))
         .collect();
-    !open.is_empty() && open.iter().all(|status| awaits_approval(*status))
+    if open.is_empty() || !open.iter().all(|(status, _)| awaits_approval(*status)) {
+        return None;
+    }
+    open.iter().find_map(|(_, name)| name.map(str::to_string))
 }
 
 fn awaits_approval(status: Option<&str>) -> bool {

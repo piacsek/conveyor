@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, HealthKey, Input, MergeTarget, Request, Rows, Stage, StatusTarget,
-    SyncTarget, UpdateTarget, run,
+    App, ApprovalTarget, CheckoutTarget, HealthKey, Input, MergeTarget, Request, Rows, Stage,
+    StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -22,7 +22,8 @@ use conveyor::refresh;
 use conveyor::sources::argocd::{Argocd, CliArgocd};
 use conveyor::sources::demo::{self, Demo};
 use conveyor::sources::fetch::{
-    BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue, repos, rerun_failed,
+    BuildsSource, DeploySource, awaits_reviewers, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
+    repos, rerun_failed,
 };
 use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::kube::{CliKubectl, Kube};
@@ -174,6 +175,11 @@ where
     let reruns = worker::spawn(tx.clone(), move |(repo, run_ids): (String, Vec<u64>)| {
         Input::Rerun(rerun_failed(&reruns_gh, &repo, &run_ids))
     });
+    let approvals_gh = gh();
+    let approvals = worker::spawn(tx.clone(), move |target: ApprovalTarget| {
+        let result = awaits_reviewers(&approvals_gh, &target.repo, target.run_id);
+        Input::Approval(target, result)
+    });
     let merges_gh = gh();
     let merges = worker::spawn(tx.clone(), move |target: MergeTarget| {
         let result = merges_gh.merge(&target.repo, target.number, target.method, &target.head_oid);
@@ -270,6 +276,9 @@ where
             }
             Request::Health(key) => {
                 let _ = health.send(key);
+            }
+            Request::Approval(target) => {
+                let _ = approvals.send(target);
             }
         },
     );
