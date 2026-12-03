@@ -54,7 +54,13 @@ enum Verdict {
     Update,
 }
 
-fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
+fn verdict(
+    watch: &Watch,
+    pr: Option<&PullRequest>,
+    busy: bool,
+    budget: u32,
+    update: UpdateMethod,
+) -> Verdict {
     let Some(pr) = pr else {
         return Verdict::End("it left My PRs".to_string(), false);
     };
@@ -96,7 +102,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
                 Verdict::Rerun(runs)
             }
         }
-        PrState::Open => settle(watch, pr, budget),
+        PrState::Open => settle(watch, pr, budget, update),
     }
 }
 
@@ -129,7 +135,7 @@ fn out_of_retries(budget: u32) -> String {
     }
 }
 
-fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
+fn settle(watch: &Watch, pr: &PullRequest, budget: u32, update: UpdateMethod) -> Verdict {
     let queue = pr.merge_queue_enabled;
     let news = pr
         .queue_event
@@ -153,6 +159,9 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
+        None if updatable_behind(pr) && update == UpdateMethod::Rebase => {
+            Verdict::End("behind its base; update the branch".to_string(), true)
+        }
         None if updatable_behind(pr) && watch.retries >= budget => {
             Verdict::End(out_of_retries(budget), true)
         }
@@ -254,6 +263,7 @@ impl App {
 
     pub(in crate::app) fn judge_watches(&mut self, tab: usize) {
         let budget = self.config.prs.watch_retries;
+        let update = self.config.prs.update_method;
         let verdicts: Vec<(u64, Verdict)> = self
             .watches
             .iter()
@@ -278,7 +288,7 @@ impl App {
                         .any(|(landing, _, _)| *landing == key)
                     || watch.sent.is_some()
                     || self.write_on(Stage::Prs, key).is_some();
-                (key, verdict(watch, pr, busy, budget))
+                (key, verdict(watch, pr, busy, budget, update))
             })
             .collect();
         for (key, verdict) in verdicts {

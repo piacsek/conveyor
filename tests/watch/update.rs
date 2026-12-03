@@ -67,6 +67,28 @@ fn each_update_spends_a_retry() {
     );
 }
 
+#[test]
+fn with_rebase_updates_a_behind_watch_ends_with_a_mark() {
+    let mut config = Config::default();
+    config.prs.update_method = UpdateMethod::Rebase;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind()])]).unwrap();
+
+    assert!(updates(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: behind its base; update the branch"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! watch failed: behind its base"),
+        "{}",
+        h.screen()
+    );
+}
+
 fn answer(result: Result<BranchUpdate, Failure>) -> std::io::Result<Input> {
     Ok(Input::BranchUpdated(
         update_target(4821, "Retry hooks", UpdateMethod::Merge),
