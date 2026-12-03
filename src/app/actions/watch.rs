@@ -442,10 +442,18 @@ impl App {
         };
         watch.sent = None;
         let (number, tab, behind) = (watch.target.number, watch.tab, watch.behind);
-        let harmless = result
-            .as_ref()
-            .err()
-            .and_then(|failure| harmless(kind, failure));
+        let refusal = result.as_ref().err().map(github_message);
+        if matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
+            && refusal
+                .as_ref()
+                .is_some_and(|text| text.contains("pull request is already merged"))
+        {
+            self.clear_failure(Stage::Prs, key);
+            self.land(key);
+            self.end_watch(key, "it is merged already", false);
+            return;
+        }
+        let harmless = refusal.and_then(|text| harmless(kind, &text));
         if let Some(notice) = harmless {
             self.clear_failure(Stage::Prs, key);
             self.notice = Some(format!("#{number} {notice}"));
@@ -474,8 +482,19 @@ impl App {
     }
 }
 
-fn harmless(kind: &WriteKind, failure: &crate::sources::failure::Failure) -> Option<&'static str> {
-    let text = failure.to_string().to_ascii_lowercase();
+fn github_message(failure: &crate::sources::failure::Failure) -> String {
+    let message = failure.to_string().to_ascii_lowercase();
+    let mut text = String::new();
+    let mut rest = message.as_str();
+    while let Some((before, after)) = rest.split_once(" (") {
+        text.push_str(before);
+        rest = after.split_once(')').map_or("", |(_, tail)| tail);
+    }
+    text.push_str(rest);
+    text
+}
+
+fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
     match kind {
         WriteKind::Status(_, StatusChange::EnableAutoMerge { .. })
             if text.contains("is in clean status") =>
