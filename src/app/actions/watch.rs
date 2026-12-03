@@ -475,12 +475,7 @@ impl App {
 }
 
 fn harmless(kind: &WriteKind, failure: &crate::sources::failure::Failure) -> Option<&'static str> {
-    let message = failure.to_string().to_ascii_lowercase();
-    let text = message
-        .strip_suffix(')')
-        .and_then(|rest| rest.rsplit_once(" ("))
-        .filter(|(_, mutation)| !mutation.contains(' '))
-        .map_or(message.as_str(), |(text, _)| text);
+    let text = failure.to_string().to_ascii_lowercase();
     match kind {
         WriteKind::Status(_, StatusChange::EnableAutoMerge { .. })
             if text.contains("is in clean status") =>
