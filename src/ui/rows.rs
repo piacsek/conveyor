@@ -301,7 +301,7 @@ pub(crate) fn deployed_row(
     let rolling = row
         .rollout
         .as_ref()
-        .and_then(|rollout| rollout.rolling_out());
+        .and_then(|rollout| rollout.rolling_out(&row.pods));
     let glyph = match (busy, &row.error, rolling, position.behind) {
         (Some((spinner, _)), _, _, _) => (spinner, Color::Yellow),
         (None, Some(_), _, _) => ('✗', Color::Red),

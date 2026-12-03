@@ -24,12 +24,13 @@ Phase 90 is skipped on purpose; phase 89 is built in parallel.
 
 | Deployment | Glyph | Marker |
 | --- | --- | --- |
-| caught up: generation observed, updated = desired = `status.replicas`, every ready pod available | today's | today's |
+| caught up: generation observed, updated = desired = `status.replicas` = available | today's | today's |
 | `observedGeneration < generation` | `◐` | `rolling out U/D` |
 | `updated < desired` | `◐` | `rolling out U/D` |
 | `status.replicas > updated` (old pods still running) | `◐` | `rolling out U/D` |
-| `available < min(ready, updated)` (inside `minReadySeconds`) | `◐` | `rolling out U/D` |
-| fewer ready than updated at the current template (a crash loop) | today's | today's; the health line says why |
+| `available < updated` (a pod starting, inside `minReadySeconds`, a Recreate) | `◐` | `rolling out U/D` |
+| `available < updated` only, with a live current-template pod `health` flags as stuck (a crash loop) | today's | today's; the health line says why |
+| a scale-down not yet observed (`updated > desired`) | `◐` | `rolling out D/D` |
 | any of the rolling states, stalled (`ProgressDeadlineExceeded`) or paused | today's | today's |
 | a rolling state, the row failed to read (`✗`) or is syncing | `✗` or the spinner | `rolling out U/D` if the read had one |
 
@@ -38,42 +39,51 @@ Phase 90 is skipped on purpose; phase 89 is built in parallel.
 1. While rolling out, the marker is `rolling out U/D` and the gap and the age give way, as the
    issue's example shows; a card too narrow for it reads `U/D`, then nothing (the `◐` still
    says it), so the name stays whole as phase 91 decided.
-2. `U/D` is `updatedReplicas` over `spec.replicas`, as the issue says, also while the generation
-   is not yet observed (then `updated` still counts the old template, for the second or two
-   before the controller catches up).
+2. `U/D` is `updatedReplicas`, capped at `spec.replicas`, over `spec.replicas`, as the issue
+   says, also while the generation is not yet observed (then `updated` still counts the old
+   template, for the second or two before the controller catches up); the cap keeps a
+   scale-down from reading `6/3` (review round 2). It can read `D/D` while old pods drain or
+   pods become available, an accepted limit in `docs/known-limits.md`.
 3. Stalled means the same `Progressing False ProgressDeadlineExceeded` that `health` reads, so
    the two cannot disagree. A paused Deployment (`spec.paused`, or `Progressing` with reason
    `DeploymentPaused`) is not rolling out either: nothing moves until someone resumes it.
 4. The demo shows the rollout on staging, which already rolls out; its `↓1 · <age>` gives way,
    and prod's gap to staging stays.
 5. `kind: feat`, as the issue says. No new key, no config key, no icon.
-6. "Caught up with its spec" follows `kubectl rollout status`, not the issue's "fewer ready
-   than desired" (review round 1): a ready shortfall at the current template is a crash loop or
-   a scale-up, which kept a steady Deployment on `rolling out 3/3` forever and hid its `↓N`, and
-   the issue's rule missed old pods still serving (`status.replicas > updated`) and pods ready
-   but inside `minReadySeconds`. kubectl's own `available < updated` is narrowed to
-   `available < min(ready, updated)`, since a crash-looping pod is unavailable too; that leaves
-   the crash loop to the health line.
+6. "Caught up with its spec" is `kubectl rollout status`'s rule: the generation observed,
+   `updated == desired`, `status.replicas == updated` and `available == updated`. The issue's
+   "fewer ready than desired" kept a steady Deployment with a crash-looping pod on
+   `rolling out 3/3` forever, hiding its `↓N`, and missed old pods still serving (review
+   round 1). A crash loop also leaves `available < updated`, so that one clause is excused by a
+   live pod of the template's sha that `health` already flags as stuck (the same `failing`
+   helper, not a second detection): a crash loop is health, not progress. Narrowing by counts
+   instead (`available < min(ready, updated)`, round 1) said done while the last pod was still
+   on its readiness probe and never showed a Recreate rolling out (review round 2).
 
 ## Outcome
 
-- `Rollout::rolling_out` gives `(updated, desired)` by `kubectl rollout status`'s rule (see
-  Decided 6), and nothing when stalled or paused; the generations, `status.replicas` and
-  `spec.paused` are parsed from the Deployment already read.
+- `Rollout::rolling_out(&pods)` gives `(updated, desired)` by `kubectl rollout status`'s rule,
+  minus a failing current-template pod (Decided 6), and nothing when stalled or paused; the
+  generations, `status.replicas` and `spec.paused` are parsed from the Deployment already read,
+  and `health` and `rolling_out` share the `failing` pods helper.
 - `deployed_row` draws `◐` and `rolling out U/D` in place of the marker, then `U/D`, then
   nothing, so the name is never cut.
 - Review round 1: the rule moved from the issue's ready count to kubectl's, paused Deployments
   stopped counting, a card too narrow for `U/D` drops it, and the e2e kubectl shims answer a
   finished rollout.
+- Review round 2: kubectl's `available < updated` came back whole, with the crash loop told
+  apart by its pods; `updated` is capped at desired; the rule moved to `src/model/AGENTS.md`;
+  the counts and the paused Deployment's missing hint went to `docs/known-limits.md`.
 - Tests: `tests/parse_deployed.rs` (fixtures: mid-rollout, done, generation not yet
-  observed, a crash loop, old replicas still running, inside `minReadySeconds`, paused),
-  `tests/deployed_marker.rs`, a line in `tests/demo.rs`. The screenshots showing
-  the Deployed column were rerendered; `docs/queue-health.png` was left out, its chart and read
-  time drift with each render and phase 89 owns it; `docs/demo.gif` was not rerecorded, as in
-  phase 91.
+  observed, a crash loop, old replicas still running, inside `minReadySeconds`, paused, the
+  last pod still starting, a Recreate, a scale-down not yet observed),
+  `tests/deployed_marker.rs`, a line in `tests/demo.rs`. The screenshots showing the Deployed
+  column were rerendered and `docs/demo.gif` rerecorded; `docs/queue-health.png` was left out,
+  its chart and read time drift with each render.
 
 ## Hurdles
 
 - `test-seam` nextest stops at the first failure, so one break of the code showed only one of the tests that were green on their first run red; each was broken and run on its own with a filter → none
 - `test-seam` The argocd e2e's kubectl shim answered a Deployment with no `updatedReplicas` or `readyReplicas`, which now reads as rolling out `0/1` and hid the `↓1` it waits for; only the full run with the ignored tests caught it, and the shim now answers a finished rollout → none
 - `api-shape` The issue's "fewer ready than desired" read a crash loop at the current template as a rollout and missed old pods still serving; review round 1 moved the rule to `kubectl rollout status`'s → code
+- `design` Round 1 told a crash loop from a rollout by the counts alone, which also hid the last pod of a rolling update and every Recreate; round 2 told them apart by the pods `health` already reads → code

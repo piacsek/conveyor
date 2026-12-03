@@ -291,7 +291,7 @@ fn the_demo_staging_rolls_out_a_crash_looping_pod() {
         deployed.rows[1]
             .rollout
             .as_ref()
-            .and_then(|rollout| rollout.rolling_out()),
+            .and_then(|rollout| rollout.rolling_out(&deployed.rows[1].pods)),
         Some((1, 2))
     );
 }

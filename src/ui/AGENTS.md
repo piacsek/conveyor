@@ -52,9 +52,10 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   rolling out (#182): the name
   says which environment the card is, so the marker shrinks before it is cut.
 - **While its Deployment rolls out, a Deployed card reads `◐` and `rolling out U/D`** (#182),
-  updated over desired, in place of its marker, then `U/D`, then nothing, so the name stays whole;
-  `Rollout::rolling_out` decides with `kubectl rollout status`'s rule, and a stalled or paused
-  rollout keeps today's marker, since nothing is moving.
+  updated (capped at desired) over desired, in place of its marker, then `U/D`, then nothing, so
+  the name stays whole. Rolling out is `kubectl rollout status`'s rule minus a failing
+  current-template pod (`Rollout::rolling_out`, `src/model/AGENTS.md`; why: Decided in
+  `plans/phase-92-rollout-progress.md`).
 - **A PR card carries a pull-request icon** after its check glyph, picked by `[ui] icons`
   (`config::Icons`): `pr_glyph` gives green for an open pull request, yellow once it has a
   merge queue position and grey for a draft, so the meta line no longer says `draft`. The
