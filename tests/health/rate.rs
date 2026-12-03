@@ -162,6 +162,82 @@ fn the_hint_shows_t() {
     assert!(h.screen().contains("t count/rate"), "{}", h.screen());
 }
 
+#[test]
+fn a_selected_bar_names_its_kicks_on_the_scope_line() {
+    let h = selected(2, false);
+
+    assert!(
+        h.screen().contains("│ Jan 15 06:00–07:00 · 2 kicked "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_bar_of_one_kick_reads_one_kicked() {
+    let h = selected(6, false);
+
+    assert!(
+        h.screen().contains("│ Jan 15 02:00–03:00 · 1 kicked "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_bar_without_kicks_reads_zero_kicked() {
+    let h = selected(1, false);
+
+    assert!(
+        h.screen().contains("│ Jan 15 07:00–08:00 · 0 kicked "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn in_rate_mode_a_selected_bar_names_its_kick_rate() {
+    let h = selected(2, true);
+
+    assert!(
+        h.screen().contains("│ Jan 15 06:00–07:00 · 67% kicked "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn in_rate_mode_a_bar_that_queued_nothing_reads_a_dash() {
+    let h = selected(4, true);
+
+    assert!(
+        h.screen().contains("│ Jan 15 04:00–05:00 · – kicked "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn in_rate_mode_a_bar_with_adds_and_no_kick_reads_zero() {
+    let h = selected(1, true);
+
+    assert!(
+        h.screen().contains("│ Jan 15 07:00–08:00 · 0% kicked "),
+        "{}",
+        h.screen()
+    );
+}
+
+fn selected(back: usize, rate: bool) -> Harness {
+    let mut h = read_today();
+    let mut inputs: Vec<_> = (0..=back).map(|_| key(KeyCode::Char('h'))).collect();
+    if rate {
+        inputs.push(key(KeyCode::Char('t')));
+    }
+    h.run(inputs).unwrap();
+    h
+}
+
 fn popup(width: u16, height: u16) -> Harness {
     let mut h = Harness::with_size(width, height);
     h.run(vec![

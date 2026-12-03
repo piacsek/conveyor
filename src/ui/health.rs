@@ -138,7 +138,11 @@ fn chart(
     let shown = totals(pulls, from, to);
     let numbers = tree(&shown, width);
     let scope = match app.health_bar(view) {
-        Some(_) => bar_name(view, app, from, to),
+        Some(_) => format!(
+            "{} · {} kicked",
+            bar_name(view, app, from, to),
+            bar_value(&shown, view.rate)
+        ),
         None => format!("{} · read at {}", view.key.period.label(), read_at(app, at)),
     };
     let mut tail = vec![
@@ -453,6 +457,14 @@ fn height_in_eighths(value: Option<(u64, u64)>, top: u64, rows: usize) -> usize 
     let scale = whole * top.max(1);
     let eighths = (part * full + scale / 2) / scale;
     usize::try_from(eighths.max(1)).unwrap_or(rows * 8)
+}
+
+fn bar_value(totals: &Totals, rate: bool) -> String {
+    match (rate, totals.queued) {
+        (false, _) => totals.kicked.to_string(),
+        (true, 0) => "–".to_string(),
+        (true, queued) => format!("{}%", (totals.kicked * 100 + queued / 2) / queued),
+    }
 }
 
 fn read_at(app: &App, at: SystemTime) -> String {
