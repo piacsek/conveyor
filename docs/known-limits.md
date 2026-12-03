@@ -32,6 +32,10 @@ still report one as must when it shows new impact.
   `plans/phase-78-k9s.md`).
 - **After the first `k`, SIGINT and SIGQUIT take their default action** even when conveyor was
   started with them ignored (`src/app/AGENTS.md`, `k`; `plans/phase-78-k9s.md`).
+- **k9s's `Boom!!` banner is wiped**: it goes to stdout, which k9s draws on, so only its stderr
+  reaches the footer (`src/app/AGENTS.md`, `k`; #180).
+- **What a k9s plugin writes to stderr is not on screen**, a prompt there included: it inherits
+  k9s's stderr file (`src/app/AGENTS.md`, `k`; #180).
 - **No tag ruleset guards `v*` tags**: the owner can still push or delete one by hand
   (`.github/AGENTS.md`).
 - **A Nix outage blocks merges that touch the flake's inputs while the ruleset requires

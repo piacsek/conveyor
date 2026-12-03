@@ -1,5 +1,6 @@
 use std::io;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use conveyor::app::K9sTarget;
 use conveyor::open::{
@@ -106,6 +107,45 @@ fn a_k9s_that_exits_non_zero_names_its_code() {
     let err = run_k9s(&mut command).unwrap_err().to_string();
 
     assert_eq!(err, "k9s exited with 3 (see its log: k9s info)");
+}
+
+#[test]
+fn a_k9s_that_fails_names_the_first_line_it_wrote_to_stderr() {
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        "printf '\\n  \\n\\033[31mError: unknown flag: --bogus\\033[0m\\007\\nUsage: k9s\\n' >&2; exit 3",
+    ]);
+
+    let err = run_k9s(&mut command).unwrap_err().to_string();
+
+    assert_eq!(err, "k9s exited with 3: Error: unknown flag: --bogus");
+}
+
+#[test]
+fn a_k9s_reason_is_read_only_from_the_first_few_kib() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "head -c 20000 /dev/zero | tr '\\0' x >&2; exit 3"]);
+
+    let err = run_k9s(&mut command).unwrap_err().to_string();
+
+    assert!(
+        err.len() <= "k9s exited with 3: ".len() + 4096,
+        "{}",
+        err.len()
+    );
+}
+
+#[test]
+fn a_process_k9s_leaves_behind_holding_stderr_does_not_hold_up_the_footer() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "sleep 5 >/dev/null & echo boom >&2; exit 3"]);
+    let started = Instant::now();
+
+    let err = run_k9s(&mut command).unwrap_err().to_string();
+
+    assert_eq!(err, "k9s exited with 3: boom");
+    assert!(started.elapsed() < Duration::from_secs(3));
 }
 
 #[test]
