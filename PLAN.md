@@ -90,6 +90,7 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 83 | [watch a pull request: conveyor reruns its flaky checks until they pass (#164)](plans/phase-83-watch.md) | v0.45.0 |
 | 84 | [merge queue health reads its windows four at a time (#162)](plans/phase-84-health-parallel.md) | |
 | 86 | [a watched pull request merges itself once its checks pass (#165)](plans/phase-86-watch-merge.md) | |
+| 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

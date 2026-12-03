@@ -1,0 +1,121 @@
+# Phase 88: sync an environment that is behind main from the Deployed column (#174)
+
+## Context
+
+Issue #174, the owner's: an environment whose ArgoCD application has auto-sync off falls
+behind `main` (the Deployed card reads `↓N`), and catching it up means the ArgoCD web UI. `u` in
+the Deployed `S` popup runs `argocd app sync <app> --async` for the environment, after one `y`.
+An environment opts in with `argocd_app` under its `[[repo.deploy.env]]`. Phase 85 is skipped on
+purpose: the owner runs that sweep by hand later.
+
+## Verified facts (2026-12-03, at `fda0840`)
+
+- The Deployed popup offers `k` only (`DeployedStage::menu`); its subject is the row key, a hash
+  of the environment name (`Row for Deployment`). `S` already refuses while the column's last
+  refresh failed, with no row selected, and while a write runs on the row (`busy_with`, by the
+  focus's `pull_group`, `[Deployed]` for Deployed).
+- `Pending::pull` and `App::reconfirm` name a pull request (repository and number); a sync has
+  none, so both move to the row key (`pull_key` for the pull request writes, unchanged).
+- `u` is a My PRs popup letter; it is no Normal-mode key (`config::IN_USE`), so it can write.
+- `runner::run` gives a call with a deadline its own process group, drains both pipes and kills
+  the group at the deadline; `CliKubectl` is the precedent for a program other than `gh`.
+- The demo's `api` staging runs `b7e4d2c9`, the second main build: `↓1`; prod runs the fourth.
+- No real `argocd` was run. The stderr patterns are the issue's.
+
+## Decided
+
+Given by the orchestrator:
+
+1. `u  sync` in the Deployed `S` popup. Dim with `no argocd_app for <env>` when the environment
+   has none, and with `<env> is up to date with main` at `↓0`.
+2. The confirm reads `sync <app> (<env>, ↓N behind main)?`; only `y` goes on, re-derived
+   through `App::reconfirm`.
+3. `argocd app sync <app> --async` through `runner::run`, a null stdin, with a deadline; an
+   `argocd` shim in the tests.
+4. The footer per the issue's table; success reads `sync of <app> started` and refreshes the tab
+   the sync was started in.
+5. A failure marks the card (`! sync failed: …`); `Esc` clears it; the busy-row refusal of `S`
+   applies.
+6. `argocd_app` per `[[repo.deploy.env]]`, optional; blank is an error naming the file;
+   `conveyor config` prints it when set (as `path`).
+7. README `## Dependencies` names `argocd` as optional.
+8. The demo's `api` staging gets `argocd_app = "acme-staging"`.
+
+Decided by the builder:
+
+9. The deadline is 30 s, `gh`'s read deadline: `--async` returns once the server accepted the
+   sync, about a second when reachable, so 30 s leaves a slow VPN handshake or token refresh room
+   while the row is never busy for a minute as a `gh` write's 60 s would. kubectl's 15 s was cut
+   for a refresh that runs every interval; a sync runs once, by hand.
+10. The runner's own timeout reads like the unreachable patterns (`can't reach ArgoCD: connect
+    to the VPN and retry`, kind `TimedOut`), as the issue's table puts `timeout` there. It is not
+    worded "may have started": with `--async` the one call that matters is the connection.
+11. An environment whose sha is not among the loaded main builds (`○`, or no sha) is dim too:
+    `can't tell how far <env> is behind main`. The confirm needs `↓N`, and an unknown distance
+    is not a reason to deploy.
+12. `<server>` in `run argocd login <server>` stays literal: conveyor does not know the server,
+    which lives in argocd's own config.
+13. Not logged in is recognised by `Unauthenticated`, `token is expired`, `argocd login` and
+    `server address unspecified`; permission by `PermissionDenied` or `permission denied`, in
+    any case. Unreachable is tried first, then not logged in, then permission.
+14. The app name travels on the target and is compared at `y`, so an `argocd_app` changed by a
+    config reload would refuse; there is no reload today, so this only guards the row.
+15. The help's `S` line is unchanged: it says `manage`, and the popup lists its letters.
+
+## Design
+
+- `config::DeployEnv::argocd_app: Option<String>`, checked in `config/values.rs`.
+- `Deployment::argocd_app`, copied by `DeploySource::row` like `context`.
+- `src/sources/argocd.rs`: the `Argocd` trait (`sync(app)`), `CliArgocd` and its error table;
+  `Demo` implements it and refuses like every demo write.
+- `src/app/actions/sync.rs`: `SyncTarget { env, app, behind }`, `Pending::Sync`,
+  `WriteKind::Sync`, `confirm_sync`, `receive_sync`; `Input::Synced`, `Request::Sync`,
+  a `sync` worker in `main`.
+
+### States
+
+| External state | What conveyor does | Card and footer |
+| --- | --- | --- |
+| No `argocd_app` on the environment | nothing | `u  sync · no argocd_app for <env>`, dim |
+| `↓0` | nothing | `u  sync · <env> is up to date with main`, dim |
+| No sha, or a sha not among the loaded main builds | nothing | `u  sync · can't tell how far <env> is behind main`, dim |
+| `↓N`, N > 0 | asks | `sync <app> (<env>, ↓N behind main)?` |
+| `y`, the row unchanged | runs the sync | spinner, `syncing…`; footer `syncing <app>…` |
+| `y` after a refresh moved the row to `↓0` or another N | nothing | footer the new refusal, or `the environment changed; press S again` |
+| Any other key at the confirm | nothing | footer `sync cancelled` |
+| `S` while the sync runs | refused | footer `syncing <app>…` |
+| The sync answered 0 | refreshes the tab it was sent from | footer `sync of <app> started`; `↓N` drops as the rollout lands |
+| `argocd` not on PATH | marks | footer `argocd not found on PATH; install the argocd CLI` |
+| stderr holds `timeout`, `dial tcp`, `no such host`, `i/o timeout`, `context deadline exceeded` | marks | footer `can't reach ArgoCD: connect to the VPN and retry` |
+| No answer within 30 s | marks | the same |
+| Not logged in or token expired | marks | footer `not logged in to ArgoCD: run argocd login <server>` |
+| Permission denied | marks | footer `ArgoCD refused the sync of <app>: ask for sync access` |
+| Anything else | marks | footer the first line of stderr (`argocd exited with <status>` when empty) |
+| A marked card, `Esc` | clears the mark | |
+| Demo | marks | footer `demo: nothing was changed` |
+
+### What it reads from outside conveyor
+
+| Read | Missing | Changed in between | Shared |
+| --- | --- | --- | --- |
+| `argocd` on PATH, its login and server (its own config) | the footer rows above | argocd reads them at each call | the user's own argocd, nothing stored by conveyor |
+| `argocd_app` in the config | `u` dim | read at load only | |
+
+### Text it draws
+
+| Case | What shows |
+| --- | --- |
+| Narrowest terminal (the dialog's 56-cell cap and its 3 wrapped lines) | a long app name wraps, cut with `…` past 3 lines; `?` stays on the last |
+| A CJK environment name | wrapped by display width as every dialog line |
+
+## Tasks
+
+1. The plan and this phase's rows.
+2. `argocd_app` in the config.
+3. `CliArgocd` and its errors.
+4. The `u` offer, the confirm and the write; the worker; the demo.
+5. README, guides, the fragment.
+
+## Outcome
+
+## Hurdles
