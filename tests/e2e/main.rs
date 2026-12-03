@@ -148,7 +148,7 @@ fn kubectl_shim(home: &Path) {
     let deployment = home.join("deployment.json");
     fs::write(
         &deployment,
-        r#"{"spec":{"replicas":1,"selector":{"matchLabels":{"app":"api"}},"template":{"spec":{"containers":[{"image":"ghcr.io/acme/api:b0b5136548f2d7c37a7c09c03e39e34aadad16bd"}]}}},"status":{"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}"#,
+        r#"{"spec":{"replicas":1,"selector":{"matchLabels":{"app":"api"}},"template":{"spec":{"containers":[{"image":"ghcr.io/acme/api:b0b5136548f2d7c37a7c09c03e39e34aadad16bd"}]}}},"status":{"replicas":1,"updatedReplicas":1,"readyReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}"#,
     )
     .unwrap();
     let pods = home.join("pods.json");

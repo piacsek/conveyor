@@ -49,7 +49,7 @@ fn kubectl_behind_main(home: &Path) {
     let deployment = home.join("deployment.json");
     fs::write(
         &deployment,
-        r#"{"spec":{"replicas":1,"selector":{"matchLabels":{"app":"api"}},"template":{"spec":{"containers":[{"image":"ghcr.io/acme/api:71861969e06a72c124f1852adc1db4c5408a795d"}]}}},"status":{"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}"#,
+        r#"{"spec":{"replicas":1,"selector":{"matchLabels":{"app":"api"}},"template":{"spec":{"containers":[{"image":"ghcr.io/acme/api:71861969e06a72c124f1852adc1db4c5408a795d"}]}}},"status":{"replicas":1,"updatedReplicas":1,"readyReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}"#,
     )
     .unwrap();
     let pods = home.join("pods.json");

@@ -103,8 +103,8 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   or 3 replicas, so one pod down flipped it and the card read `1 of 2 available` in red while
   the other pod served; the user chose red for an outage only. It also catches the reverse: with
   `maxUnavailable` at 100% the condition stays `True` with nothing running.
-  The health icon sits in the card's icon slot after the version glyph, which keeps meaning
-  "which sha is live": yellow `⚠`, red `‼`, grey `?`. A card with no icon means the pods were
+  The health icon sits in the card's icon slot after the version glyph, which means which sha
+  is live, or that it is still rolling out (`◐` at main): yellow `⚠`, red `‼`, grey `?`. A card with no icon means the pods were
   read and are fine. **Pods that cannot be read are never silent**: a failed pods call (RBAC, a
   timeout), unparseable output or a selector without `matchLabels` sets `pods_error`, not the
   row's `error`, and the card shows the grey `?` with `pods not read: <error>`; under a louder `‼` or `⚠` the
@@ -124,6 +124,13 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   period: a bar is a fixed length from the period start (a calendar month would make bars of
   different lengths), so a week bar starts on 1 January's weekday and a year's last 4w bar is a
   day or two long. An unknown event type, or one without a time, is skipped.
+- **Rolling out is `kubectl rollout status`'s rule, minus a failing current-template pod**
+  (#182): `Rollout::rolling_out(&pods)` is true while the generation is unobserved,
+  `updated < desired`, `status.replicas > updated` or `available < updated`, except that the
+  last is excused by a live pod of the template's sha that `health` flags as stuck (the shared
+  `failing`), since a crash loop is health, not progress. A stalled or paused Deployment is not
+  rolling out. Why it is not the issue's ready count: Decided in
+  `plans/phase-92-rollout-progress.md`.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.

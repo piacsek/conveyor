@@ -4,9 +4,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::config::Config;
 use conveyor::model::builds::{Build, BuildStatus, parse_run};
-use conveyor::model::deployed::Deployment;
+use conveyor::model::deployed::{Deployment, Rollout};
 use ratatui::crossterm::event::KeyCode;
-use support::{Harness, NOW, build, builds, deployed, deployment, key};
+use support::{Harness, NOW, build, builds, condition, deployed, deployment, key};
 
 #[test]
 fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_was_created() {
@@ -159,6 +159,108 @@ fn a_narrower_card_drops_the_age_too() {
     assert!(!prod.contains("5h"), "{prod}");
 }
 
+#[test]
+fn a_card_at_main_rolling_out_says_so_with_the_in_progress_glyph() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![rolling_out("staging", 30, rollout(2, 4))]),
+    ])
+    .unwrap();
+
+    let staging = card_line(&h.screen(), "staging");
+    assert!(staging.contains("◐ staging"), "{staging}");
+    assert!(staging.ends_with(" rolling out 2/4"), "{staging}");
+}
+
+#[test]
+fn a_card_behind_main_rolling_out_gives_its_gap_and_age_way() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![
+            deployment("staging", 29, None),
+            rolling_out("prod", 26, rollout(1, 3)),
+        ]),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with(" rolling out 1/3"), "{prod}");
+    assert!(!prod.contains('↓'), "{prod}");
+}
+
+#[test]
+fn a_card_whose_rollout_is_done_goes_back_to_its_marker() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![rolling_out("staging", 30, rollout(4, 4))]),
+    ])
+    .unwrap();
+
+    let staging = card_line(&h.screen(), "staging");
+    assert!(staging.contains("✓ staging"), "{staging}");
+    assert!(staging.ends_with(" at main"), "{staging}");
+}
+
+#[test]
+fn a_stalled_rollout_keeps_the_marker() {
+    let mut stalled = rollout(1, 2);
+    stalled.conditions.push(condition(
+        "Progressing",
+        "False",
+        "ProgressDeadlineExceeded",
+        "",
+    ));
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![rolling_out("staging", 30, stalled)]),
+    ])
+    .unwrap();
+
+    let staging = card_line(&h.screen(), "staging");
+    assert!(staging.contains("✓ staging"), "{staging}");
+    assert!(staging.ends_with(" at main"), "{staging}");
+}
+
+#[test]
+fn a_narrow_card_rolling_out_keeps_only_the_counts() {
+    let mut h = Harness::with_config(68, 20, narrow_columns());
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![
+            deployment("staging", 29, None),
+            rolling_out("prod", 26, rollout(1, 3)),
+        ]),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with(" 1/3"), "{prod}");
+    assert!(!prod.contains("rolling"), "{prod}");
+}
+
+#[test]
+fn a_card_too_narrow_for_the_counts_keeps_its_name_whole() {
+    let mut h = Harness::with_config(68, 20, narrow_columns());
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![rolling_out("eu-central", 26, rollout(1, 3))]),
+    ])
+    .unwrap();
+
+    let card = card_line(&h.screen(), "eu-central");
+    assert!(card.ends_with("◐ eu-central"), "{}", h.screen());
+}
+
 fn narrow_columns() -> Config {
     let mut config = Config::default();
     config.ui.min_column_width = 10;
@@ -212,4 +314,20 @@ fn typed_filter(query: &str) -> Vec<std::io::Result<conveyor::app::Input>> {
     keys.extend(query.chars().map(|c| key(KeyCode::Char(c))));
     keys.push(key(KeyCode::Enter));
     keys
+}
+
+fn rolling_out(env: &str, sha_seed: u64, rollout: Rollout) -> Deployment {
+    let mut row = deployment(env, sha_seed, None);
+    row.rollout = Some(rollout);
+    row
+}
+
+fn rollout(updated: u64, desired: u64) -> Rollout {
+    Rollout {
+        desired,
+        updated,
+        ready: desired,
+        available: desired,
+        ..Rollout::default()
+    }
 }

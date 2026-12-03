@@ -78,8 +78,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   or a missing deployment (`Error from server (NotFound): deployments.apps "x" not found`)
   marks that env `✗`, keeps its last known sha/PR (`keep_last_known`) and shows the
   message in the footer when the row is selected. The row glyph is `✓` at main, a yellow `◐`
-  when behind (deliberately not the `●` that means "running" in Main builds; a Deployed row
-  never reports a rollout in flight, only which sha is live), `○` for a sha that is not in the
+  when behind or rolling out (deliberately not the `●` that means "running" in Main builds),
+  `○` for a sha that is not in the
   builds list and `✗` on error. `behind_main` is the sha's index in the
   deploy repository's Main builds tab (0 = `at <branch>`, the branch that tab read), so it needs that column loaded and only sees the last
   `builds` runs. kubectl may itself start a teleport browser login when the session is

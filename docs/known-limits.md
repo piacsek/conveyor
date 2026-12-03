@@ -68,3 +68,7 @@ still report one as must when it shows new impact.
 - **The Insights section can come and go**: it follows the selected bar, so moving with `h`/`l`
   shows and hides it and the chart's height shifts, and a popup too short for it shows no
   unchanged count at all, since the chart keeps priority (`plans/phase-89-health-insights.md`).
+- **A rollout's counts can read `rolling out 4/4`**, while old pods drain, pods sit inside
+  `minReadySeconds` or the generation is unobserved, and a Deployment paused mid-rollout shows
+  its sha's marker with no paused hint: the marker is updated over desired, kept short on
+  purpose (`plans/phase-92-rollout-progress.md`).

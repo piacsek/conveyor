@@ -59,10 +59,30 @@ pub struct Rollout {
     pub updated: u64,
     pub ready: u64,
     pub available: u64,
+    pub replicas: u64,
+    pub paused: bool,
+    pub generation: u64,
+    pub observed_generation: u64,
     pub conditions: Vec<Condition>,
 }
 
 impl Rollout {
+    pub fn rolling_out(&self, pods: &[Pod]) -> Option<(u64, u64)> {
+        let template = sha_from_image(&self.image).ok();
+        let crashing = failing(pods).any(|pod| pod.sha == template);
+        let behind = self.observed_generation < self.generation
+            || self.updated < self.desired
+            || self.replicas > self.updated
+            || (self.available < self.updated && !crashing);
+        let held = self.paused
+            || self.stalled()
+            || self
+                .conditions
+                .iter()
+                .any(|c| c.reason == "DeploymentPaused");
+        (behind && !held).then_some((self.updated.min(self.desired), self.desired))
+    }
+
     fn stalled(&self) -> bool {
         self.conditions.iter().any(|condition| {
             condition.kind == "Progressing"
@@ -94,6 +114,13 @@ pub fn parse_deployment(json: &str) -> Result<Rollout, String> {
         updated: count("/status/updatedReplicas"),
         ready: count("/status/readyReplicas"),
         available: count("/status/availableReplicas"),
+        replicas: count("/status/replicas"),
+        paused: value
+            .pointer("/spec/paused")
+            .and_then(|v| v.as_bool())
+            .unwrap_or_default(),
+        generation: count("/metadata/generation"),
+        observed_generation: count("/status/observedGeneration"),
         conditions: value
             .pointer("/status/conditions")
             .and_then(|v| v.as_array())
@@ -303,7 +330,7 @@ const STUCK: [&str; 7] = [
     "InvalidImageName",
 ];
 
-pub fn health(rollout: &Rollout, pods: Option<&[Pod]>) -> Health {
+pub fn health(rollout: &Rollout, pods_read: Option<&[Pod]>) -> Health {
     let available = format!("{} of {} available", rollout.available, rollout.desired);
     if rollout.desired > 0 && rollout.available == 0 {
         return Health::Alert(available);
@@ -311,19 +338,18 @@ pub fn health(rollout: &Rollout, pods: Option<&[Pod]>) -> Health {
     if !rollout.is("Available", "True") {
         return Health::Warning(available);
     }
-    let live: Vec<&Pod> = pods
-        .unwrap_or_default()
-        .iter()
-        .filter(|pod| !pod.terminating && !pod.finished())
+    let pods = pods_read.unwrap_or_default();
+    let live = pods.iter().filter(|pod| live(pod)).count();
+    let stuck: Vec<&str> = failing(pods)
+        .filter_map(|pod| pod.stuck.as_deref())
         .collect();
-    let stuck: Vec<&str> = live.iter().filter_map(|pod| pod.stuck.as_deref()).collect();
     if let Some(first) = stuck.first() {
         let reason = if stuck.iter().all(|reason| reason == first) {
             first
         } else {
             "stuck"
         };
-        return Health::Warning(format!("{} of {} pods {reason}", stuck.len(), live.len()));
+        return Health::Warning(format!("{} of {live} pods {reason}", stuck.len()));
     }
     if rollout.stalled() {
         return Health::Warning("rollout stalled".to_string());
@@ -331,8 +357,16 @@ pub fn health(rollout: &Rollout, pods: Option<&[Pod]>) -> Health {
     if rollout.is("ReplicaFailure", "True") {
         return Health::Warning("replicas cannot be created".to_string());
     }
-    match pods {
+    match pods_read {
         Some(_) => Health::Healthy,
         None => Health::Unread,
     }
+}
+
+fn live(pod: &Pod) -> bool {
+    !pod.terminating && !pod.finished()
+}
+
+fn failing(pods: &[Pod]) -> impl Iterator<Item = &Pod> {
+    pods.iter().filter(|pod| live(pod) && pod.stuck.is_some())
 }
