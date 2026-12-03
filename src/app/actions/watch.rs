@@ -438,10 +438,12 @@ impl App {
         watch.sent = None;
         let (number, tab, behind) = (watch.target.number, watch.tab, watch.behind);
         let refusal = result.as_ref().err().map(github_message);
-        if matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
-            && refusal
-                .as_ref()
-                .is_some_and(|text| text.contains("pull request is already merged"))
+        if matches!(
+            kind,
+            WriteKind::Merge(_) | WriteKind::Status(_, StatusChange::Enqueue { .. })
+        ) && refusal
+            .as_ref()
+            .is_some_and(|text| text.contains("pull request is already merged"))
         {
             self.clear_failure(Stage::Prs, key);
             self.land(key);
