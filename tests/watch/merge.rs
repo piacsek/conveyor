@@ -133,20 +133,6 @@ fn a_review_still_required_keeps_the_watch_from_merging() {
 }
 
 #[test]
-fn a_behind_pull_request_on_a_plain_base_waits() {
-    let mut behind = ready();
-    behind.merge_state = MergeState::Behind;
-    let mut h = tall();
-    watched(&mut h, watchable(4821, "Retry hooks"));
-
-    h.run(vec![prs(vec![behind])]).unwrap();
-
-    assert!(merges(&h).is_empty(), "{:?}", h.requests);
-    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
-    assert!(still_watching(&mut h));
-}
-
-#[test]
 fn with_auto_merge_on_the_watch_still_merges_itself() {
     let mut auto = ready();
     auto.auto_merge = true;

@@ -3,13 +3,14 @@ use std::time::{Duration, SystemTime};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
+use crate::config::UpdateMethod;
 use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
     CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
 };
 use crate::sources::failure::FailureKind;
 
-use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
+use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, UpdateTarget, WriteKind, offer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -49,6 +50,7 @@ enum Verdict {
     },
     End(String, bool),
     Merged,
+    Update,
 }
 
 fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
@@ -110,6 +112,12 @@ fn queueable_behind(pr: &PullRequest) -> bool {
         && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
 }
 
+fn updatable_behind(pr: &PullRequest) -> bool {
+    pr.merge_state == MergeState::Behind
+        && !pr.merge_queue_enabled
+        && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
+}
+
 fn out_of_retries(budget: u32) -> String {
     if budget == 0 {
         "retries are off (prs.watch_retries = 0)".to_string()
@@ -144,6 +152,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
+        None if updatable_behind(pr) => Verdict::Update,
         None if !ready => Verdict::Wait,
         None => write(watch.wrote),
     }
@@ -280,6 +289,7 @@ impl App {
                 } => self.watch_merge(key, node_id, queue, paid, behind),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
                 Verdict::Merged => self.watch_merged(key),
+                Verdict::Update => self.watch_update(key),
             }
         }
     }
@@ -355,6 +365,28 @@ impl App {
         self.watches[index].sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(request);
+    }
+
+    fn watch_update(&mut self, key: u64) {
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        let target = watch.target.clone();
+        let tab = watch.tab;
+        let kind = WriteKind::Update(target.number);
+        watch.sent = Some(kind.clone());
+        self.start_write_in(Stage::Prs, tab, key, kind);
+        self.outbox.push(Request::UpdateBranch(UpdateTarget {
+            number: target.number,
+            repo: target.repo,
+            title: target.title,
+            head_oid: target.head_oid,
+            method: UpdateMethod::Merge,
+        }));
     }
 
     fn watch_merged(&mut self, key: u64) {

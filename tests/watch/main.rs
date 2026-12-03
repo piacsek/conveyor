@@ -9,3 +9,4 @@ mod merge;
 mod popup;
 mod queue;
 mod tabs;
+mod update;
