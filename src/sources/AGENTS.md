@@ -308,7 +308,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   | `TimedOut` | a `gh` or kubectl deadline killed the process (`Failure::timed_out`) |
   | `Other` | anything else, and every `From<String>`: a parse error, a message conveyor wrote |
 
-  Only a failed `gh` is classified by its text (`Failure::said_by_gh`, through `Tool::said`);
+  Only a failed `gh` is classified by its text (`Failure::said_by_gh`, through `Tool::said`),
+  and `argocd` by its own table (below);
   `git` and `kubectl` exits read `Other`, kubectl's connection errors included (their wording
   is in `plans/phase-47-failure-kinds.md`). A helper that rewrites a message calls
   `Failure::reworded`, which keeps the kind. The status code is no key: a 403 is also a
@@ -344,4 +345,16 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   itself; a call that answers, or reaches its deadline before conveyor exits, does not. Known
   limit (`AGENTS.md`).
   Tests shorten the deadlines with `CliGh::with_deadlines(read, write)`.
+- **`argocd` syncs, and is spawned like kubectl** (`argocd.rs`, `CliArgocd`). `S` then `u`
+  runs `argocd app sync <app> --async` through `runner::run` with a null stdin and
+  `argocd::DEADLINE` (30 s: `--async` returns once the server took the sync, and a sync runs once,
+  by hand, unlike kubectl's refresh), logged as `argocd`. Its errors are reworded into what to do
+  next, tried in this order on stderr, any case: `timeout`, `dial tcp`, `no such host`,
+  `i/o timeout`, `context deadline exceeded` (and the deadline itself) read `can't reach ArgoCD:
+  connect to the VPN and retry` (`Offline`, `TimedOut`); `unauthenticated`, `token is expired`,
+  `argocd login`, `server address unspecified` read `not logged in to ArgoCD: run argocd login
+  <server>` (`NotSignedIn`); `permissiondenied`, `permission denied` read `ArgoCD refused the
+  sync of <app>: ask for sync access`; anything else is stderr's first line. Not found on PATH
+  reads `argocd not found on PATH; install the argocd CLI`. The patterns are the issue's; no real
+  `argocd` was run. Tests use an `argocd` shim (`tests/argocd.rs`, `tests/e2e/argocd.rs`).
 - What each `S` action makes `CliGh` run (`merge`, `update_branch`, `change_status`, `checkout` and its remotes guard, `rerun_failed`, `log_failed`): see `src/app/AGENTS.md`.

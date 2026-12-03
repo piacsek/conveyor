@@ -60,7 +60,17 @@ Decided by the builder:
     any case. Unreachable is tried first, then not logged in, then permission.
 14. The app name travels on the target and is compared at `y`, so an `argocd_app` changed by a
     config reload would refuse; there is no reload today, so this only guards the row.
-15. The help's `S` line is unchanged: it says `manage`, and the popup lists its letters.
+15. The help's `S` line lists the actions, so it gains `sync` (`ui::help::KEYS`, the README
+    table and the help snapshot).
+16. A Deployed row's key is its environment and its target (context, namespace, deployment), not
+    the name alone: the demo has `staging` in both deploys, and a sync on one must not hold the
+    other busy or mark it.
+17. Deployed cards draw the busy spinner, the `syncing…` word and the failure mark, as PR,
+    queue and build cards do; they drew neither before, since nothing wrote from Deployed.
+18. `tui` in `main` takes the config and its error as one pair, so the `argocd` it gains keeps it
+    under clippy's argument limit without an `allow`.
+19. Screenshots: a new `sync` shoot (the confirm on the demo's staging) and `docs/k9s.png`
+    rerendered, since its popup now lists `u`. `docs/details.png` does not change.
 
 ## Design
 
@@ -118,4 +128,20 @@ Decided by the builder:
 
 ## Outcome
 
+- `u  sync` in the Deployed `S` popup runs `argocd app sync <app> --async` after one `y`, for an
+  environment with `argocd_app` that is `↓N` behind main; the footer reads `sync of <app> started`
+  and the tab refreshes, or reads what to do next per the issue's table and marks the card.
+- `argocd_app` is a new optional key of `[[repo.deploy.env]]`; blank is refused naming the file.
+- Deployed cards spin, read `syncing…` and carry failure marks; a Deployed row's key now holds its
+  target, so the same environment name in two deploys is two rows.
+- `Pending` and `App::reconfirm` work on a row key, not a pull request.
+- Tests: `tests/argocd.rs` (the shim: argv, log, every unreachable pattern, the deadline, login,
+  permission, other), `tests/manage/sync.rs` (the popup, confirm, write, mark, tabs),
+  `tests/e2e/argocd.rs` (the real binary under tmux, the shim's argv), and lines in
+  `tests/config_values.rs`, `tests/demo.rs`, `tests/prs/help.rs`.
+
 ## Hurdles
+
+- `process` The popup tests were written, then the production code, before running them red; each piece was broken afterwards to show its red run → none
+- `test-seam` A first break of the row key changed only one side of the comparison and proved nothing about the cross-tab test; breaking `deployment_key` itself did → none
+- `design` Deployed cards had no busy word or failure mark, since nothing wrote from that column; the sync needed both → code

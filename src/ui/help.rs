@@ -21,7 +21,7 @@ pub const KEYS: [(&str, &str); 15] = [
     ("L/H", "log of the failed step / merge queue health"),
     (
         "S",
-        "manage: merge, update, rerun, status, approve, checkout, k9s, watch",
+        "manage: merge, update, rerun, status, approve, checkout, k9s, sync, watch",
     ),
     ("z", "zoom the column"),
     (

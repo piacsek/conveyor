@@ -12,7 +12,7 @@ A map, not an inventory: what each file holds is in the code.
 src/main.rs        CLI dispatch, config load, wiring
 src/cli.rs         the subcommands and flags; hand-rolled, no clap
 src/config.rs      the config; src/config/values.rs holds what a loaded value must meet
-src/sources/       everything that reaches out to an external service (`gh`, `kubectl`), and nothing else; `--demo` answers from src/sources/demo/
+src/sources/       everything that reaches out to an external service (`gh`, `kubectl`, `argocd`), and nothing else; `--demo` answers from src/sources/demo/
 src/model/         parsing and judging what `gh` and `kubectl` answer
 src/app/           App, its modes, keys and actions
 src/app/stages/    one type per stage behind the StageView trait; the one match from a Stage to its field is in src/app/stages/mod.rs
