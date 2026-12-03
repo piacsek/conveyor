@@ -145,9 +145,11 @@ fn insights_never_take_the_rows_of_a_chart_that_fits_without_them() {
 fn an_odd_chart_too_short_for_a_half_tick_keeps_its_rows() {
     let mut h = sized(120, 19);
 
-    h.run(vec![reading(kicked_only())]).unwrap();
+    h.run(vec![reading(two_kicks_in_one_hour())]).unwrap();
 
-    assert_eq!(plot_rows(&h.screen()), 3, "{}", h.screen());
+    let screen = h.screen();
+    assert!(screen.contains("│ 2 ┤"), "{screen}");
+    assert_eq!(plot_rows(&screen), 3, "{screen}");
 }
 
 #[test]
@@ -192,6 +194,15 @@ fn kicked_only() -> Vec<Pull> {
             midnight() + Duration::from_secs(3600),
             EventKind::Kicked,
         )],
+        ..Default::default()
+    }]
+}
+
+fn two_kicks_in_one_hour() -> Vec<Pull> {
+    let kick = health_event(midnight() + Duration::from_secs(3600), EventKind::Kicked);
+    vec![Pull {
+        number: 7,
+        events: vec![kick.clone(), kick],
         ..Default::default()
     }]
 }
