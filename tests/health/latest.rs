@@ -3,7 +3,9 @@ use std::sync::Arc;
 use conveyor::app::{HealthKey, Input, News, Request, run};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{asked, last_year, read, read_today, rights, this_quarter, this_year, today};
+use crate::helpers::{
+    asked, count, last_year, read, read_today, rights, this_quarter, this_year, today,
+};
 use crate::support::key;
 
 #[test]
@@ -33,7 +35,7 @@ fn glancing_at_a_period_already_read_keeps_the_reading_going() {
 
     h.run(vec![key(KeyCode::Left)]).unwrap();
 
-    assert!(h.screen().contains("queued 8"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(8), "{}", h.screen());
     assert_eq!(latest(&h), Some(this_year()));
 }
 
@@ -83,7 +85,7 @@ fn an_abandoned_reading_of_today_leaves_the_reading_of_today_alone() {
 
     h.run(vec![abandoned(today()), key(KeyCode::Left)]).unwrap();
 
-    assert!(h.screen().contains("queued 7"), "{}", h.screen());
+    assert_eq!(count(&h.screen(), "queued"), Some(7), "{}", h.screen());
 }
 
 #[test]

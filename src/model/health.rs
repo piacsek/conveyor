@@ -198,11 +198,11 @@ pub struct Totals {
 }
 
 impl Totals {
-    pub fn rate(&self) -> Option<String> {
+    pub fn percent(&self, count: u64) -> Option<String> {
         if self.queued == 0 {
             return None;
         }
-        let tenths = (self.kicked * 1000 + self.queued / 2) / self.queued;
+        let tenths = (count * 1000 + self.queued / 2) / self.queued;
         Some(format!("{}.{}%", tenths / 10, tenths % 10))
     }
 }

@@ -3,6 +3,7 @@ mod support;
 
 mod chart;
 mod helpers;
+mod insights;
 mod keys;
 mod latest;
 mod open;

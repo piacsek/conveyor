@@ -115,8 +115,8 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   is "removed otherwise"; a commit or a force-push is a change. `totals(pulls, from, to)` counts
   the events inside `[from, to)`: queued (added), merged (`MergedEvent`), kicked, removed
   otherwise, and kicked then merged unchanged, per pull request: one kicked in the span whose
-  next merge-or-change after that kick is a merge, wherever that merge falls. The kick rate is
-  kicked ÷ queued to a tenth, `–` with nothing queued. `Period::start` is local midnight, Monday,
+  next merge-or-change after that kick is a merge, wherever that merge falls. `Totals::percent(count)`
+  is count ÷ queued to a tenth, `None` with nothing queued. `Period::start` is local midnight, Monday,
   the 1st, the 1st of January, April, July or October, 1 January, or 1 January of the year before
   (`LastYear`, the one `closed` period), by the offset conveyor started with; `Period::end` takes
   that start, not a time inside the period, since last year's start is a year before now. `step`
