@@ -255,8 +255,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   (rerun, re-add, resend after a timeout) spends a retry of `prs.watch_retries`. `Watch::sent` is
   the write it waits on; `watched_write_landed` hears its answer from `receive_merged` and
   `receive_status`: refused ends it (the write's mark stays) except an enqueue already queued and
-  a clean-status enable, which count as success (`harmless` needs "already queued" or "already in" with
-  "merge queue", since gh's `(enqueuePullRequest)` suffix always supplies "queue"); the merge going through ends it with `#N merged
+  a clean-status enable, which count as success, and an enqueue already merged, which ends it
+  with `#N is merged already` and no mark (both matched without gh's `(<mutation>)` suffix, since
+  `(enqueuePullRequest)` always supplies "queue"); the merge going through ends it with `#N merged
   by its watch`. It waits while its row is in `merge_landing`, which for a watch on a hidden tab
   also needs a fetch of that tab. Unwatch acts on the row's key alone, busy or not, and says so
   only when it removed a watch.

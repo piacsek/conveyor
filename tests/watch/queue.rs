@@ -248,7 +248,7 @@ fn an_enqueue_refused_as_already_added_to_the_merge_queue_keeps_watching_without
 }
 
 #[test]
-fn an_enqueue_refused_as_already_merged_ends_the_watch() {
+fn an_enqueue_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark() {
     let mut h = tall();
     watched(&mut h, queued());
 
@@ -262,10 +262,11 @@ fn an_enqueue_refused_as_already_merged_ends_the_watch() {
     .unwrap();
 
     assert!(
-        footer(&h).contains("stopped watching #4821: it could not be added to the merge queue"),
+        footer(&h).starts_with("#4821 is merged already "),
         "{}",
         footer(&h)
     );
+    assert!(!h.screen().contains("failed"), "{}", h.screen());
     assert!(!still_watching(&mut h));
 }
 
