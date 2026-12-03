@@ -146,7 +146,8 @@ fn chart(
     ];
     tail.extend(numbers.into_iter().map(Line::from));
     let insights = insights(app.config.ui.icons, shown.unchanged, width);
-    if tail.len() + insights.len() + 1 + MIN_CHART <= room {
+    let chart = if plot.counts.is_empty() { 0 } else { MIN_CHART };
+    if tail.len() + insights.len() + 1 + chart <= room {
         tail.extend(insights);
     }
     let chart_room = room.saturating_sub(tail.len() + 1);

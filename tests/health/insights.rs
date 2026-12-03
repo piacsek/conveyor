@@ -5,7 +5,7 @@ use conveyor::config::{Config, Icons};
 use conveyor::model::health::{EventKind, Pull};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{midnight, opened, read, today};
+use crate::helpers::{midnight, opened, read, rights, this_year, today};
 use crate::support::{Harness, entry, health_event, key, queue_in};
 
 #[test]
@@ -159,6 +159,18 @@ fn a_popup_too_narrow_for_the_insight_draws_no_heading() {
     h.run(vec![read(today())]).unwrap();
 
     assert!(!h.screen().contains("*…"), "{}", h.screen());
+}
+
+#[test]
+fn a_popup_too_narrow_for_the_chart_keeps_room_for_insights() {
+    let mut h = sized(20, 24);
+
+    h.run(rights(4)).unwrap();
+    h.run(vec![read(this_year())]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("too narrow"), "{screen}");
+    assert!(screen.contains("│ * Insights"), "{screen}");
 }
 
 fn sized(width: u16, height: u16) -> Harness {
