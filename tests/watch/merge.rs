@@ -12,7 +12,7 @@ use crate::helpers::{
 use crate::support::{Harness, key, merge_target, prs, prs_in};
 
 #[test]
-fn starting_a_watch_turns_auto_merge_on_where_github_allows_it() {
+fn starting_a_watch_sends_nothing_even_where_auto_merge_is_allowed() {
     let mut h = tall();
 
     h.run(vec![
@@ -23,9 +23,7 @@ fn starting_a_watch_turns_auto_merge_on_where_github_allows_it() {
     ])
     .unwrap();
 
-    let sent = statuses(&h);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].change, enable());
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
     assert!(footer(&h).contains("watching #4821"), "{}", footer(&h));
 }
 
@@ -88,49 +86,6 @@ fn with_no_retries_the_watch_confirm_says_nothing_is_rerun() {
 }
 
 #[test]
-fn auto_merge_refused_at_the_start_ends_the_watch_with_its_own_mark() {
-    let mut h = tall();
-    h.run(vec![
-        prs(vec![auto_mergeable()]),
-        key(KeyCode::Char('S')),
-        key(KeyCode::Char('w')),
-        key(KeyCode::Char('y')),
-    ])
-    .unwrap();
-
-    h.run(vec![status_answer(enable(), Err("auto-merge is off"))])
-        .unwrap();
-
-    assert!(
-        footer(&h).contains("stopped watching #4821: auto-merge could not be enabled"),
-        "{}",
-        footer(&h)
-    );
-    assert!(
-        h.screen().contains("! enable auto-merge failed"),
-        "{}",
-        h.screen()
-    );
-    assert!(!still_watching(&mut h));
-}
-
-#[test]
-fn auto_merge_enabled_at_the_start_keeps_watching() {
-    let mut h = tall();
-    h.run(vec![
-        prs(vec![auto_mergeable()]),
-        key(KeyCode::Char('S')),
-        key(KeyCode::Char('w')),
-        key(KeyCode::Char('y')),
-    ])
-    .unwrap();
-
-    h.run(vec![status_answer(enable(), Ok(()))]).unwrap();
-
-    assert!(still_watching(&mut h));
-}
-
-#[test]
 fn a_green_mergeable_watched_pull_request_is_merged_pinned_to_its_head() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
@@ -178,21 +133,7 @@ fn a_review_still_required_keeps_the_watch_from_merging() {
 }
 
 #[test]
-fn a_behind_pull_request_on_a_plain_base_waits() {
-    let mut behind = ready();
-    behind.merge_state = MergeState::Behind;
-    let mut h = tall();
-    watched(&mut h, watchable(4821, "Retry hooks"));
-
-    h.run(vec![prs(vec![behind])]).unwrap();
-
-    assert!(merges(&h).is_empty(), "{:?}", h.requests);
-    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
-    assert!(still_watching(&mut h));
-}
-
-#[test]
-fn with_auto_merge_on_the_watch_leaves_the_merge_to_github() {
+fn with_auto_merge_on_and_no_merge_queue_the_watch_leaves_the_merge_to_github() {
     let mut auto = ready();
     auto.auto_merge = true;
     let mut h = tall();
@@ -238,6 +179,113 @@ fn the_watch_s_merge_refused_ends_the_watch_with_the_merge_s_mark() {
     );
     assert!(h.screen().contains("! merge failed"), "{}", h.screen());
     assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        merge_answer(Err(
+            "GraphQL: Pull Request is already merged (mergePullRequest)"
+                .to_string()
+                .into(),
+        )),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+    assert!(!h.screen().contains("failed"), "{}", h.screen());
+    assert_eq!(h.app.merge_landing.len(), 1);
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn a_merge_refused_as_already_merged_refreshes_my_prs() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![prs(vec![ready()])]).unwrap();
+    h.requests.clear();
+
+    h.run(vec![merge_answer(Err(
+        "GraphQL: Pull Request is already merged (mergePullRequest)"
+            .to_string()
+            .into(),
+    ))])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&Request::Refresh(Stage::Prs, 0)),
+        "{:?}",
+        h.requests
+    );
+}
+
+#[test]
+fn the_watch_s_merge_answering_after_a_result_read_merged_keeps_saying_merged() {
+    let mut merged = ready();
+    merged.state = conveyor::model::prs::PrState::Merged;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        prs(vec![merged]),
+        merge_answer(Ok(())),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+}
+
+#[test]
+fn a_state_read_answering_open_while_the_merge_is_in_flight_waits_for_the_merge() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        prs(vec![watchable(4830, "Other")]),
+        Ok(Input::PrState {
+            repo: "acme/webapp".to_string(),
+            number: 4821,
+            result: Ok(conveyor::model::prs::PrState::Open),
+        }),
+        merge_answer(Ok(())),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).starts_with("#4821 merged by its watch "),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn failed_state_reads_while_the_merge_is_in_flight_wait_for_the_merge() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        prs(vec![watchable(4830, "Other")]),
+        state_answer(Err("gh: HTTP 502".to_string().into())),
+        prs(vec![watchable(4830, "Other")]),
+        state_answer(Err("gh: HTTP 502".to_string().into())),
+    ])
+    .unwrap();
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+
+    h.run(vec![merge_answer(Ok(()))]).unwrap();
+
+    assert!(
+        footer(&h).starts_with("#4821 merged by its watch "),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]
@@ -292,44 +340,7 @@ fn a_watch_on_a_hidden_tab_waits_for_a_fetch_of_its_own_tab_after_its_enqueue() 
 }
 
 #[test]
-fn starting_a_watch_on_a_pull_request_that_can_merge_now_sends_no_auto_merge() {
-    let mut clean = auto_mergeable();
-    clean.merge_state = MergeState::Clean;
-    let mut h = tall();
-
-    h.run(vec![
-        prs(vec![clean]),
-        key(KeyCode::Char('S')),
-        key(KeyCode::Char('w')),
-        key(KeyCode::Char('y')),
-    ])
-    .unwrap();
-
-    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
-}
-
-#[test]
-fn auto_merge_refused_for_a_clean_status_keeps_watching() {
-    let mut h = tall();
-    h.run(vec![
-        prs(vec![auto_mergeable()]),
-        key(KeyCode::Char('S')),
-        key(KeyCode::Char('w')),
-        key(KeyCode::Char('y')),
-    ])
-    .unwrap();
-
-    h.run(vec![status_answer(
-        enable(),
-        Err("GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)"),
-    )])
-    .unwrap();
-
-    assert!(still_watching(&mut h));
-}
-
-#[test]
-fn unwatch_still_works_once_the_watch_turned_auto_merge_on() {
+fn unwatch_still_works_once_auto_merge_is_on() {
     let mut on = auto_mergeable();
     on.can_enable_auto_merge = false;
     on.can_disable_auto_merge = true;
@@ -340,7 +351,6 @@ fn unwatch_still_works_once_the_watch_turned_auto_merge_on() {
         key(KeyCode::Char('S')),
         key(KeyCode::Char('w')),
         key(KeyCode::Char('y')),
-        status_answer(enable(), Ok(())),
         key(KeyCode::Char('S')),
         prs(vec![on]),
         key(KeyCode::Char('w')),
@@ -449,14 +459,6 @@ fn auto_mergeable() -> PullRequest {
     pull
 }
 
-fn enable() -> StatusChange {
-    StatusChange::EnableAutoMerge {
-        node_id: "PR_kwDOAcme4821".to_string(),
-        method: Config::default().merge_method("acme/webapp"),
-        head_oid: "8c1f2a7d4821".to_string(),
-    }
-}
-
 fn ready() -> PullRequest {
     let mut pull = watchable(4821, "Retry hooks");
     pull.node_id = "PR_kwDOAcme4821".to_string();
@@ -484,4 +486,12 @@ fn merges(h: &Harness) -> Vec<MergeTarget> {
             _ => None,
         })
         .collect()
+}
+
+fn state_answer(result: Result<conveyor::model::prs::PrState, Failure>) -> io::Result<Input> {
+    Ok(Input::PrState {
+        repo: "acme/webapp".to_string(),
+        number: 4821,
+        result,
+    })
 }

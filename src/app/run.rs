@@ -79,6 +79,11 @@ where
                 }
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
+            Input::PrState {
+                repo,
+                number,
+                result,
+            } => app.receive_pr_state(&repo, number, &result),
             Input::Synced(target, result) => {
                 if let Some((stage, tab)) = app.receive_sync(&target, &result) {
                     if tab == app.stage(stage).active_tab() {

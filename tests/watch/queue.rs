@@ -261,11 +261,7 @@ fn an_enqueue_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark(
     ])
     .unwrap();
 
-    assert!(
-        footer(&h).starts_with("stopped watching #4821: it is merged already "),
-        "{}",
-        footer(&h)
-    );
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
     assert!(!h.screen().contains("failed"), "{}", h.screen());
     assert!(!still_watching(&mut h));
 }
@@ -285,6 +281,30 @@ fn an_enqueue_refused_as_already_merged_waits_for_my_prs_to_catch_up() {
     .unwrap();
 
     assert_eq!(h.app.merge_landing.len(), 1);
+}
+
+#[test]
+fn an_enqueue_refused_as_already_merged_refreshes_my_prs() {
+    let mut h = tall();
+    watched(&mut h, queued());
+    h.run(vec![prs(vec![left(EventKind::Kicked, NOW + 60)])])
+        .unwrap();
+    h.requests.clear();
+
+    h.run(vec![status_answer(
+        enqueue(),
+        Err("GraphQL: Pull request is already merged (enqueuePullRequest)"),
+    )])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&conveyor::app::Request::Refresh(
+            conveyor::app::Stage::Prs,
+            0
+        )),
+        "{:?}",
+        h.requests
+    );
 }
 
 #[test]
@@ -400,7 +420,7 @@ fn a_behind_pull_request_kicked_from_the_merge_queue_is_added_back() {
 }
 
 #[test]
-fn watching_a_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
+fn watching_a_behind_pull_request_on_a_merge_queue_base_sends_nothing_at_the_start() {
     let mut behind = queued();
     behind.queue_position = None;
     behind.merge_state = MergeState::Behind;
@@ -415,9 +435,7 @@ fn watching_a_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
     ])
     .unwrap();
 
-    let sent = statuses(&h);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].change, enable());
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
 }
 
 #[test]
@@ -492,7 +510,7 @@ fn an_unapproved_behind_pull_request_on_a_merge_queue_base_waits() {
 }
 
 #[test]
-fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
+fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_sends_nothing_at_the_start() {
     let mut behind = queued();
     behind.queue_position = None;
     behind.merge_state = MergeState::Behind;
@@ -508,9 +526,7 @@ fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_m
     ])
     .unwrap();
 
-    let sent = statuses(&h);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].change, enable());
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
 }
 
 fn with_retries(retries: u32) -> Harness {
@@ -564,12 +580,4 @@ fn merges(h: &Harness) -> usize {
         .iter()
         .filter(|request| matches!(request, conveyor::app::Request::Merge(_)))
         .count()
-}
-
-fn enable() -> StatusChange {
-    StatusChange::EnableAutoMerge {
-        node_id: "PR_kwDOAcme4821".to_string(),
-        method: Config::default().merge_method("acme/webapp"),
-        head_oid: "8c1f2a7d4821".to_string(),
-    }
 }

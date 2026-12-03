@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::config::{MergeMethod, UpdateMethod};
 use crate::log::Log;
-use crate::model::prs::{BranchUpdate, StatusChange};
+use crate::model::prs::{BranchUpdate, PrState, StatusChange};
 use crate::sources::failure::Failure;
 use crate::sources::runner::{self, Ran};
 
@@ -62,6 +62,7 @@ pub trait Github {
     ) -> Result<BranchUpdate, Failure>;
     fn change_status(&self, repo: &str, number: u64, change: &StatusChange) -> Result<(), Failure>;
     fn checkout(&self, repo: &str, number: u64, dir: Option<&Path>) -> Result<(), Failure>;
+    fn pr_state(&self, repo: &str, number: u64) -> Result<PrState, Failure>;
 }
 
 const ENABLE_AUTO_MERGE: &str = "mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head}) { clientMutationId } }";
@@ -240,6 +241,22 @@ impl CliGh {
                 Self::graphql_args(query, &pinned(vars, head_oid))
             }
         }
+    }
+
+    pub fn pr_state_args(repo: &str, number: u64) -> Vec<String> {
+        [
+            "pr",
+            "view",
+            &number.to_string(),
+            "-R",
+            repo,
+            "--json",
+            "state",
+            "--jq",
+            ".state",
+        ]
+        .map(str::to_string)
+        .to_vec()
     }
 
     pub fn checkout_args(repo: &str, number: u64) -> Vec<String> {
@@ -443,6 +460,15 @@ impl Github for CliGh {
                 Ok(BranchUpdate::Conflicts)
             }
             Err(err) => Err(err),
+        }
+    }
+
+    fn pr_state(&self, repo: &str, number: u64) -> Result<PrState, Failure> {
+        match self.read(&Self::pr_state_args(repo, number))?.trim() {
+            "MERGED" => Ok(PrState::Merged),
+            "CLOSED" => Ok(PrState::Closed),
+            "OPEN" => Ok(PrState::Open),
+            other => Err(format!("gh answered an unknown pull request state: {other:?}").into()),
         }
     }
 

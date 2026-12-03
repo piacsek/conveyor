@@ -36,6 +36,9 @@ pub struct Watch {
     seen: Option<Event>,
     wrote: bool,
     behind: bool,
+    left: bool,
+    merged: bool,
+    failed_reads: u8,
 }
 
 enum Verdict {
@@ -48,16 +51,18 @@ enum Verdict {
         behind: bool,
     },
     End(String, bool),
+    Merged,
+    Left,
 }
 
 fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
     let Some(pr) = pr else {
-        return Verdict::End("it left My PRs".to_string(), false);
+        return Verdict::Left;
     };
     let checks = &pr.checks_detail;
     let has = |conclusion| checks.iter().any(|check| check.conclusion == conclusion);
     match pr.state {
-        PrState::Merged => Verdict::End("it was merged".to_string(), false),
+        PrState::Merged => Verdict::Merged,
         PrState::Closed => Verdict::End("it was closed".to_string(), false),
         PrState::Open if pr.head_oid != watch.target.head_oid => {
             Verdict::End("new commits were pushed".to_string(), false)
@@ -69,6 +74,9 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         }
         PrState::Open if pr.review == ReviewDecision::ChangesRequested => {
             Verdict::End("changes were requested".to_string(), true)
+        }
+        PrState::Open if behind_on_a_plain_base(pr) => {
+            Verdict::End("behind its base; update the branch".to_string(), true)
         }
         PrState::Open
             if busy
@@ -106,6 +114,12 @@ fn mergeable(pr: &PullRequest) -> bool {
 fn queueable_behind(pr: &PullRequest) -> bool {
     pr.merge_state == MergeState::Behind
         && pr.merge_queue_enabled
+        && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
+}
+
+fn behind_on_a_plain_base(pr: &PullRequest) -> bool {
+    pr.merge_state == MergeState::Behind
+        && !pr.merge_queue_enabled
         && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
 }
 
@@ -195,37 +209,22 @@ impl App {
             .tab(tab)
             .and_then(|column| column.all().iter().find(|pr| pr.key() == target.key()));
         let seen = row.and_then(|pr| pr.queue_event.clone());
-        let enable = row
-            .filter(|pr| pr.can_enable_auto_merge && !mergeable(pr) && pr.queue_position.is_none())
-            .map(|pr| StatusTarget {
-                number,
-                repo: target.repo.clone(),
-                title: target.title.clone(),
-                head_oid: target.head_oid.clone(),
-                change: StatusChange::EnableAutoMerge {
-                    node_id: pr.node_id.clone(),
-                    method: self.config.merge_method(&pr.repo),
-                    head_oid: target.head_oid.clone(),
-                },
-            });
-        let sent = enable.as_ref().map(|status| {
-            let kind = WriteKind::Status(number, status.change.clone());
-            self.start_write_in(Stage::Prs, tab, status.key(), kind.clone());
-            kind
-        });
         self.notice = Some(format!("watching #{number}"));
         self.watches.push(Watch {
             target,
             tab,
             retries: 0,
-            sent,
+            sent: None,
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
             seen,
             wrote: false,
             behind: false,
+            left: false,
+            merged: false,
+            failed_reads: 0,
         });
-        enable.map_or(Action::Refresh(Stage::Prs), Action::ChangeStatus)
+        Action::Refresh(Stage::Prs)
     }
 
     pub(super) fn unwatch(&mut self, target: &WatchTarget) {
@@ -286,6 +285,15 @@ impl App {
             })
             .collect();
         for (key, verdict) in verdicts {
+            if !matches!(verdict, Verdict::Left) {
+                self.watches
+                    .iter_mut()
+                    .filter(|watch| watch.target.key() == key)
+                    .for_each(|watch| {
+                        watch.left = false;
+                        watch.failed_reads = 0;
+                    });
+            }
             match verdict {
                 Verdict::Wait => {}
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
@@ -296,6 +304,8 @@ impl App {
                     behind,
                 } => self.watch_merge(key, node_id, queue, paid, behind),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
+                Verdict::Merged => self.watch_merged(key),
+                Verdict::Left => self.watch_left(key),
             }
         }
     }
@@ -373,6 +383,89 @@ impl App {
         self.outbox.push(request);
     }
 
+    fn watch_left(&mut self, key: u64) {
+        if let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key && !watch.left && !watch.merged)
+        {
+            watch.left = true;
+            self.outbox.push(Request::PrState {
+                repo: watch.target.repo.clone(),
+                number: watch.target.number,
+            });
+        }
+    }
+
+    pub(in crate::app) fn receive_pr_state(
+        &mut self,
+        repo: &str,
+        number: u64,
+        result: &Result<PrState, crate::sources::failure::Failure>,
+    ) {
+        let key = pull_key(repo, number);
+        if !self
+            .watches
+            .iter()
+            .any(|watch| watch.target.key() == key && watch.left)
+        {
+            return;
+        }
+        match result {
+            Ok(PrState::Merged) => self.watch_merged(key),
+            _ if self.watch_writing(key) => {
+                if let Some(watch) = self
+                    .watches
+                    .iter_mut()
+                    .find(|watch| watch.target.key() == key)
+                {
+                    watch.left = false;
+                    watch.failed_reads = 0;
+                }
+            }
+            Err(_) => {
+                let Some(watch) = self
+                    .watches
+                    .iter_mut()
+                    .find(|watch| watch.target.key() == key)
+                else {
+                    return;
+                };
+                watch.failed_reads += 1;
+                watch.left = false;
+                if watch.failed_reads > 1 {
+                    self.end_watch(key, "it left My PRs", false);
+                }
+            }
+            Ok(_) => self.end_watch(key, "it left My PRs", false),
+        }
+    }
+
+    fn watch_writing(&self, key: u64) -> bool {
+        self.watches
+            .iter()
+            .any(|watch| watch.target.key() == key && watch.sent.is_some())
+    }
+
+    fn watch_merged(&mut self, key: u64) {
+        if let Some(index) = self
+            .watches
+            .iter()
+            .position(|watch| watch.target.key() == key)
+        {
+            let watch = &mut self.watches[index];
+            if watch.merged {
+                return;
+            }
+            self.notice = Some(format!("#{} merged", watch.target.number));
+            if matches!(watch.sent, Some(WriteKind::Merge(_))) {
+                watch.merged = true;
+            } else {
+                self.watches.remove(index);
+            }
+        }
+    }
+
     fn end_watch(&mut self, key: u64, reason: &str, marks: bool) {
         let Some(index) = self
             .watches
@@ -442,15 +535,30 @@ impl App {
         };
         watch.sent = None;
         let (number, tab, behind) = (watch.target.number, watch.tab, watch.behind);
+        if watch.merged {
+            self.watches.retain(|watch| watch.target.key() != key);
+            self.clear_failure(Stage::Prs, key);
+            self.notice = Some(format!("#{number} merged"));
+            return;
+        }
         let refusal = result.as_ref().err().map(github_message);
-        if matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
-            && refusal
-                .as_ref()
-                .is_some_and(|text| text.contains("pull request is already merged"))
+        if matches!(
+            kind,
+            WriteKind::Merge(_) | WriteKind::Status(_, StatusChange::Enqueue { .. })
+        ) && refusal
+            .as_ref()
+            .is_some_and(|text| text.contains("pull request is already merged"))
         {
             self.clear_failure(Stage::Prs, key);
             self.land(key);
-            self.end_watch(key, "it is merged already", false);
+            self.outbox
+                .push(if tab == self.stage(Stage::Prs).active_tab() {
+                    Request::Refresh(Stage::Prs, tab)
+                } else {
+                    Request::RefreshOnce(Stage::Prs, tab)
+                });
+            self.watches.retain(|watch| watch.target.key() != key);
+            self.notice = Some(format!("#{number} merged"));
             return;
         }
         let harmless = refusal.and_then(|text| harmless(kind, &text));
@@ -470,7 +578,10 @@ impl App {
                 {
                     failure.to_string()
                 } else {
-                    refused(kind)
+                    refused(matches!(
+                        kind,
+                        WriteKind::Status(_, StatusChange::Enqueue { .. })
+                    ))
                 };
                 self.end_watch(key, &reason, false);
             }
@@ -496,11 +607,6 @@ fn github_message(failure: &crate::sources::failure::Failure) -> String {
 
 fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
     match kind {
-        WriteKind::Status(_, StatusChange::EnableAutoMerge { .. })
-            if text.contains("is in clean status") =>
-        {
-            Some("can merge now; its watch merges it")
-        }
         WriteKind::Status(_, StatusChange::Enqueue { .. })
             if text.contains("already") && text.contains("queue") =>
         {
@@ -510,13 +616,11 @@ fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
     }
 }
 
-fn refused(kind: &WriteKind) -> String {
-    match kind {
-        WriteKind::Merge(_) => "its merge failed",
-        WriteKind::Status(_, StatusChange::Enqueue { .. }) => {
-            "it could not be added to the merge queue"
-        }
-        _ => "auto-merge could not be enabled",
+fn refused(enqueue: bool) -> String {
+    if enqueue {
+        "it could not be added to the merge queue"
+    } else {
+        "its merge failed"
     }
     .to_string()
 }

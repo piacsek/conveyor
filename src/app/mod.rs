@@ -8,7 +8,7 @@ use ratatui::crossterm::event::KeyEvent;
 
 use crate::config::Config;
 use crate::model::jobs::Job;
-use crate::model::prs::BranchUpdate;
+use crate::model::prs::{BranchUpdate, PrState};
 
 mod actions;
 mod browser;
@@ -50,6 +50,11 @@ pub enum Input {
     StatusChanged(StatusTarget, Result<(), crate::sources::failure::Failure>),
     CheckedOut(CheckoutTarget, Result<(), crate::sources::failure::Failure>),
     Synced(SyncTarget, Result<(), crate::sources::failure::Failure>),
+    PrState {
+        repo: String,
+        number: u64,
+        result: Result<PrState, crate::sources::failure::Failure>,
+    },
     Health(HealthKey, News),
     Tick(SystemTime),
     Resize,
@@ -105,6 +110,10 @@ pub enum Request {
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
     Sync(SyncTarget),
+    PrState {
+        repo: String,
+        number: u64,
+    },
     Health(HealthKey),
     RereadHealth(HealthKey),
 }

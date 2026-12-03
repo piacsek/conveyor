@@ -107,6 +107,32 @@ from their fragment.
   | `DIRTY` | ends with a mark | ends with a mark | `judge.rs` (unchanged) |
   | `DRAFT` | ends (the draft flag) | ends (the draft flag) | `judge.rs` (unchanged) |
 
+- A watched pull request merges without GitHub's auto-merge (#197 and #200, fragment
+  `fix-197-watch-without-auto-merge.md`, `kind: fix`): `y` on `w` sends nothing, a green and
+  mergeable pull request gets `m`'s write (left to GitHub only where auto-merge is already on and
+  the base has no merge queue), a merge by any route ends
+  the watch as merged, and on a base without a merge queue a behind pull request ends the watch
+  with a mark asking for an update instead of waiting forever. Why: auto-merge added states
+  without adding anything, and where it could not be turned on a green pull request behind its
+  base waited silently. `a` in the `S` popup stays, by hand. The watch updating the branch itself
+  was split off to #216. `gh pr merge` on a pull request it reads as merged exits 0 with only a
+  warning (gh v2.103.3 source, `mergeContext.merged`), so that answer reads as the watch's own
+  merge. A behind pull request ends the watch only when its `reviewDecision` is `APPROVED` or
+  empty, as #172 enqueues it; one still waiting on a review waits. The #172 table, extended (once
+  green, not queued, nothing of the row in flight):
+
+  | State | On a merge-queue base | On a plain base | Test in `tests/watch/` |
+  | --- | --- | --- | --- |
+  | `y` on `w`, auto-merge allowed or not, any merge state | watches; nothing sent (was: auto-merge enabled where allowed and not mergeable now) | the same | `merge.rs`: `starting_a_watch_sends_nothing_even_where_auto_merge_is_allowed`; `queue.rs`: the two `…turns_auto_merge_on` tests of #172, now `…sends_nothing_at_the_start` |
+  | `CLEAN`, `HAS_HOOKS`, `UNSTABLE`, auto-merge on | enqueues (unchanged) | waits for GitHub's auto-merge, then ends as merged (unchanged); `BEHIND` still ends as below, since auto-merge does not update the branch | `merge.rs`: `with_auto_merge_on_and_no_merge_queue_the_watch_leaves_the_merge_to_github` |
+  | `BEHIND`, review `APPROVED` or empty | enqueues (#172, unchanged) | ends, even with a failed check, before any rerun; mark `! watch failed: behind its base; update the branch`; nothing sent (was: waits forever) | `behind.rs`: `a_behind_pull_request_on_a_plain_base_ends_the_watch_asking_for_an_update`, `a_behind_pull_request_with_a_failed_check_on_a_plain_base_ends_without_a_rerun` (replaces `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits`) |
+  | `BEHIND`, review `REVIEW_REQUIRED` or unknown | waits | waits | `queue.rs` (unchanged), `behind.rs`: `a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits` |
+  | A result reads `MERGED` (its own write, auto-merge, the web, anyone) | ends; footer `#N merged`; no mark (was: `stopped watching #N: it was merged`); only a tab whose query keeps merged pull requests shows this | the same | `judge.rs`: `a_merged_pull_request_ends_the_watch` |
+  | A result reads `MERGED` while the watch's own merge is in flight | (an enqueue in flight: ends at once) | ends when that merge answers; the footer keeps `#N merged` | `merge.rs`: `the_watch_s_merge_answering_after_a_result_read_merged_keeps_saying_merged` |
+  | Gone from its tab (the default query is `is:open`) | reads `gh pr view --json state` once: `MERGED` ends with `#N merged`, no mark; `CLOSED`, `OPEN` or a second failed read ends with `it left My PRs` (was: that, at once); a first failed read asks again on the next result; the count of failed reads starts over once the row is back; a state other than those three and a crashed read count as failed reads | the same | `left.rs`; `github/state.rs`: `a_state_it_does_not_know_is_a_failed_read`; `worker.rs`: `a_crashed_state_read_fails_that_pull_request_and_the_next_read_runs` |
+  | Gone from its tab while its own merge or enqueue is in flight, the read answering `OPEN` or `CLOSED`, or failing | waits for the write's answer | waits; the merge going through ends it with `#N merged by its watch` | `merge.rs`: `a_state_read_answering_open_while_the_merge_is_in_flight_waits_for_the_merge`, `failed_state_reads_while_the_merge_is_in_flight_wait_for_the_merge` |
+  | Its merge or enqueue refused as already merged | ends; lands the row and refreshes its tab; footer `#N merged`; no mark, no retry | the same (was: `its merge failed` with a mark, #200) | `queue.rs` (unchanged), `merge.rs`: `a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark`, `a_merge_refused_as_already_merged_refreshes_my_prs`; `queue.rs`: `an_enqueue_refused_as_already_merged_refreshes_my_prs` |
+
 - Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment
   `fix-177-health-limit.md`, `kind: fix`): the health worker keeps one `RateLimit` across
   readings, the time the limit lasts until and the step reached on the 1, 2, 4, 5 minute ladder.
