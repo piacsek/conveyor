@@ -25,26 +25,28 @@ fn a_behind_pull_request_on_a_plain_base_has_its_branch_updated() {
 }
 
 #[test]
-fn an_up_to_date_answer_waits_for_the_next_result() {
-    let mut h = tall();
+fn an_up_to_date_branch_is_updated_again_once_its_merge_state_moves() {
+    let mut blocked = behind();
+    blocked.merge_state = MergeState::Blocked;
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = Harness::with_config(160, 20, config);
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![blocked]),
+        prs(vec![behind()]),
     ])
     .unwrap();
-
-    assert_eq!(updates(&h).len(), 1);
-    assert!(still_watching(&mut h));
-
-    h.run(vec![tick_at(NOW + 10), prs(vec![behind()])]).unwrap();
 
     assert_eq!(updates(&h).len(), 2);
 }
 
 #[test]
-fn each_update_spends_a_retry() {
+fn stale_behind_results_after_an_up_to_date_answer_send_nothing_and_cost_nothing() {
     let mut config = Config::default();
     config.prs.watch_retries = 1;
     let mut h = Harness::with_config(160, 20, config);
@@ -55,6 +57,30 @@ fn each_update_spends_a_retry() {
         answer(Ok(BranchUpdate::UpToDate)),
         tick_at(NOW + 10),
         prs(vec![behind()]),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn each_update_spends_a_retry() {
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    let mut still_behind = behind();
+    still_behind.head_oid = "5e9b0c3f4821".to_string();
+    still_behind.checks_detail = vec![passed("test")];
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![still_behind]),
     ])
     .unwrap();
 
@@ -379,6 +405,97 @@ fn a_timed_out_update_that_landed_keeps_the_watch_on_the_new_head() {
 
     assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
     assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_head_with_no_checks_after_an_update_is_merged_on_the_second_result() {
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![updated.clone()]),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+#[test]
+fn a_new_head_shown_before_the_update_answered_is_the_watch_s_own() {
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    updated.checks_detail = vec![passed("test")];
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        prs(vec![updated.clone()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+#[test]
+fn a_new_head_shown_while_a_hand_update_runs_keeps_the_watch() {
+    let mut waiting = behind();
+    waiting.review = ReviewDecision::ReviewRequired;
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    updated.checks_detail = vec![passed("test")];
+    let mut h = tall();
+    watched(&mut h, waiting);
+
+    h.run(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        prs(vec![updated.clone()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+#[test]
+fn a_hand_update_that_timed_out_keeps_the_watch_on_the_new_head() {
+    let mut waiting = behind();
+    waiting.review = ReviewDecision::ReviewRequired;
+    let mut updated = waiting.clone();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    let mut h = tall();
+    watched(&mut h, waiting);
+
+    h.run(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
 }
 
 fn passed(name: &str) -> Check {

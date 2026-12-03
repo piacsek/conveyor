@@ -1,7 +1,7 @@
 use crate::app::actions::{UpdateTarget, WriteKind, timed_out};
 use crate::app::{App, FOLLOW_UP, Request, Row, Stage};
 use crate::config::UpdateMethod;
-use crate::model::prs::{BranchUpdate, PrState};
+use crate::model::prs::{BranchUpdate, MergeState, PrState};
 use crate::sources::failure::FailureKind;
 
 impl App {
@@ -9,29 +9,43 @@ impl App {
         let Some(column) = self.prs.tab(tab) else {
             return;
         };
+        let updating: Vec<u64> = self
+            .watches
+            .iter()
+            .map(|watch| watch.target.key())
+            .filter(|key| {
+                self.write_on(Stage::Prs, *key)
+                    .is_some_and(|write| matches!(write.kind, WriteKind::Update(_)))
+            })
+            .collect();
+        let now = self.now;
         for watch in self.watches.iter_mut().filter(|watch| watch.tab == tab) {
             let key = watch.target.key();
-            if column
+            let Some(pr) = column
                 .all()
                 .iter()
-                .any(|pr| pr.key() == key && !pr.checks_detail.is_empty())
-            {
-                watch.unchecked = false;
-            }
-        }
-        for watch in self
-            .watches
-            .iter_mut()
-            .filter(|watch| watch.tab == tab && (watch.repin || watch.adopt))
-        {
-            let key = watch.target.key();
-            if let Some(pr) = column.all().iter().find(|pr| {
-                pr.key() == key && pr.state == PrState::Open && pr.head_oid != watch.target.head_oid
-            }) {
+                .find(|pr| pr.key() == key && pr.state == PrState::Open)
+            else {
+                continue;
+            };
+            let in_flight = updating.contains(&key);
+            if pr.head_oid != watch.target.head_oid && (watch.repin || watch.adopt || in_flight) {
                 watch.target.head_oid.clone_from(&pr.head_oid);
                 watch.repin = false;
                 watch.adopt = false;
-                watch.unchecked = true;
+                watch.moved = in_flight;
+                watch.up_to_date = false;
+                watch.unchecked = 2;
+            }
+            if pr.merge_state != MergeState::Behind {
+                watch.up_to_date = false;
+            }
+            if watch.unchecked > 0 && pr.head_oid == watch.target.head_oid {
+                if !pr.checks_detail.is_empty() {
+                    watch.unchecked = 0;
+                } else if watch.quiet_until.is_none_or(|until| now >= until) {
+                    watch.unchecked -= 1;
+                }
             }
         }
     }
@@ -74,11 +88,16 @@ impl App {
         };
         let ours = watch.sent.take().is_some();
         let updated = matches!(result, Ok(BranchUpdate::Updated));
-        watch.repin |= updated;
+        watch.repin |= updated && !watch.moved;
+        watch.moved = false;
+        watch.adopt |= timed_out(result);
         if !ours {
             return;
         }
-        watch.adopt = timed_out(result);
+        if matches!(result, Ok(BranchUpdate::UpToDate)) {
+            watch.retries = watch.retries.saturating_sub(1);
+            watch.up_to_date = true;
+        }
         watch.quiet_until = Some(self.now + FOLLOW_UP);
         let tab = watch.tab;
         if (updated || timed_out(result)) && tab != self.stage(Stage::Prs).active_tab() {

@@ -41,8 +41,10 @@ pub struct Watch {
     behind: bool,
     repin: bool,
     left: bool,
-    unchecked: bool,
+    unchecked: u8,
     adopt: bool,
+    moved: bool,
+    up_to_date: bool,
 }
 
 enum Verdict {
@@ -88,7 +90,7 @@ fn verdict(
         }
         PrState::Open
             if busy
-                || (watch.unchecked && checks.is_empty())
+                || (watch.unchecked > 0 && checks.is_empty())
                 || pr.checks == CheckState::Pending
                 || has(CheckConclusion::Pending)
                 || checks.iter().any(|check| {
@@ -166,6 +168,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32, update: UpdateMethod) ->
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
+        None if updatable_behind(pr) && watch.up_to_date => Verdict::Wait,
         None if updatable_behind(pr) && update == UpdateMethod::Rebase => {
             Verdict::End("behind its base; update the branch".to_string(), true)
         }
@@ -238,8 +241,10 @@ impl App {
             behind: false,
             repin: false,
             left: false,
-            unchecked: false,
+            unchecked: 0,
             adopt: false,
+            moved: false,
+            up_to_date: false,
         });
         Action::Refresh(Stage::Prs)
     }
