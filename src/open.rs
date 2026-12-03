@@ -1,15 +1,16 @@
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io;
-use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::cursor::{MoveTo, position};
+use ratatui::crossterm::event::Event;
 use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode, size,
 };
@@ -19,8 +20,8 @@ use ratatui::widgets::Widget;
 
 use crate::app::K9sTarget;
 use crate::events;
+use crate::events::{Crossterm, EventSource};
 use crate::sources::spawning;
-use crate::text::strip_ansi;
 use crate::ui::splash::Splash;
 
 pub trait Opener {
@@ -212,59 +213,64 @@ pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::
     out.flush()
 }
 
-const K9S_REASON_BYTES: u64 = 4096;
-
-static STDERR_FILES: AtomicU64 = AtomicU64::new(0);
-
-fn unlinked_stderr_file() -> io::Result<File> {
-    let path = std::env::temp_dir().join(format!(
-        "conveyor-k9s-stderr-{}-{}",
-        std::process::id(),
-        STDERR_FILES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
-    std::fs::remove_file(&path)?;
-    Ok(file)
+#[derive(Debug, PartialEq, Eq)]
+pub enum K9sExit {
+    Quit,
+    Exited(i32),
+    Stopped,
 }
 
-fn first_line(mut stderr: File) -> Option<String> {
-    stderr.seek(SeekFrom::Start(0)).ok()?;
-    let mut bytes = Vec::new();
-    stderr.take(K9S_REASON_BYTES).read_to_end(&mut bytes).ok()?;
-    strip_ansi(&String::from_utf8_lossy(&bytes))
-        .lines()
-        .map(|line| {
-            line.chars()
-                .filter(|c| !c.is_control())
-                .collect::<String>()
-                .trim()
-                .to_string()
-        })
-        .find(|line| !line.is_empty())
-}
-
-pub fn run_k9s(command: &mut Command) -> io::Result<()> {
-    let stderr = unlinked_stderr_file().ok();
-    if let Some(file) = stderr.as_ref().and_then(|file| file.try_clone().ok()) {
-        command.stderr(file);
+impl K9sExit {
+    fn reason(&self) -> Option<String> {
+        match self {
+            Self::Quit => None,
+            Self::Exited(code) => Some(format!("k9s exited with {code}")),
+            Self::Stopped => Some("k9s stopped by a signal".to_string()),
+        }
     }
+
+    pub fn result(&self) -> io::Result<()> {
+        match self {
+            Self::Quit => Ok(()),
+            Self::Exited(code) => Err(io::Error::other(format!(
+                "k9s exited with {code} (see its log: k9s info)"
+            ))),
+            Self::Stopped => Err(io::Error::other("k9s stopped by a signal")),
+        }
+    }
+}
+
+pub fn run_k9s(command: &mut Command) -> io::Result<K9sExit> {
     let mut child = {
         let _alone = spawning();
         command.spawn().map_err(|err| not_found("k9s", err))?
     };
-    let status = child.wait()?;
-    match status.code() {
-        Some(0) => Ok(()),
-        Some(code) => Err(io::Error::other(match stderr.and_then(first_line) {
-            Some(line) => format!("k9s exited with {code}: {line}"),
-            None => format!("k9s exited with {code} (see its log: k9s info)"),
-        })),
-        None => Err(io::Error::other("k9s stopped by a signal")),
+    Ok(match child.wait()?.code() {
+        Some(0) => K9sExit::Quit,
+        Some(code) => K9sExit::Exited(code),
+        None => K9sExit::Stopped,
+    })
+}
+
+pub fn hold_after_k9s(
+    out: &mut impl Write,
+    keys: &mut impl EventSource,
+    exit: &K9sExit,
+) -> io::Result<()> {
+    let Some(reason) = exit.reason() else {
+        return Ok(());
+    };
+    while keys.poll(Duration::ZERO)? {
+        keys.read()?;
+    }
+    write!(out, "\r\n{reason}: press any key to go back")?;
+    out.flush()?;
+    loop {
+        if let Event::Key(key) = keys.read()?
+            && key.is_press()
+        {
+            return Ok(());
+        }
     }
 }
 
@@ -304,10 +310,17 @@ impl Opener for SystemOpener {
         let left = disable_raw_mode();
         let (cooked, ran) = match &left {
             Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
-            Err(_) => (Ok(None), Ok(())),
+            Err(_) => (Ok(None), Ok(K9sExit::Quit)),
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
+        let ran = ran.and_then(|exit| {
+            let held = match raw {
+                Ok(()) => hold_after_k9s(&mut io::stdout(), &mut Crossterm, &exit),
+                Err(_) => Ok(()),
+            };
+            exit.result().and(held)
+        });
         let screen = take_back(&mut io::stdout(), shell_cursor);
         drop(ignored);
         drop(suspended);

@@ -73,13 +73,52 @@ fn a_k9s_killed_in_raw_mode_leaves_the_shell_cooked_after_conveyor_quits() {
     server.wait_for_screen("Deployed api (2)");
 
     server.send_keys(&["l", "l", "l", "S", "k"]);
-    server.wait_for_screen("k9s stopped by a signal");
+    server.wait_for_screen("k9s stopped by a signal: press any key to go back");
+    server.send_keys(&["x"]);
+    server.wait_for_screen("Deployed api (2)");
     server.send_keys(&["q"]);
     let modes = wait_for_file_line(&stty, "icanon");
     let words: Vec<&str> = modes.split_whitespace().collect();
 
     assert!(words.contains(&"icanon"), "{modes}");
     assert!(words.contains(&"echo"), "{modes}");
+}
+
+#[test]
+#[ignore]
+fn a_failing_k9s_leaves_its_reason_on_screen_until_a_key_is_pressed() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    k9s_shim(
+        home.path(),
+        "echo 'Error: unknown flag: --bogus' >&2\nexit 3",
+    );
+    let config = deploy_config(home.path());
+    let server = Server::sized("k9s-failing", "26");
+    server.respawn(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        env!("CARGO_BIN_EXE_conveyor"),
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    let held = server.wait_for_screen("k9s exited with 3: press any key to go back");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let still_held = server.wait_for_screen("k9s exited with 3: press any key to go back");
+    server.send_keys(&["x"]);
+    let back = server.wait_for_screen("k9s exited with 3 (see its log: k9s info)");
+
+    assert!(held.contains("Error: unknown flag: --bogus"), "{held}");
+    assert!(
+        still_held.contains("Error: unknown flag: --bogus"),
+        "{still_held}"
+    );
+    assert!(!back.contains("press any key"), "{back}");
 }
 
 #[test]
@@ -104,9 +143,12 @@ fn ctrl_c_while_k9s_starts_stops_k9s_and_leaves_conveyor_running() {
     server.send_keys(&["l", "l", "l", "S", "k"]);
     server.wait_for_screen("K9S IS STARTING");
     server.send_keys(&["C-c"]);
-    let screen = server.wait_for_screen("k9s stopped by a signal");
+    server.wait_for_screen("k9s stopped by a signal: press any key to go back");
+    server.send_keys(&["x"]);
+    let screen = server.wait_for_screen("Deployed api (2)");
 
-    assert!(screen.contains("Deployed api (2)"), "{screen}");
+    assert!(screen.contains("k9s stopped by a signal"), "{screen}");
+    assert!(!screen.contains("press any key"), "{screen}");
 }
 
 #[test]

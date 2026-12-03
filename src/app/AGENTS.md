@@ -311,17 +311,18 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   alternate screen, so the splash stays up until k9s draws its own, saves the mode of `/dev/tty`
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
-  kubeconfig) under `sources::spawning()` with its stderr in a temporary file removed as soon as
-  it is opened (never a pipe, which a process k9s starts would hold open), puts the saved mode back, enters
-  raw mode, moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
+  kubeconfig) under `sources::spawning()` with stdin, stdout and stderr inherited, puts the saved
+  mode back, enters raw mode; when k9s exited non-zero or by a signal, `open::hold_after_k9s` drops
+  the keys already typed, writes `k9s exited with <code>: press any key to go back` (or `k9s stopped
+  by a signal: …`) after k9s's output and waits for one key press, so the reason k9s wrote stays
+  readable (redirecting k9s's stderr would hide the prompts of the credential helpers and plugins
+  it starts); then it moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
   saved) and enters the alternate screen (k9s
   left it as it quit, or never entered it) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
   `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches
-  conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code>: <line>` (the first non-empty line
-  of the first 4 KiB of that stderr, ANSI and control characters stripped) or, with none,
-  `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
+  conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
   `DemoOpener` refuses with `demo: k9s is not run` and never leaves the terminal. Why each step:
   `plans/phase-78-k9s.md` and `plans/phase-87-k9s-splash.md`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
