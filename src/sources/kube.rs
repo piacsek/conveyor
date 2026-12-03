@@ -14,6 +14,7 @@ pub const MISSING: &str = "kubectl not found on PATH; install kubectl and log in
 pub trait Kube {
     fn deployment(&self, env: &DeployEnv) -> Result<String, Failure>;
     fn pods(&self, env: &DeployEnv, selector: &str) -> Result<String, Failure>;
+    fn kubeconfig(&self) -> Result<String, Failure>;
 }
 
 pub struct CliKubectl {
@@ -51,6 +52,12 @@ impl CliKubectl {
 
     pub fn pods_args(env: &DeployEnv, selector: &str) -> Vec<String> {
         Self::get_args(env, &["pods", "-l", selector])
+    }
+
+    fn kubeconfig_args() -> Vec<String> {
+        ["config", "view", "-o", "json", "--request-timeout=10s"]
+            .map(str::to_string)
+            .to_vec()
     }
 
     fn get_args(env: &DeployEnv, what: &[&str]) -> Vec<String> {
@@ -129,5 +136,9 @@ impl Kube for CliKubectl {
 
     fn pods(&self, env: &DeployEnv, selector: &str) -> Result<String, Failure> {
         self.run(&Self::pods_args(env, selector))
+    }
+
+    fn kubeconfig(&self) -> Result<String, Failure> {
+        self.run(&Self::kubeconfig_args())
     }
 }

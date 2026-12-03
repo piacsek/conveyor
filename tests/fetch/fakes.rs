@@ -155,6 +155,8 @@ pub struct FakeKube {
     pub deployments: Vec<(String, io::Result<String>)>,
     pub pods: Result<String, String>,
     pub selectors: std::sync::Mutex<Vec<String>>,
+    pub kubeconfig: Result<String, String>,
+    pub kubeconfig_reads: std::sync::atomic::AtomicUsize,
 }
 
 impl FakeKube {
@@ -167,6 +169,8 @@ impl FakeKube {
             deployments,
             pods: Ok(r#"{"items":[]}"#.to_string()),
             selectors: std::sync::Mutex::new(Vec::new()),
+            kubeconfig: Err("no kubeconfig".to_string()),
+            kubeconfig_reads: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 }
@@ -175,6 +179,9 @@ impl conveyor::sources::kube::Kube for FakeKube {
     fn deployment(&self, env: &conveyor::config::DeployEnv) -> Result<String, Failure> {
         match self.deployments.iter().find(|(name, _)| *name == env.name) {
             Some((_, Ok(json))) => Ok(json.clone()),
+            Some((_, Err(err))) if err.kind() == io::ErrorKind::TimedOut => {
+                Err(Failure::timed_out(err.to_string()))
+            }
             Some((_, Err(err))) => Err(err.to_string().into()),
             None => Err("no such env".to_string().into()),
         }
@@ -183,6 +190,12 @@ impl conveyor::sources::kube::Kube for FakeKube {
     fn pods(&self, _env: &conveyor::config::DeployEnv, selector: &str) -> Result<String, Failure> {
         self.selectors.lock().unwrap().push(selector.to_string());
         self.pods.clone().map_err(Failure::from)
+    }
+
+    fn kubeconfig(&self) -> Result<String, Failure> {
+        self.kubeconfig_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.kubeconfig.clone().map_err(Failure::from)
     }
 }
 

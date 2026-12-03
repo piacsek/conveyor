@@ -335,6 +335,28 @@ fn a_failing_pods_call_is_logged_with_its_argv_and_stderr() {
 }
 
 #[test]
+fn the_kubeconfig_is_read_as_json_through_kubectl_and_logged() {
+    let _serialized = serialized();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("conveyor.log");
+    let kubectl = shim(
+        &dir,
+        r#"[ "$*" = "config view -o json --request-timeout=10s" ] && echo '{"contexts":[]}'"#,
+    )
+    .with_log(Log::open(&file))
+    .with_deadline(Duration::from_secs(10));
+
+    let answer = kubectl.kubeconfig().unwrap();
+
+    assert_eq!(answer, r#"{"contexts":[]}"#);
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains(" kubectl config view -o json --request-timeout=10s "),
+        "{text}"
+    );
+}
+
+#[test]
 fn the_sha_is_the_40_hex_tag_or_a_40_hex_suffix() {
     assert_eq!(
         sha_from_image("ghcr.io/acme/api:0123456789abcdef0123456789abcdef01234567").unwrap(),

@@ -88,3 +88,6 @@ still report one as must when it shows new impact.
 - **A watch does not wait out requirements GitHub hides behind `BEHIND`**: on a merge-queue base
   it enqueues an approved `BEHIND` pull request and, when GitHub refuses, ends naming GitHub's
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
+- **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
+  leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
+  `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).
