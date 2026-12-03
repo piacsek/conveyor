@@ -389,3 +389,42 @@ fn nothing_serving_is_an_alert_even_when_the_available_condition_is_true() {
         Health::Alert("0 of 2 available".to_string())
     );
 }
+
+#[test]
+fn a_deployment_with_fewer_updated_replicas_than_desired_is_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-rolling-out.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(), Some((2, 4)));
+}
+
+#[test]
+fn a_deployment_caught_up_with_its_spec_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-rolled-out.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(), None);
+}
+
+#[test]
+fn a_deployment_with_fewer_ready_replicas_than_desired_is_rolling_out() {
+    let mut rollout =
+        parse_deployment(include_str!("fixtures/deployment-rolled-out.json")).unwrap();
+    rollout.ready = 3;
+
+    assert_eq!(rollout.rolling_out(), Some((4, 4)));
+}
+
+#[test]
+fn a_deployment_whose_generation_is_not_yet_observed_is_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-unobserved.json")).unwrap();
+
+    assert_eq!(rollout.generation, 8);
+    assert_eq!(rollout.observed_generation, 7);
+    assert_eq!(rollout.rolling_out(), Some((4, 4)));
+}
+
+#[test]
+fn a_stalled_rollout_is_not_rolling_out() {
+    let rollout = parse_deployment(DEPLOYMENT).unwrap();
+
+    assert_eq!(rollout.rolling_out(), None);
+}

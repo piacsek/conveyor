@@ -298,17 +298,23 @@ pub(crate) fn deployed_row(
     selected: bool,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let behind = position.behind;
-    let glyph = match (busy, &row.error, behind) {
-        (Some((spinner, _)), _, _) => (spinner, Color::Yellow),
-        (None, Some(_), _) => ('✗', Color::Red),
-        (None, None, Some(0)) => ('✓', Color::Green),
-        (None, None, Some(_)) => ('◐', Color::Yellow),
-        (None, None, None) => ('○', Color::DarkGray),
+    let rolling = row
+        .rollout
+        .as_ref()
+        .and_then(|rollout| rollout.rolling_out());
+    let glyph = match (busy, &row.error, rolling, position.behind) {
+        (Some((spinner, _)), _, _, _) => (spinner, Color::Yellow),
+        (None, Some(_), _, _) => ('✗', Color::Red),
+        (None, None, Some(_), _) | (None, None, None, Some(1..)) => ('◐', Color::Yellow),
+        (None, None, None, Some(0)) => ('✓', Color::Green),
+        (None, None, None, None) => ('○', Color::DarkGray),
     };
     let icons: Vec<(char, Color)> = health_icon(&row.health).into_iter().collect();
     let room = width.saturating_sub(INDENT + 2 * icons.len() + display_width(&row.env) + 1);
-    let right = marker(position, branch, room, now);
+    let right = match rolling {
+        Some(progress) => rolling_marker(progress, room),
+        None => marker(position, branch, room, now),
+    };
     let mut below: Vec<Vec<Span<'static>>> = failure_line(failure, width).into_iter().collect();
     if let Some((_, word)) = busy {
         below.push(meta(&[word.to_string()], width));
@@ -388,6 +394,16 @@ fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> St
         })
         .find(|text| display_width(text) <= room)
         .unwrap_or(behind)
+}
+
+fn rolling_marker((updated, desired): (u64, u64), room: usize) -> String {
+    let counts = format!("{updated}/{desired}");
+    let full = format!("rolling out {counts}");
+    if display_width(&full) <= room {
+        full
+    } else {
+        counts
+    }
 }
 
 fn health_reason(health: &Health) -> Option<(&str, Color)> {

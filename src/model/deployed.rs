@@ -59,10 +59,19 @@ pub struct Rollout {
     pub updated: u64,
     pub ready: u64,
     pub available: u64,
+    pub generation: u64,
+    pub observed_generation: u64,
     pub conditions: Vec<Condition>,
 }
 
 impl Rollout {
+    pub fn rolling_out(&self) -> Option<(u64, u64)> {
+        let behind = self.updated < self.desired
+            || self.ready < self.desired
+            || self.observed_generation < self.generation;
+        (behind && !self.stalled()).then_some((self.updated, self.desired))
+    }
+
     fn stalled(&self) -> bool {
         self.conditions.iter().any(|condition| {
             condition.kind == "Progressing"
@@ -94,6 +103,8 @@ pub fn parse_deployment(json: &str) -> Result<Rollout, String> {
         updated: count("/status/updatedReplicas"),
         ready: count("/status/readyReplicas"),
         available: count("/status/availableReplicas"),
+        generation: count("/metadata/generation"),
+        observed_generation: count("/status/observedGeneration"),
         conditions: value
             .pointer("/status/conditions")
             .and_then(|v| v.as_array())

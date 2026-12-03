@@ -90,9 +90,10 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 83 | [watch a pull request: conveyor reruns its flaky checks until they pass (#164)](plans/phase-83-watch.md) | v0.45.0 |
 | 84 | [merge queue health reads its windows four at a time (#162)](plans/phase-84-health-parallel.md) | v0.46.1 |
 | 86 | [a watched pull request merges itself once its checks pass (#165)](plans/phase-86-watch-merge.md) | v0.46.0 |
-| 87 | [a loading screen while k9s starts (#175)](plans/phase-87-k9s-splash.md) | |
-| 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | |
-| 91 | [how long each environment has been behind, and how far production trails staging (#176)](plans/phase-91-gap-to-staging.md) | |
+| 87 | [a loading screen while k9s starts (#175)](plans/phase-87-k9s-splash.md) | v0.47.1 |
+| 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | v0.47.0 |
+| 91 | [how long each environment has been behind, and how far production trails staging (#176)](plans/phase-91-gap-to-staging.md) | v0.48.0 |
+| 92 | [a Deployed card says when its environment is rolling out (#182)](plans/phase-92-rollout-progress.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

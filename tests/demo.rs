@@ -287,6 +287,13 @@ fn the_demo_staging_rolls_out_a_crash_looping_pod() {
         deployed.rows[1].health,
         Health::Warning("1 of 3 pods CrashLoopBackOff".to_string())
     );
+    assert_eq!(
+        deployed.rows[1]
+            .rollout
+            .as_ref()
+            .and_then(|rollout| rollout.rolling_out()),
+        Some((1, 2))
+    );
 }
 
 #[test]
