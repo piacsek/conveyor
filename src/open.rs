@@ -207,8 +207,9 @@ pub fn peek_at_the_shell(
 }
 
 pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::Result<()> {
-    if let Some((column, row)) = shell_cursor {
-        queue!(out, MoveTo(column, row))?;
+    match shell_cursor {
+        Some((column, row)) => queue!(out, MoveTo(column, row))?,
+        None => queue!(out, LeaveAlternateScreen)?,
     }
     queue!(out, EnterAlternateScreen)?;
     out.flush()

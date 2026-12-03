@@ -211,12 +211,13 @@ fn taking_the_terminal_back_puts_the_shell_cursor_back_before_the_alternate_scre
 }
 
 #[test]
-fn taking_the_terminal_back_without_a_known_shell_cursor_only_enters_the_alternate_screen() {
+fn taking_the_terminal_back_without_a_known_shell_cursor_leaves_the_alternate_screen_before_entering_it()
+ {
     let mut out = Vec::new();
 
     take_back(&mut out, None).unwrap();
 
-    assert_eq!(String::from_utf8(out).unwrap(), "\x1b[?1049h");
+    assert_eq!(String::from_utf8(out).unwrap(), "\x1b[?1049l\x1b[?1049h");
 }
 
 #[test]

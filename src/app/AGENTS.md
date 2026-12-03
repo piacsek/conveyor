@@ -317,7 +317,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   for one key press and clears that line, so the reason k9s wrote stays readable (redirecting k9s's
   stderr would hide the prompts of the credential helpers and plugins it starts; a signal exit is
   not held, since it is usually the user's own Ctrl-C); then it moves the cursor to the shell's (k9s's own switch overwrites the position the terminal
-  saved) and enters the alternate screen (k9s
+  saved), or leaves the alternate screen when the cursor query got no answer, so entering it again
+  saves the shell's cursor (#181), and enters the alternate screen (k9s
   left it as it quit, or never entered it) through crossterm (not `ratatui::init()`, which stacks a terminal-restoring
   panic hook), drains crossterm's pending events again (keys left in the tty as k9s quit), and
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
