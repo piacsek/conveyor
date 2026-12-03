@@ -2,7 +2,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::config::Config;
 use conveyor::model::health::{Event, EventKind};
-use conveyor::model::prs::{MergeState, PullRequest, StatusChange};
+use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision, StatusChange};
 use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
@@ -298,6 +298,47 @@ fn watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge() {
     .unwrap();
 
     assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+}
+
+#[test]
+fn an_unapproved_behind_pull_request_on_a_merge_queue_base_waits() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::ReviewRequired;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.review = ReviewDecision::ReviewRequired;
+    behind.can_enable_auto_merge = true;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![behind]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert!(
+        matches!(sent[0].change, StatusChange::EnableAutoMerge { .. }),
+        "{:?}",
+        sent[0].change
+    );
 }
 
 fn with_retries(retries: u32) -> Harness {

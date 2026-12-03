@@ -97,7 +97,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
 fn mergeable(pr: &PullRequest) -> bool {
     match pr.merge_state {
         MergeState::Clean | MergeState::HasHooks | MergeState::Unstable => true,
-        MergeState::Behind => pr.merge_queue_enabled,
+        MergeState::Behind => pr.merge_queue_enabled && pr.review != ReviewDecision::ReviewRequired,
         _ => false,
     }
 }

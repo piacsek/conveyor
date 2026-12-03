@@ -87,15 +87,18 @@ from their fragment.
   splash is skipped instead. Keys typed while k9s starts are echoed on the shell screen
   (`docs/known-limits.md`).
 - A watched pull request behind its base on a merge-queue base (#172, fragment
-  `fix-172-watch-behind.md`, `kind: fix`): there the watch treats `BEHIND` like `CLEAN`, since
-  the queue builds its own merge group and does not need the branch up to date. Elsewhere
-  `BEHIND` still waits: a plain base asking for an up-to-date branch refuses the merge. The
-  merge states the watch sees, once green, approved and not queued:
+  `fix-172-watch-behind.md`, `kind: fix`): there the watch treats `BEHIND` like `CLEAN` unless
+  `reviewDecision` is `REVIEW_REQUIRED`, since the queue builds its own merge group and does not
+  need the branch up to date, while `BEHIND`, unlike `CLEAN`, does not say the required review is
+  done. Elsewhere `BEHIND` still waits: a plain base asking for an up-to-date branch refuses the
+  merge. `CHANGES_REQUESTED` ends the watch before the merge state is read, as before. The merge
+  states the watch sees, once green and not queued:
 
   | Merge state | On a merge-queue base | On a plain base | Test in `tests/watch/` |
   | --- | --- | --- | --- |
   | `CLEAN`, `HAS_HOOKS`, `UNSTABLE` | enqueues; re-adds after a kick; no auto-merge at `y` | merges; no auto-merge at `y` | `merge.rs`, `queue.rs` (unchanged) |
-  | `BEHIND` | enqueues; re-adds after a kick; no auto-merge at `y` (was: waits forever) | waits; auto-merge at `y` where allowed | `queue.rs`: `a_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue`, `a_behind_pull_request_kicked_from_the_merge_queue_is_added_back`, `watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge`; `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits` |
+  | `BEHIND`, `reviewDecision` not `REVIEW_REQUIRED` (`APPROVED`, empty, unknown) | enqueues; re-adds after a kick; no auto-merge at `y` (was: waits forever) | waits; auto-merge at `y` where allowed | `queue.rs`: `a_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue`, `a_behind_pull_request_kicked_from_the_merge_queue_is_added_back`, `watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge`; `merge.rs`: `a_behind_pull_request_on_a_plain_base_waits` |
+  | `BEHIND`, `reviewDecision` `REVIEW_REQUIRED` | waits; auto-merge at `y` where allowed | waits; auto-merge at `y` where allowed | `queue.rs`: `an_unapproved_behind_pull_request_on_a_merge_queue_base_waits`, `watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_turns_auto_merge_on` |
   | `BLOCKED`, `UNKNOWN` | waits | waits | `merge.rs`, `queue.rs` (unchanged) |
   | `DIRTY` | ends with a mark | ends with a mark | `judge.rs` (unchanged) |
   | `DRAFT` | ends (the draft flag) | ends (the draft flag) | `judge.rs` (unchanged) |
