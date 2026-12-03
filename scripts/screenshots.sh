@@ -50,7 +50,7 @@ render() {
 shoot() {
   local name="$1" width="$2" height="$3" keys="$4"
   t resize-window -t "$shot_window" -x "$width" -y "$height"
-  t respawn-pane -k -t "$shot_window" "env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u CONVEYOR_LOG HOME='$home' '$bin' --demo"
+  t respawn-pane -k -t "$shot_window" "env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u XDG_CACHE_HOME -u CONVEYOR_LOG HOME='$home' '$bin' --demo"
   sleep 1.5
   local key
   set -f

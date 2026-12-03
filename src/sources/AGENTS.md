@@ -248,6 +248,41 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   for, checked between calls, so a call already running finishes first (up to its 30 s
   deadline): a read queued or in flight behind a newer request ends as `News::Abandoned`, never
   as a partial reading, so the newer one is not stuck behind minutes of calls.
+- **Merge queue health keeps ended UTC months on disk** (`health_cache.rs`, #207,
+  `plans/phase-94-health-cache.md` holds every state): `$XDG_CACHE_HOME/conveyor/health/<owner>/<repo>/<yyyy-mm>.json`
+  (`~/.cache` when unset, empty or relative; no cache when `HOME` is not absolute either, never a
+  path under the working directory), directories `0700` and files `0600`, since they name
+  repositories. `read_cached` takes, from the UTC month holding the period's start, each month
+  that ended at least 24 hours before `now` and loads, up to the first gap, and asks
+  `fetch_health` from there: the first month's own start when it ended `SETTLE` ago and the
+  cache can be written (so a period whose local start falls inside it still writes it, at the
+  cost of reading that month whole once), else the period's start, never writing that month,
+  since widening a month that cannot be written yet would repeat on every reading; a closed period's `created:<=` is rounded up to its UTC month's end
+  once that month is closed. A reading `Found::whole` (not abandoned, not failed, no window over
+  the cap at a minute) writes every closed month it covered from its first second. The worker
+  answers with the reading (`News::Read`) and hands a `worker::Writing` to the health writer
+  thread (`main`), so a request never waits behind a write; there `worker::write_health` has
+  `Keep::write` run one more whole search for
+  `updated:>=<the reading's start less MOVED_MARGIN>` (5 minutes, for the search index's lag),
+  since a pull request updated while the windows were read can move into a window already read,
+  merges it in and writes. That search failing writes nothing. The write is not cancelled by
+  stepping to another period, only by quitting (`health_latest` set to `None`) or a new request
+  for the same key (`App::health_asked`, counted per key, so a request for another key never
+  cancels it); `R` goes through the health worker (`HealthAsk::fresh`,
+  `worker::reread_health`), whose `HealthCache::forget` takes the cache's lock, which a write
+  holds while it checks it is still going and stores, so a write never lands after the files
+  were deleted. A month file is written to `<yyyy-mm>.json.<pid>.tmp` beside it and renamed
+  over it, so a reader never sees half a file and a link planted there is replaced, not
+  written through. A month file keeps the whole
+  timeline and the base of every pull request with an event in it, so a stay's end, a merge
+  after a kick and the add before a merge read the same from disk as live; a pull request read
+  from disk only is closed (`open` false), a live one gives its own state and base. A month
+  where an open pull request's add has no end yet, or its kick no merge or push after it, is
+  left to a later reading until it ended `SETTLE` (7 days) ago. Cached and live pull requests
+  merge by number, events deduplicated. A file names `VERSION`: bump it with any change to the
+  health query, its parser or what a file keeps, since a file of another version is ignored,
+  never mixed in. A file that does not load is read again from GitHub; a write that fails is a
+  no-op. The demo has no cache.
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)

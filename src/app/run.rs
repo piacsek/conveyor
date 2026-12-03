@@ -144,6 +144,7 @@ where
                 Action::Checkout(target) => request(Request::Checkout(target)),
                 Action::Sync(target) => request(Request::Sync(target)),
                 Action::Health(key) => request(Request::Health(key)),
+                Action::RereadHealth(key) => request(Request::RereadHealth(key)),
                 Action::Continue => {}
             },
         }

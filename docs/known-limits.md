@@ -89,6 +89,18 @@ still report one as must when it shows new impact.
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
 - **A watch merges with `prs.merge_method` even where someone turned auto-merge on by hand with
   another method**, since the row does not carry the auto-merge method (#197).
+- **Merge queue health trusts the months it kept on disk**: a pull request deleted, or a
+  repository transferred, after its month was written still counts there until `R`; a month
+  written 7 days after it ended keeps an open pull request's unended add or unfollowed kick as
+  it was, so a closed period read from disk misses what followed; at a negative
+  UTC offset last year still asks GitHub, until 2 February, for the pull requests created before
+  its end and updated since 1 January UTC
+  (`src/sources/AGENTS.md`, "Merge queue health keeps ended UTC months on disk";
+  `plans/phase-94-health-cache.md`).
+- **A month of merge queue health can be written short**: GitHub search pages by offset, so a pull
+  request leaving an older window while it is paged can make the next page skip one that did not
+  move, and its month is written without it until `R`; catching it needs re-reading every window
+  (`plans/phase-94-health-cache.md`, review round 2).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
   leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
   `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).

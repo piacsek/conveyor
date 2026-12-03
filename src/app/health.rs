@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -13,6 +15,25 @@ pub struct HealthKey {
     pub repo: String,
     pub period: Period,
     pub since: SystemTime,
+}
+
+#[derive(Debug, Default)]
+pub struct HealthAsked(Mutex<HashMap<HealthKey, u64>>);
+
+impl HealthAsked {
+    pub fn add(&self, key: &HealthKey) {
+        if let Ok(mut asked) = self.0.lock() {
+            *asked.entry(key.clone()).or_default() += 1;
+        }
+    }
+
+    pub fn count(&self, key: &HealthKey) -> u64 {
+        self.0
+            .lock()
+            .ok()
+            .and_then(|asked| asked.get(key).copied())
+            .unwrap_or_default()
+    }
 }
 
 impl HealthKey {
@@ -48,6 +69,7 @@ pub enum Reading {
 pub struct HealthView {
     pub key: HealthKey,
     pub bar: Option<usize>,
+    pub asking: bool,
 }
 
 impl App {
@@ -82,6 +104,7 @@ impl App {
         self.mode = Mode::Health(HealthView {
             key: key.clone(),
             bar: None,
+            asking: false,
         });
         match self.health.get(&key) {
             Some(Reading::Loading { .. }) => {
@@ -106,6 +129,7 @@ impl App {
             },
         );
         self.mark_latest(&key);
+        self.health_asked.add(&key);
         Action::Health(key)
     }
 
@@ -172,6 +196,16 @@ impl App {
             return Action::Continue;
         };
         let view = view.clone();
+        if view.asking {
+            self.set_asking(false);
+            if key.code == KeyCode::Char('y') {
+                let Action::Health(key) = self.read_health(view.key) else {
+                    return Action::Continue;
+                };
+                return Action::RereadHealth(key);
+            }
+            return Action::Continue;
+        }
         match key.code {
             KeyCode::Esc if self.health_bar(&view).is_some() => self.select_bar(None),
             KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
@@ -194,6 +228,11 @@ impl App {
                     return self.read_health(view.key);
                 }
             }
+            KeyCode::Char('R') => {
+                if !matches!(self.health.get(&view.key), Some(Reading::Loading { .. })) {
+                    self.set_asking(true);
+                }
+            }
             KeyCode::Char('h') | KeyCode::Char('l') if self.ready(&view.key) => {
                 let now = self.bar_of_now(&view.key);
                 let bar = match (self.health_bar(&view), key.code) {
@@ -207,6 +246,12 @@ impl App {
             _ => {}
         }
         Action::Continue
+    }
+
+    fn set_asking(&mut self, asking: bool) {
+        if let Mode::Health(view) = &mut self.mode {
+            view.asking = asking;
+        }
     }
 
     fn select_bar(&mut self, bar: Option<usize>) {

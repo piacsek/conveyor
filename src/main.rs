@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, HealthKey, Input, MergeTarget, Request, Rows, Stage, StatusTarget,
-    SyncTarget, UpdateTarget, run,
+    App, CheckoutTarget, HealthAsked, HealthKey, Input, MergeTarget, Request, Rows, Stage,
+    StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -26,6 +26,7 @@ use conveyor::sources::fetch::{
 };
 use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::health::RateLimit;
+use conveyor::sources::health_cache::{self, HealthCache};
 use conveyor::sources::kube::{CliKubectl, Kube};
 use conveyor::worker;
 
@@ -111,6 +112,42 @@ fn log_path() -> Option<PathBuf> {
         &env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
         &log::program_name(env::args_os().next()),
     )
+}
+
+fn health_writer(
+    gh: impl Github + Sync + Send + 'static,
+    latest: Arc<Mutex<Option<HealthKey>>>,
+    asked: Arc<HealthAsked>,
+    rate_limit: Arc<Mutex<RateLimit>>,
+    cache: Option<HealthCache>,
+) -> mpsc::Sender<worker::Writing> {
+    let (writes, writings) = mpsc::channel();
+    thread::Builder::new()
+        .name("health writer".into())
+        .spawn(move || {
+            let pacing = worker::Pacing {
+                latest: &latest,
+                rate_limit: &rate_limit,
+                now: &SystemTime::now,
+                wait: &thread::sleep,
+                cache: cache.as_ref(),
+                asked: &asked,
+                write: &|_| {},
+            };
+            for writing in writings {
+                let _ = crash::catch(|| worker::write_health(&gh, writing, &pacing));
+            }
+        })
+        .expect("the health writer thread starts");
+    writes
+}
+
+fn health_cache() -> Option<HealthCache> {
+    health_cache::root(
+        env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+        &env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+    )
+    .map(HealthCache::new)
 }
 
 fn fail(message: &str) -> ExitCode {
@@ -217,20 +254,35 @@ where
     let health_gh = gh();
     let health_latest = Arc::new(Mutex::new(None));
     let latest = Arc::clone(&health_latest);
-    let rate_limit = Mutex::new(RateLimit::default());
-    let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
-        worker::read_health(
-            &health_gh,
-            key,
-            utc_offset_secs,
-            &worker::Pacing {
-                latest: &latest,
-                rate_limit: &rate_limit,
-                now: &SystemTime::now,
-                wait: &thread::sleep,
-            },
-            report,
-        )
+    let health_asked = Arc::new(HealthAsked::default());
+    let asked = Arc::clone(&health_asked);
+    let rate_limit = Arc::new(Mutex::new(RateLimit::default()));
+    let health_cache = (!demo).then(health_cache).flatten();
+    let writes = health_writer(
+        gh(),
+        Arc::clone(&health_latest),
+        Arc::clone(&health_asked),
+        Arc::clone(&rate_limit),
+        health_cache.clone(),
+    );
+    let health = worker::spawn_reporting(tx.clone(), move |ask: worker::HealthAsk, report| {
+        let write = |writing| {
+            let _ = writes.send(writing);
+        };
+        let pacing = worker::Pacing {
+            latest: &latest,
+            rate_limit: &rate_limit,
+            now: &SystemTime::now,
+            wait: &thread::sleep,
+            cache: health_cache.as_ref(),
+            asked: &asked,
+            write: &write,
+        };
+        if ask.fresh {
+            worker::reread_health(&health_gh, ask.key, utc_offset_secs, &pacing, report)
+        } else {
+            worker::read_health(&health_gh, ask.key, utc_offset_secs, &pacing, report)
+        }
     });
     events::start(tx);
     let mut app = App::new(config);
@@ -238,6 +290,7 @@ where
     app.demo = demo;
     app.utc_offset_secs = utc_offset_secs;
     app.health_latest = health_latest;
+    app.health_asked = health_asked;
     let result = run(
         &mut terminal,
         &mut app,
@@ -283,13 +336,19 @@ where
                 let _ = reruns.send((repo, run_ids));
             }
             Request::Health(key) => {
-                let _ = health.send(key);
+                let _ = health.send(worker::HealthAsk { key, fresh: false });
+            }
+            Request::RereadHealth(key) => {
+                let _ = health.send(worker::HealthAsk { key, fresh: true });
             }
             Request::PrState { repo, number } => {
                 let _ = states.send((repo, number));
             }
         },
     );
+    if let Ok(mut latest) = app.health_latest.lock() {
+        *latest = None;
+    }
     ratatui::restore();
     log.line("conveyor quit");
     result

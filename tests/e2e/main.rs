@@ -59,7 +59,7 @@ impl Server {
         let pairs: Vec<String> = env.iter().map(|(k, v)| format!("{k}='{v}'")).collect();
         let args: String = args.iter().map(|arg| format!(" '{arg}'")).collect();
         let command = format!(
-            "env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u CONVEYOR_LOG {} '{command}'{args}",
+            "env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u XDG_CACHE_HOME -u CONVEYOR_LOG {} '{command}'{args}",
             pairs.join(" ")
         );
         let status = self

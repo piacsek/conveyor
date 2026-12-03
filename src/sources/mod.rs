@@ -4,6 +4,7 @@ pub mod failure;
 pub mod fetch;
 pub mod github;
 pub mod health;
+pub mod health_cache;
 pub mod kube;
 mod runner;
 

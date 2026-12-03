@@ -157,6 +157,7 @@ impl Github for Searches {
 
 pub struct Fetched {
     pub result: Result<Option<Vec<Pull>>, Failure>,
+    pub whole: bool,
     pub progress: Vec<Progress>,
     pub waits: Vec<Duration>,
 }
@@ -245,8 +246,10 @@ pub fn fetch_kept(
             on_progress(step);
         },
     );
+    let whole = matches!(&result, Ok(Some(found)) if found.whole);
     Fetched {
-        result,
+        result: result.map(|found| found.map(|found| found.pulls)),
+        whole,
         progress,
         waits: waits.into_inner().unwrap(),
     }
