@@ -143,7 +143,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
-        None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
+        None if !ready => Verdict::Wait,
         None => write(watch.wrote),
     }
 }

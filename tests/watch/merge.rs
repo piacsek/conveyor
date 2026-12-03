@@ -147,7 +147,7 @@ fn a_behind_pull_request_on_a_plain_base_waits() {
 }
 
 #[test]
-fn with_auto_merge_on_the_watch_leaves_the_merge_to_github() {
+fn with_auto_merge_on_the_watch_still_merges_itself() {
     let mut auto = ready();
     auto.auto_merge = true;
     let mut h = tall();
@@ -155,8 +155,9 @@ fn with_auto_merge_on_the_watch_leaves_the_merge_to_github() {
 
     h.run(vec![prs(vec![auto])]).unwrap();
 
-    assert!(merges(&h).is_empty(), "{:?}", h.requests);
-    assert!(still_watching(&mut h));
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "8c1f2a7d4821");
 }
 
 #[test]
