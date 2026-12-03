@@ -7,7 +7,14 @@ use crate::support::{Harness, entry, key, queue_in, tick_at, tick_at_ms};
 
 #[test]
 fn the_y_axis_has_round_ticks_up_to_the_most_kicks_in_a_bar() {
-    let h = read_today();
+    let mut h = Harness::with_size(120, 30);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
 
     let screen = h.screen();
     assert!(screen.contains("│ 2 ┤"), "{screen}");
@@ -120,7 +127,7 @@ fn the_loading_patch_sweeps_in_the_accent_colour() {
 
 #[test]
 fn a_popup_too_short_for_the_chart_says_so_and_keeps_the_totals() {
-    let mut h = Harness::with_size(120, 16);
+    let mut h = Harness::with_size(120, 19);
     h.run(vec![
         queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
         key(KeyCode::Char('l')),
@@ -132,6 +139,11 @@ fn a_popup_too_short_for_the_chart_says_so_and_keeps_the_totals() {
     let screen = h.screen();
     assert!(screen.contains("too short for the chart"), "{screen}");
     assert_eq!(count(&screen, "queued"), Some(7), "{screen}");
+    assert!(
+        screen.contains("└ removed otherwise   3   42.9%"),
+        "{screen}"
+    );
+    assert!(screen.contains("  likely flaky"), "{screen}");
 }
 
 fn line_with(screen: &str, needle: &str) -> String {

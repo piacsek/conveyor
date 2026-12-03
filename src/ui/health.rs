@@ -8,6 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
+use crate::config::Icons;
 use crate::model::health::{EventKind, Period, Pull, Totals, bars, step, totals};
 use crate::text::{clock, display_width, pad_right, truncate, wrap};
 use crate::ui::columns::tab_line;
@@ -143,6 +144,7 @@ fn chart(
         Line::styled(truncate(&scope, width), dim()),
     ];
     tail.extend(numbers.into_iter().map(Line::from));
+    tail.extend(insights(app.config.ui.icons, shown.unchanged, width));
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
     let counts = &plot.counts;
@@ -296,6 +298,34 @@ fn tree(totals: &Totals, width: usize) -> Vec<String> {
             truncate(&line, width)
         })
         .collect()
+}
+
+fn insights(icons: Icons, unchanged: u64, width: usize) -> Vec<Line<'static>> {
+    if unchanged == 0 {
+        return Vec::new();
+    }
+    let bulb = match icons {
+        Icons::Plain => '*',
+        Icons::Nerd => '\u{f0eb}',
+    };
+    let insight = if unchanged == 1 {
+        "1 kicked pull request merged unchanged: the checks that kicked it were likely flaky"
+            .to_string()
+    } else {
+        format!(
+            "{unchanged} kicked pull requests merged unchanged: the checks that kicked them were likely flaky"
+        )
+    };
+    let mut lines = vec![
+        Line::default(),
+        Line::raw(truncate(&format!("{bulb} Insights"), width)),
+    ];
+    lines.extend(
+        wrap(&insight, width.saturating_sub(2), usize::MAX)
+            .into_iter()
+            .map(|line| Line::raw(format!("  {line}"))),
+    );
+    lines
 }
 
 fn round_top(max: u64) -> u64 {
