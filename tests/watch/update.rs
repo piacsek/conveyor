@@ -1,10 +1,11 @@
-use conveyor::app::{Input, Request, UpdateTarget};
+use conveyor::app::{Input, Request, Stage, UpdateTarget};
 use conveyor::config::{Config, UpdateMethod};
 use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest, ReviewDecision};
 use conveyor::sources::failure::Failure;
 
-use crate::helpers::{footer, still_watching, tall, watchable, watched};
-use crate::support::{Harness, NOW, prs, tick_at, update_target};
+use crate::helpers::{footer, still_watching, tall, two_tabs, watchable, watched};
+use crate::support::{Harness, NOW, key, prs, prs_in, tick_at, update_target};
+use ratatui::crossterm::event::KeyCode;
 
 #[test]
 fn a_behind_pull_request_on_a_plain_base_has_its_branch_updated() {
@@ -274,6 +275,42 @@ fn with_retries_off_a_behind_watch_ends_naming_why() {
         ),
         "{}",
         footer(&h)
+    );
+}
+
+#[test]
+fn a_watch_s_update_on_a_hidden_tab_refreshes_that_tab_once() {
+    let mut h = Harness::with_config(160, 20, two_tabs(false));
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![
+        key(KeyCode::Tab),
+        prs_in(0, vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+    ])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&Request::RefreshOnce(Stage::Prs, 0)),
+        "{:?}",
+        h.requests
+    );
+}
+
+#[test]
+fn a_watch_s_update_timing_out_on_a_hidden_tab_refreshes_that_tab_once() {
+    let mut h = Harness::with_config(160, 20, two_tabs(false));
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![
+        key(KeyCode::Tab),
+        prs_in(0, vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+    ])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&Request::RefreshOnce(Stage::Prs, 0)),
+        "{:?}",
+        h.requests
     );
 }
 

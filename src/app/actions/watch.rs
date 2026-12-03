@@ -11,7 +11,9 @@ use crate::model::prs::{
 };
 use crate::sources::failure::FailureKind;
 
-use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, UpdateTarget, WriteKind, offer};
+use super::{
+    Choice, Failure, MergeTarget, Offer, StatusTarget, UpdateTarget, WriteKind, offer, timed_out,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -505,8 +507,16 @@ impl App {
         };
         watch.sent = None;
         watch.quiet_until = Some(self.now + FOLLOW_UP);
+        let tab = watch.tab;
+        if matches!(result, Ok(BranchUpdate::Updated)) {
+            watch.repin = true;
+        }
+        if (matches!(result, Ok(BranchUpdate::Updated)) || timed_out(result))
+            && tab != self.stage(Stage::Prs).active_tab()
+        {
+            self.outbox.push(Request::RefreshOnce(Stage::Prs, tab));
+        }
         match result {
-            Ok(BranchUpdate::Updated) => watch.repin = true,
             Ok(BranchUpdate::Conflicts) => {
                 self.end_watch(key, "has conflicts with its base", false);
             }
