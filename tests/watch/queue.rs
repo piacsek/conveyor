@@ -252,6 +252,54 @@ fn a_kicked_pull_request_that_is_not_mergeable_waits() {
     assert!(still_watching(&mut h));
 }
 
+#[test]
+fn a_behind_pull_request_on_a_merge_queue_base_is_added_to_the_queue() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn a_behind_pull_request_kicked_from_the_merge_queue_is_added_back() {
+    let mut behind = left(EventKind::Kicked, NOW + 60);
+    behind.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![prs(vec![behind])]).unwrap();
+
+    let sent = statuses(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].change, enqueue());
+}
+
+#[test]
+fn watching_a_behind_pull_request_on_a_merge_queue_base_sends_no_auto_merge() {
+    let mut behind = queued();
+    behind.queue_position = None;
+    behind.merge_state = MergeState::Behind;
+    behind.can_enable_auto_merge = true;
+    let mut h = tall();
+
+    h.run(vec![
+        prs(vec![behind]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+        key(KeyCode::Char('y')),
+    ])
+    .unwrap();
+
+    assert!(statuses(&h).is_empty(), "{:?}", h.requests);
+}
+
 fn with_retries(retries: u32) -> Harness {
     let mut config = Config::default();
     config.prs.watch_retries = retries;

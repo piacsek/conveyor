@@ -95,10 +95,11 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
 }
 
 fn mergeable(pr: &PullRequest) -> bool {
-    matches!(
-        pr.merge_state,
-        MergeState::Clean | MergeState::HasHooks | MergeState::Unstable
-    )
+    match pr.merge_state {
+        MergeState::Clean | MergeState::HasHooks | MergeState::Unstable => true,
+        MergeState::Behind => pr.merge_queue_enabled,
+        _ => false,
+    }
 }
 
 fn out_of_retries(budget: u32) -> String {
