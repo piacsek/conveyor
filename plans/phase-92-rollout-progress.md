@@ -47,4 +47,18 @@ Phase 90 is skipped on purpose; phase 89 is built in parallel.
 
 ## Outcome
 
+- `Rollout::rolling_out` gives `(updated, desired)` while updated or ready replicas are short of
+  desired or `observedGeneration` is below `generation`, and nothing when stalled; both
+  generations are parsed from the Deployment already read.
+- `deployed_row` draws `◐` and `rolling_out`'s `rolling out U/D` in place of the marker, `U/D`
+  alone when the name would be cut.
+- Tests: `tests/parse_deployed.rs` (three new fixtures: mid-rollout, done, generation not yet
+  observed), `tests/deployed_marker.rs`, a line in `tests/demo.rs`. The screenshots showing
+  the Deployed column were rerendered; `docs/queue-health.png` was left out, its chart and read
+  time drift with each render and phase 89 owns it; `docs/demo.gif` was not rerecorded, as in
+  phase 91.
+
 ## Hurdles
+
+- `test-seam` nextest stops at the first failure, so one break of the code showed only one of the tests that were green on their first run red; each was broken and run on its own with a filter → none
+- `fixture-shape` The argocd e2e's kubectl shim answered a Deployment with no `updatedReplicas` or `readyReplicas`, which now reads as rolling out `0/1` and hid the `↓1` it waits for; only the full run with the ignored tests caught it, and the shim now answers a finished rollout → none
