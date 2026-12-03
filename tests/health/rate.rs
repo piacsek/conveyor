@@ -1,6 +1,6 @@
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::{read, read_today, rights, this_week, this_year, today};
+use crate::helpers::{count, read, read_today, rights, this_week, this_year, today};
 use crate::support::{Harness, entry, key, queue_in};
 
 #[test]
@@ -62,6 +62,104 @@ fn a_short_popup_drops_the_title_before_a_chart_row() {
     assert!(screen.contains("│ 0 ┼"), "{screen}");
     assert!(screen.contains("00:00"), "{screen}");
     assert!(!screen.contains("kicked pull requests per"), "{screen}");
+}
+
+#[test]
+fn t_shows_the_kick_rate_of_each_bar() {
+    let mut h = read_today();
+
+    h.run(vec![key(KeyCode::Char('t'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(
+        line_above(&screen, "80 ┤").contains("│ kick rate per hour (%) "),
+        "{screen}"
+    );
+    assert!(screen.contains("│ 40 ┤"), "{screen}");
+    assert!(screen.contains("│  0 ┼───"), "{screen}");
+}
+
+#[test]
+fn a_bar_in_rate_mode_is_as_tall_as_its_kicked_share_of_its_queued() {
+    let mut h = read_today();
+
+    h.run(vec![key(KeyCode::Char('t'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("│    │                  ▃▃                "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│    │      ▂▂          ██                "),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_totals_keep_their_counts_in_rate_mode() {
+    let mut h = read_today();
+
+    h.run(vec![key(KeyCode::Char('t'))]).unwrap();
+
+    assert_eq!(count(&h.screen(), "kicked"), Some(3), "{}", h.screen());
+}
+
+#[test]
+fn t_again_goes_back_to_the_count() {
+    let mut h = read_today();
+
+    h.run(vec![key(KeyCode::Char('t')), key(KeyCode::Char('t'))])
+        .unwrap();
+
+    assert!(
+        h.screen().contains("│ kicked pull requests per hour "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn the_rate_stays_on_another_period() {
+    let mut h = read_today();
+
+    h.run(vec![
+        key(KeyCode::Char('t')),
+        key(KeyCode::Right),
+        read(this_week()),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen().contains("│ kick rate per 3 hours (%) "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn the_popup_opens_in_count_mode_again() {
+    let mut h = read_today();
+
+    h.run(vec![
+        key(KeyCode::Char('t')),
+        key(KeyCode::Esc),
+        key(KeyCode::Char('H')),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen().contains("│ kicked pull requests per hour "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn the_hint_shows_t() {
+    let h = read_today();
+
+    assert!(h.screen().contains("t count/rate"), "{}", h.screen());
 }
 
 fn popup(width: u16, height: u16) -> Harness {

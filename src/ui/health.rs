@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
 use crate::app::{App, HealthView, Reading};
 use crate::config::Icons;
-use crate::model::health::{Period, Pull, Totals, bars, kicks_at, step, totals};
+use crate::model::health::{Period, Pull, Totals, adds_at, bars, kicks_at, step, totals};
 use crate::text::{clock, display_width, pad_right, truncate, wrap};
 use crate::ui::columns::tab_line;
 use crate::ui::style::{ACCENT, dim};
@@ -18,13 +18,14 @@ const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 30;
 const MAX_PLOT_ROWS: usize = 12;
 const MIN_CHART: usize = 3;
-const HINT: &str = "←/→ period · h/l bar · b open · r refresh · Esc close";
+const HINT: &str = "←/→ period · h/l bar · t count/rate · b open · r refresh · Esc close";
 const READING: &str = "reading pull requests…";
 const WAITING: &str = "waiting for GitHub's rate limit…";
 const SWEEP_CELLS: usize = 24;
 const SWEEP_STEP_MS: u128 = 250;
 const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const GAP: &str = "   ";
+const KICKED: Color = Color::Red;
 
 pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &HealthView) {
     let popup = area.centered(
@@ -145,7 +146,7 @@ fn chart(
         Line::styled(truncate(&scope, width), dim()),
     ];
     tail.extend(numbers.into_iter().map(Line::from));
-    let chart = if plot.counts.is_empty() { 0 } else { MIN_CHART };
+    let chart = if plot.bars.is_empty() { 0 } else { MIN_CHART };
     let mut heading = insights_heading(app.config.ui.icons, width);
     for insight in insights(&shown, width) {
         if tail.len() + heading.len() + insight.len() + 1 + chart <= room {
@@ -155,8 +156,8 @@ fn chart(
     }
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
-    let counts = &plot.counts;
-    let top = round_top(counts.iter().copied().max().unwrap_or(0));
+    let counts = &plot.bars;
+    let top = round_top(tallest(counts, view.rate));
     let label_width = plot.label;
     let titled = chart_room >= 4;
     let rows = match chart_room
@@ -180,7 +181,7 @@ fn chart(
         }
     } else {
         if titled {
-            lines.push(Line::raw(truncate(&title(step), width)));
+            lines.push(Line::raw(truncate(&title(view.rate, step), width)));
         }
         let slot = (plot.columns / counts.len()).max(1);
         let thick = if slot >= 2 { slot - 1 } else { 1 };
@@ -192,14 +193,14 @@ fn chart(
                 None => format!("{:label_width$} │", ""),
             })];
             let mut cells = String::new();
-            for count in counts {
-                let eighths = height_in_eighths(*count, top, rows);
+            for bar in counts {
+                let eighths = height_in_eighths(bar.value(view.rate), top, rows);
                 let filled = eighths.saturating_sub(level * 8).min(8);
                 let glyph = EIGHTHS[filled];
                 cells.push_str(&glyph.to_string().repeat(thick));
                 cells.push_str(&" ".repeat(slot - thick));
             }
-            spans.push(Span::styled(cells, Style::default().fg(Color::Red)));
+            spans.push(Span::styled(cells, Style::default().fg(KICKED)));
             lines.push(Line::from(spans));
         }
         let mut axis = vec![Span::raw(format!("{:>label_width$} ┼", 0))];
@@ -226,8 +227,13 @@ fn chart(
     lines
 }
 
-fn title(step: Duration) -> String {
-    format!("kicked pull requests per {}", step_words(step))
+fn title(rate: bool, step: Duration) -> String {
+    let (noun, unit) = if rate {
+        ("kick rate", " (%)")
+    } else {
+        ("kicked pull requests", "")
+    };
+    format!("{noun} per {}{unit}", step_words(step))
 }
 
 fn step_words(step: Duration) -> String {
@@ -246,7 +252,31 @@ fn step_words(step: Duration) -> String {
 struct Plot {
     columns: usize,
     label: usize,
-    counts: Vec<u64>,
+    bars: Vec<Bar>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Bar {
+    kicked: u64,
+    queued: u64,
+}
+
+impl Bar {
+    fn value(self, rate: bool) -> Option<(u64, u64)> {
+        match (rate, self.queued) {
+            (false, _) => Some((self.kicked, 1)),
+            (true, 0) => None,
+            (true, queued) => Some((self.kicked * 100, queued)),
+        }
+    }
+}
+
+fn tallest(bars: &[Bar], rate: bool) -> u64 {
+    bars.iter()
+        .filter_map(|bar| bar.value(rate))
+        .map(|(part, whole)| part.div_ceil(whole))
+        .max()
+        .unwrap_or(0)
 }
 
 fn plot(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> Plot {
@@ -254,40 +284,44 @@ fn plot(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> Plot {
     let mut label = 1;
     loop {
         let columns = width.saturating_sub(label + 2);
-        let counts = kicks(view.key.since, length, pulls, step(length, columns));
-        let needed = round_top(counts.iter().copied().max().unwrap_or(0))
-            .to_string()
-            .len();
-        if counts.is_empty() || needed <= label {
+        let bars = per_bar(view.key.since, length, pulls, step(length, columns));
+        let needed = round_top(tallest(&bars, view.rate)).to_string().len();
+        if bars.is_empty() || needed <= label {
             return Plot {
                 columns,
                 label,
-                counts,
+                bars,
             };
         }
         label = needed;
     }
 }
 
-fn kicks(since: SystemTime, length: Duration, pulls: &[Pull], step: Option<Duration>) -> Vec<u64> {
+fn per_bar(
+    since: SystemTime,
+    length: Duration,
+    pulls: &[Pull],
+    step: Option<Duration>,
+) -> Vec<Bar> {
     let Some(step) = step else {
         return Vec::new();
     };
-    let mut counts = vec![0; bars(length, step)];
-    for at in kicks_at(pulls) {
-        let Ok(offset) = at.duration_since(since) else {
-            continue;
-        };
-        let bar = offset.as_secs() / step.as_secs().max(1);
-        if offset < length
-            && let Some(count) = usize::try_from(bar)
-                .ok()
-                .and_then(|bar| counts.get_mut(bar))
-        {
-            *count += 1;
+    let mut bars = vec![Bar::default(); bars(length, step)];
+    let bar_of = |at: SystemTime| {
+        let offset = at.duration_since(since).ok().filter(|o| *o < length)?;
+        usize::try_from(offset.as_secs() / step.as_secs().max(1)).ok()
+    };
+    for index in kicks_at(pulls).filter_map(bar_of) {
+        if let Some(bar) = bars.get_mut(index) {
+            bar.kicked += 1;
         }
     }
-    counts
+    for index in adds_at(pulls).filter_map(bar_of) {
+        if let Some(bar) = bars.get_mut(index) {
+            bar.queued += 1;
+        }
+    }
+    bars
 }
 
 fn tree(totals: &Totals, width: usize) -> Vec<String> {
@@ -411,12 +445,13 @@ fn tick_at(row: usize, rows: usize, top: u64) -> Option<u64> {
         .then_some(top / 2)
 }
 
-fn height_in_eighths(count: u64, top: u64, rows: usize) -> usize {
-    if count == 0 {
+fn height_in_eighths(value: Option<(u64, u64)>, top: u64, rows: usize) -> usize {
+    let Some((part, whole)) = value.filter(|(part, _)| *part > 0) else {
         return 0;
-    }
+    };
     let full = u64::try_from(rows * 8).unwrap_or(u64::MAX);
-    let eighths = (count * full + top / 2) / top.max(1);
+    let scale = whole * top.max(1);
+    let eighths = (part * full + scale / 2) / scale;
     usize::try_from(eighths.max(1)).unwrap_or(rows * 8)
 }
 
