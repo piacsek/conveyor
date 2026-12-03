@@ -180,6 +180,43 @@ fn ctrl_c_while_the_shell_mode_is_put_back_leaves_conveyor_running() {
     assert!(screen.contains("Deployed api (2)"), "{screen}");
 }
 
+#[test]
+#[ignore]
+fn a_loading_screen_stays_on_the_alternate_screen_while_k9s_starts() {
+    let home = tempfile::tempdir().unwrap();
+    let path = dispatching_shim(home.path());
+    kubectl_shim(home.path());
+    let started = home.path().join("k9s.started");
+    k9s_shim(
+        home.path(),
+        &format!("echo started > '{}'\nsleep 3", started.display()),
+    );
+    let config = deploy_config(home.path());
+    let server = Server::sized("k9s-splash", "26");
+    server.respawn(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &path),
+            ("CONVEYOR_CONFIG", &config),
+        ],
+        env!("CARGO_BIN_EXE_conveyor"),
+    );
+    server.wait_for_screen("Deployed api (2)");
+
+    server.send_keys(&["l", "l", "l", "S", "k"]);
+    wait_for_file_line(&started, "started");
+    let screen = server.wait_for_screen("Opening k9s on staging");
+    let alternate = server
+        .tmux(&["display-message", "-p", "#{alternate_on} #{cursor_flag}"])
+        .output()
+        .unwrap();
+
+    assert!(screen.contains("ctx-staging / api"), "{screen}");
+    assert!(!screen.contains("Deployed api (2)"), "{screen}");
+    assert_eq!(String::from_utf8_lossy(&alternate.stdout), "1 0\n");
+    server.wait_for_screen("Deployed api (2)");
+}
+
 fn k9s_shim(home: &Path, script: &str) {
     let k9s = home.join("bin").join("k9s");
     fs::write(&k9s, format!("#!/bin/sh\n{script}\n")).unwrap();

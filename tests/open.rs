@@ -49,10 +49,7 @@ fn the_system_opener_spawns_the_injected_program_for_a_web_url() {
 
 #[test]
 fn the_demo_never_runs_k9s() {
-    let target = K9sTarget {
-        context: "ctx-prod".to_string(),
-        namespace: "web".to_string(),
-    };
+    let target = target("ctx-prod", "web");
 
     let handover = conveyor::open::DemoOpener::default().k9s(&target);
 
@@ -129,5 +126,6 @@ fn target(context: &str, namespace: &str) -> K9sTarget {
     K9sTarget {
         context: context.to_string(),
         namespace: namespace.to_string(),
+        ..Default::default()
     }
 }

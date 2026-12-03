@@ -6,12 +6,17 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use ratatui::backend::{Backend, CrosstermBackend};
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::execute;
-use ratatui::crossterm::terminal::{EnterAlternateScreen, enable_raw_mode};
+use ratatui::crossterm::terminal::{EnterAlternateScreen, disable_raw_mode, enable_raw_mode};
+use ratatui::layout::Rect;
+use ratatui::widgets::Widget;
 
 use crate::app::K9sTarget;
 use crate::events;
 use crate::sources::spawning;
+use crate::ui::splash::Splash;
 
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
@@ -170,6 +175,21 @@ impl Drop for InterruptsIgnored {
     }
 }
 
+fn draw_splash(target: &K9sTarget) -> io::Result<()> {
+    let mut backend = CrosstermBackend::new(io::stdout());
+    let size = backend.size()?;
+    let area = Rect::new(0, 0, size.width, size.height);
+    let mut buffer = Buffer::empty(area);
+    Splash(target).render(area, &mut buffer);
+    backend.clear()?;
+    backend.draw(buffer.content.iter().enumerate().map(|(at, cell)| {
+        let (x, y) = buffer.pos_of(at);
+        (x, y, cell)
+    }))?;
+    backend.hide_cursor()?;
+    Backend::flush(&mut backend)
+}
+
 pub fn run_k9s(command: &mut Command) -> io::Result<()> {
     let mut child = {
         let _alone = spawning();
@@ -215,7 +235,8 @@ impl Opener for SystemOpener {
     fn k9s(&self, target: &K9sTarget) -> Handover {
         let suspended = events::suspend();
         let ignored = ignore_interrupts();
-        let left = ratatui::try_restore();
+        let splash = draw_splash(target);
+        let left = disable_raw_mode();
         let (cooked, ran) = match &left {
             Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
             Err(_) => (Ok(None), Ok(())),
@@ -227,7 +248,7 @@ impl Opener for SystemOpener {
         drop(suspended);
         Handover {
             left: true,
-            result: left.and(ran).and(restored).and(raw).and(screen),
+            result: splash.and(left).and(ran).and(restored).and(raw).and(screen),
         }
     }
 }

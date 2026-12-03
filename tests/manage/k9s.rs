@@ -84,6 +84,7 @@ fn k_in_the_popup_hands_the_environment_to_k9s() {
 
     let targets = h.opener.k9s_targets();
     assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].env, "prod");
     assert_eq!(targets[0].context, "ctx-prod");
     assert_eq!(targets[0].namespace, "web");
     assert!(!h.screen().contains("Manage prod"), "{}", h.screen());
