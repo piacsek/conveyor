@@ -534,6 +534,10 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
     );
     assert!(month.unchanged > 0, "{month:?}");
     assert!(month.removed > 0, "{month:?}");
+    assert!(month.skipped > 0, "{month:?}");
+    assert!(pulls.iter().all(|pull| pull.base == "main"));
+    assert!(pulls.iter().any(|pull| pull.open));
+    assert!(pulls.iter().any(|pull| !pull.open));
     assert!(
         pulls
             .iter()

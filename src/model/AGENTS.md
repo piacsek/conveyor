@@ -111,11 +111,18 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   icon gives way but the line stays. The user asked
   for that: without it a crashlooping version looked healthy wherever `get pods` was denied.
 - **Merge queue health** (`health.rs`, #157): a removal with reason `failed_checks` is a kick,
-  `merged` is no removal of its own (every merge writes one), any other reason, `null` included,
+  `merged` is a stay that ended merged (`LeftMerged`), any other reason, `null` included,
   is "removed otherwise"; a commit or a force-push is a change. `totals(pulls, from, to)` counts
-  the events inside `[from, to)`: queued (added), merged (`MergedEvent`), kicked, removed
-  otherwise, and kicked then merged unchanged, per pull request: one kicked in the span whose
-  next merge-or-change after that kick is a merge, wherever that merge falls. `Totals::percent(count)`
+  each add inside `[from, to)` once, by what ended its stay (the next removal, merge, add or
+  push of its pull request), wherever it falls (#211): merged (`LeftMerged` or a merge), kicked,
+  removed otherwise (an add, a push, or no end on a pull request no longer open), or still queued
+  (no end yet, the pull request open), so the rows sum to queued. Kicked then merged unchanged
+  counts per pull request one such kick whose next merge-or-change is a merge that went through
+  the queue. Skipped counts each `MergedEvent` inside the span, at or after the first add the
+  reading saw on its base (`baseRefName`; a base never queued counts none), whose pull
+  request's last add before it ended kicked, removed or pushed before it, or that has no add
+  (the states: the #211 entry of `plans/unphased.md`). The chart and `last_kick` file a kick
+  under its add's time too (`kicks_at`). `Totals::percent(count)`
   is count ÷ queued to a tenth, `None` with nothing queued. `Period::start` is local midnight, Monday,
   the 1st, the 1st of January, April, July or October, 1 January, or 1 January of the year before
   (`LastYear`, the one `closed` period), by the offset conveyor started with; `Period::end` takes
