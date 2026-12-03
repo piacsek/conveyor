@@ -100,10 +100,28 @@ fn pull(hour: u64, slot: u64, now: SystemTime) -> Option<Pull> {
     let seed = (hour * 2_654_435_761 + slot * 40_503) >> 7;
     let minutes = |m: u64| queued + Duration::from_secs(m * 60);
     let created = queued - Duration::from_secs(2 * 3600);
-    let mut items = vec![
-        commit(created),
-        event("AddedToMergeQueueEvent", queued, None),
-    ];
+    let mut items = vec![commit(created)];
+    if (seed / 100) % 37 == 5 {
+        items.push(event("MergedEvent", queued, None));
+    } else {
+        items.push(event("AddedToMergeQueueEvent", queued, None));
+        queue(&mut items, seed, hour, minutes);
+    }
+    items.retain(|item| item.1 <= now);
+    Some(Pull {
+        number: hour * MAX_SLOTS + slot,
+        created,
+        updated: items.iter().map(|item| item.1).max().unwrap_or(created),
+        items,
+    })
+}
+
+fn queue(
+    items: &mut Vec<(Value, SystemTime)>,
+    seed: u64,
+    hour: u64,
+    minutes: impl Fn(u64) -> SystemTime,
+) {
     let kicked = seed % 100 < if flaky(hour) { 40 } else { 12 };
     if kicked {
         items.push(event(
@@ -141,13 +159,6 @@ fn pull(hour: u64, slot: u64, now: SystemTime) -> Option<Pull> {
         ));
         items.push(event("MergedEvent", minutes(30), None));
     }
-    items.retain(|item| item.1 <= now);
-    Some(Pull {
-        number: hour * MAX_SLOTS + slot,
-        created,
-        updated: items.iter().map(|item| item.1).max().unwrap_or(created),
-        items,
-    })
 }
 
 fn node(pull: &Pull) -> Value {

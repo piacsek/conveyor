@@ -153,3 +153,38 @@ from their fragment.
   never cut. The card and the details pane are drawn in `tests/deployed.rs`, `kubectl config view` through a
   shim in `tests/kube.rs`. The demo's `uat` now times out on a `tsh` context, and
   `docs/details.png` is shot 35 rows tall instead of 26 so the Deployed column reaches it.
+
+- Merge queue health totals split `queued` exactly, and a second insight counts merges that
+  skipped the queue (#211, fragment `fix-211-health-totals.md`, `kind: fix`). `totals` counts
+  each add to the queue in the span once, in the row of what ended that stay, wherever that
+  falls; the old rows counted a different event each, so last year could read 106.6%. A merge
+  skipped the queue when no `merged` removal of its pull request lies within 5 minutes of it,
+  either way. The states:
+
+  | An add in the span, or a merge | What the reading holds | Row or insight | Test in `tests/parse_health.rs` |
+  | --- | --- | --- | --- |
+  | add | a `merged` removal after it | `merged` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | a `failed_checks` removal after it | `kicked` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | any other removal after it | `removed otherwise` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | no removal after it yet | `still queued` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add in the span | its removal after the span ends | the removal's row | `an_add_in_the_span_is_judged_by_what_ended_it_after_the_span` |
+  | add before the span | a `merged` removal and a merge inside it | in no row | `a_merge_whose_add_came_before_the_span_is_in_no_row` |
+  | two adds | kicked, added again, merged | `queued 2`, `kicked 1`, `merged 1` | `a_pull_request_kicked_and_merged_was_queued_twice` |
+  | merge in the span | a `merged` removal seconds before or after it | went through the queue | `a_merge_beside_its_merged_removal_went_through_the_queue` |
+  | merge in the span | no `merged` removal | skipped the queue | `a_merge_with_no_merged_removal_skipped_the_queue` |
+  | merge in the span | a `merged` removal more than 5 minutes away | skipped the queue | `a_merged_removal_minutes_away_does_not_vouch_for_a_merge` |
+  | merge in the span | before the first add the reading saw | not counted | `a_merge_before_the_first_add_the_reading_saw_is_not_counted` |
+
+  `still queued` is drawn only when it is not 0, above the closing `└`; each insight only when
+  its count is above 0, the flaky one first, and the heading only with one of them
+  (`tests/health/insights.rs`, `tests/health/open.rs`). The kicked-then-merged-unchanged count
+  now follows the `kicked` row: a kick of an add in the span, so the insight never names more
+  kicks than the row above it.
+
+  The bound: this repository has no merge queue (none of its last 30 merges has a queue
+  event), so the gap between the `merged` removal and the `MergedEvent` could not be seen on a
+  real queue here; GitHub writes them within seconds, so 5 minutes either way is a
+  conservative choice, and a pull request merges once, so a wider bound costs nothing real.
+  With the totals split exactly, the known limit "a branch percentage can pass 100%, or read
+  `–` beside a count" no longer holds and is removed. The demo now merges a few pull requests
+  without the queue, so `docs/queue-health.png` shows both insights.

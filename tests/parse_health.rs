@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use conveyor::model::health::{Period, last_kick, parse_page, totals};
+use conveyor::model::health::{Event, EventKind, Period, Pull, last_kick, parse_page, totals};
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -41,9 +41,11 @@ fn the_totals_of_a_day_count_each_kind_of_event_inside_it() {
 
     assert_eq!(day.queued, 7);
     assert_eq!(day.kicked, 3);
-    assert_eq!(day.merged, 3);
-    assert_eq!(day.removed, 3);
+    assert_eq!(day.merged, 2);
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.still_queued, 1);
     assert_eq!(day.unchanged, 1);
+    assert_eq!(day.skipped, 1);
 }
 
 #[test]
@@ -55,9 +57,152 @@ fn the_totals_of_an_hour_count_a_kick_merged_unchanged_after_the_hour() {
 
     assert_eq!(hour.queued, 3);
     assert_eq!(hour.kicked, 2);
-    assert_eq!(hour.merged, 0);
+    assert_eq!(hour.merged, 1);
     assert_eq!(hour.removed, 0);
+    assert_eq!(hour.still_queued, 0);
     assert_eq!(hour.unchanged, 1);
+}
+
+#[test]
+fn each_add_lands_in_the_row_of_what_ended_it() {
+    let pulls = vec![
+        pull(1, &[(60, EventKind::Queued), (120, EventKind::LeftMerged)]),
+        pull(2, &[(60, EventKind::Queued), (120, EventKind::Kicked)]),
+        pull(3, &[(60, EventKind::Queued), (120, EventKind::Removed)]),
+        pull(4, &[(60, EventKind::Queued)]),
+    ];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.queued, 4);
+    assert_eq!(day.merged, 1);
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.still_queued, 1);
+}
+
+#[test]
+fn an_add_in_the_span_is_judged_by_what_ended_it_after_the_span() {
+    let pulls = vec![pull(
+        1,
+        &[(3000, EventKind::Queued), (4000, EventKind::LeftMerged)],
+    )];
+
+    let hour = totals(&pulls, at(midnight()), at(midnight() + 3600));
+
+    assert_eq!(hour.queued, 1);
+    assert_eq!(hour.merged, 1);
+    assert_eq!(hour.still_queued, 0);
+}
+
+#[test]
+fn a_merge_whose_add_came_before_the_span_is_in_no_row() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (3000, EventKind::Queued),
+            (4000, EventKind::LeftMerged),
+            (4001, EventKind::Merged),
+        ],
+    )];
+
+    let later = totals(&pulls, at(midnight() + 3600), at(midnight() + DAY));
+
+    assert_eq!(later.queued, 0);
+    assert_eq!(later.merged, 0);
+    assert_eq!(later.skipped, 0);
+}
+
+#[test]
+fn a_pull_request_kicked_and_merged_was_queued_twice() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (60, EventKind::Queued),
+            (120, EventKind::Kicked),
+            (180, EventKind::Queued),
+            (240, EventKind::LeftMerged),
+            (241, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.queued, 2);
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.merged, 1);
+    assert_eq!(day.unchanged, 1);
+    assert_eq!(day.skipped, 0);
+}
+
+#[test]
+fn a_merge_beside_its_merged_removal_went_through_the_queue() {
+    let pulls = vec![
+        pull(
+            1,
+            &[
+                (60, EventKind::Queued),
+                (120, EventKind::LeftMerged),
+                (122, EventKind::Merged),
+            ],
+        ),
+        pull(
+            2,
+            &[
+                (60, EventKind::Queued),
+                (120, EventKind::Merged),
+                (123, EventKind::LeftMerged),
+            ],
+        ),
+    ];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.skipped, 0);
+}
+
+#[test]
+fn a_merge_with_no_merged_removal_skipped_the_queue() {
+    let pulls = vec![
+        pull(1, &[(60, EventKind::Queued), (120, EventKind::Removed)]),
+        pull(2, &[(600, EventKind::Merged)]),
+        pull(3, &[(700, EventKind::Merged)]),
+    ];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.skipped, 2);
+    assert_eq!(day.queued, 1);
+    assert_eq!(day.merged, 0);
+}
+
+#[test]
+fn a_merged_removal_minutes_away_does_not_vouch_for_a_merge() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (60, EventKind::Queued),
+            (120, EventKind::LeftMerged),
+            (120 + 6 * 60, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.skipped, 1);
+}
+
+#[test]
+fn a_merge_before_the_first_add_the_reading_saw_is_not_counted() {
+    let pulls = vec![
+        pull(1, &[(60, EventKind::Merged)]),
+        pull(2, &[(600, EventKind::Queued), (660, EventKind::Removed)]),
+        pull(3, &[(700, EventKind::Merged)]),
+    ];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.skipped, 1);
 }
 
 #[test]
@@ -243,4 +388,18 @@ fn secs(year: i32, month: u32, day: u32) -> u64 {
 
 fn utc(year: i32, month: u32, day: u32) -> SystemTime {
     at(secs(year, month, day))
+}
+
+fn pull(number: u64, events: &[(u64, EventKind)]) -> Pull {
+    Pull {
+        number,
+        events: events
+            .iter()
+            .map(|(after, kind)| Event {
+                at: at(midnight() + after),
+                kind: *kind,
+            })
+            .collect(),
+        ..Default::default()
+    }
 }

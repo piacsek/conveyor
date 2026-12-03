@@ -194,7 +194,9 @@ pub struct Totals {
     pub merged: u64,
     pub kicked: u64,
     pub removed: u64,
+    pub still_queued: u64,
     pub unchanged: u64,
+    pub skipped: u64,
 }
 
 impl Totals {
@@ -207,28 +209,71 @@ impl Totals {
     }
 }
 
+const BESIDE: Duration = Duration::from_secs(5 * 60);
+
 pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
+    let first_add = pulls
+        .iter()
+        .flat_map(|pull| &pull.events)
+        .filter(|event| event.kind == EventKind::Queued)
+        .map(|event| event.at)
+        .min();
+    let inside = |at: SystemTime| at >= from && at < to;
     let mut totals = Totals::default();
     for pull in pulls {
         let mut unchanged = false;
         for (i, event) in pull.events.iter().enumerate() {
-            if event.at < from || event.at >= to {
+            if !inside(event.at) {
                 continue;
             }
             match event.kind {
-                EventKind::Queued => totals.queued += 1,
-                EventKind::Merged => totals.merged += 1,
-                EventKind::Removed => totals.removed += 1,
-                EventKind::Kicked => {
-                    totals.kicked += 1;
-                    unchanged |= merged_unchanged(&pull.events[i + 1..]);
+                EventKind::Queued => {
+                    totals.queued += 1;
+                    let after = &pull.events[i + 1..];
+                    match after.iter().position(|event| event.kind.ends_a_stay()) {
+                        None => totals.still_queued += 1,
+                        Some(end) => match after[end].kind {
+                            EventKind::LeftMerged => totals.merged += 1,
+                            EventKind::Kicked => {
+                                totals.kicked += 1;
+                                unchanged |= merged_unchanged(&after[end + 1..]);
+                            }
+                            _ => totals.removed += 1,
+                        },
+                    }
                 }
-                EventKind::LeftMerged | EventKind::Pushed => {}
+                EventKind::Merged
+                    if first_add.is_some_and(|first| event.at >= first)
+                        && !left_merged_beside(&pull.events, event.at) =>
+                {
+                    totals.skipped += 1;
+                }
+                _ => {}
             }
         }
         totals.unchanged += u64::from(unchanged);
     }
     totals
+}
+
+impl EventKind {
+    fn ends_a_stay(self) -> bool {
+        matches!(
+            self,
+            EventKind::LeftMerged | EventKind::Kicked | EventKind::Removed
+        )
+    }
+}
+
+fn left_merged_beside(events: &[Event], merged: SystemTime) -> bool {
+    events.iter().any(|event| {
+        event.kind == EventKind::LeftMerged
+            && event
+                .at
+                .duration_since(merged)
+                .or_else(|_| merged.duration_since(event.at))
+                .is_ok_and(|gap| gap <= BESIDE)
+    })
 }
 
 fn merged_unchanged(after: &[Event]) -> bool {

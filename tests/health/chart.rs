@@ -121,7 +121,7 @@ fn the_loading_patch_sweeps_in_the_accent_colour() {
 
 #[test]
 fn a_popup_too_short_for_the_insights_keeps_the_tree_and_no_half_sentence() {
-    let mut h = Harness::with_size(120, 14);
+    let mut h = Harness::with_size(120, 15);
     h.run(vec![
         queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
         key(KeyCode::Char('l')),
@@ -134,7 +134,7 @@ fn a_popup_too_short_for_the_insights_keeps_the_tree_and_no_half_sentence() {
     assert!(screen.contains("too short for the chart"), "{screen}");
     assert!(screen.contains("│ queued                7  "), "{screen}");
     assert!(
-        screen.contains("└ removed otherwise   3   42.9%"),
+        screen.contains("└ still queued        1   14.3%"),
         "{screen}"
     );
     assert!(!screen.contains("Insights"), "{screen}");

@@ -1,11 +1,14 @@
+use std::time::Duration;
+
 use conveyor::app::{Input, News, Request, Stage};
 use conveyor::config::{Config, Repo};
+use conveyor::model::health::{EventKind, Pull};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
-    DAY, asked, count, failed, opened, progress, read, read_today, today, waiting,
+    DAY, asked, count, failed, midnight, opened, progress, read, read_today, today, waiting,
 };
-use crate::support::{Harness, NOW, key, no_queue_in, queue, tick_at};
+use crate::support::{Harness, NOW, health_event, key, no_queue_in, queue, tick_at};
 
 #[test]
 fn capital_h_on_the_merge_queue_asks_for_today_of_its_repository() {
@@ -91,7 +94,7 @@ fn a_reading_shows_the_totals_of_the_period_as_a_tree() {
     let screen = h.screen();
     assert!(screen.contains("│ queued                7  "), "{screen}");
     assert!(
-        screen.contains("│ ├ merged              3   42.9%  "),
+        screen.contains("│ ├ merged              2   28.6%  "),
         "{screen}"
     );
     assert!(
@@ -99,7 +102,11 @@ fn a_reading_shows_the_totals_of_the_period_as_a_tree() {
         "{screen}"
     );
     assert!(
-        screen.contains("│ └ removed otherwise   3   42.9%  "),
+        screen.contains("│ ├ removed otherwise   1   14.3%  "),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│ └ still queued        1   14.3%  "),
         "{screen}"
     );
 }
@@ -119,9 +126,35 @@ fn the_tree_reads_top_to_bottom() {
     assert!(lines[queued + 1].contains("├ merged "), "{screen}");
     assert!(lines[queued + 2].contains("├ kicked "), "{screen}");
     assert!(
-        lines[queued + 3].contains("└ removed otherwise "),
+        lines[queued + 3].contains("├ removed otherwise "),
         "{screen}"
     );
+    assert!(lines[queued + 4].contains("└ still queued "), "{screen}");
+}
+
+#[test]
+fn a_span_with_nothing_still_queued_draws_four_rows() {
+    let mut h = opened();
+
+    h.run(vec![Ok(Input::Health(
+        today(),
+        News::Read(Ok(vec![Pull {
+            number: 7,
+            events: vec![
+                health_event(midnight() + Duration::from_secs(3600), EventKind::Queued),
+                health_event(midnight() + Duration::from_secs(7200), EventKind::Removed),
+            ],
+            ..Default::default()
+        }])),
+    ))])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("│ └ removed otherwise   1   100.0%  "),
+        "{screen}"
+    );
+    assert!(!screen.contains("still queued"), "{screen}");
 }
 
 #[test]
