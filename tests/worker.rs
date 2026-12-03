@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use conveyor::app::{CheckoutTarget, Input, MergeTarget, StatusTarget, UpdateTarget};
 use conveyor::config::UpdateMethod;
-use conveyor::model::prs::{BranchUpdate, PullRequest, StatusChange};
+use conveyor::model::prs::{BranchUpdate, PrState, PullRequest, StatusChange};
 use conveyor::sources::failure::{Failure, FailureKind};
 use conveyor::worker;
 
@@ -99,6 +99,41 @@ fn a_crashed_jobs_fetch_fails_that_run_and_the_next_run_gets_its_jobs() {
     assert_eq!(failure.to_string(), "crashed: boom");
     assert_eq!(failure.kind(), FailureKind::Crashed);
     assert_eq!(next(&inputs), Input::Jobs(2, Ok(Vec::new())));
+}
+
+#[test]
+fn a_crashed_state_read_fails_that_pull_request_and_the_next_read_runs() {
+    let (inputs_tx, inputs) = mpsc::channel();
+    let requests = worker::spawn(inputs_tx, |worker::PrStateAsk { repo, number }| {
+        if number == 1 {
+            panic!("boom");
+        }
+        Input::PrState {
+            repo,
+            number,
+            result: Ok(PrState::Open),
+        }
+    });
+
+    requests.send(ask(1)).unwrap();
+    requests.send(ask(2)).unwrap();
+
+    assert_eq!(
+        next(&inputs),
+        Input::PrState {
+            repo: "acme/webapp".to_string(),
+            number: 1,
+            result: Err(crashed("boom")),
+        }
+    );
+    assert_eq!(
+        next(&inputs),
+        Input::PrState {
+            repo: "acme/webapp".to_string(),
+            number: 2,
+            result: Ok(PrState::Open),
+        }
+    );
 }
 
 #[test]
@@ -313,5 +348,12 @@ struct EndGuard(mpsc::Sender<()>);
 impl Drop for EndGuard {
     fn drop(&mut self) {
         let _ = self.0.send(());
+    }
+}
+
+fn ask(number: u64) -> worker::PrStateAsk {
+    worker::PrStateAsk {
+        repo: "acme/webapp".to_string(),
+        number,
     }
 }

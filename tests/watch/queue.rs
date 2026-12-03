@@ -261,11 +261,7 @@ fn an_enqueue_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark(
     ])
     .unwrap();
 
-    assert!(
-        footer(&h).starts_with("stopped watching #4821: it is merged already "),
-        "{}",
-        footer(&h)
-    );
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
     assert!(!h.screen().contains("failed"), "{}", h.screen());
     assert!(!still_watching(&mut h));
 }

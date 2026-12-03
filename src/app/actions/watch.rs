@@ -157,7 +157,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         None if behind_on_a_plain_base(pr) => {
             Verdict::End("behind its base; update the branch".to_string(), true)
         }
-        None if !ready => Verdict::Wait,
+        None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
         None => write(watch.wrote),
     }
 }
@@ -289,7 +289,10 @@ impl App {
                 self.watches
                     .iter_mut()
                     .filter(|watch| watch.target.key() == key)
-                    .for_each(|watch| watch.left = false);
+                    .for_each(|watch| {
+                        watch.left = false;
+                        watch.failed_reads = 0;
+                    });
             }
             match verdict {
                 Verdict::Wait => {}
@@ -410,6 +413,16 @@ impl App {
         }
         match result {
             Ok(PrState::Merged) => self.watch_merged(key),
+            Ok(_) if self.watch_writing(key) => {
+                if let Some(watch) = self
+                    .watches
+                    .iter_mut()
+                    .find(|watch| watch.target.key() == key)
+                {
+                    watch.left = false;
+                    watch.failed_reads = 0;
+                }
+            }
             Err(_) => {
                 let Some(watch) = self
                     .watches
@@ -426,6 +439,12 @@ impl App {
             }
             Ok(_) => self.end_watch(key, "it left My PRs", false),
         }
+    }
+
+    fn watch_writing(&self, key: u64) -> bool {
+        self.watches
+            .iter()
+            .any(|watch| watch.target.key() == key && watch.sent.is_some())
     }
 
     fn watch_merged(&mut self, key: u64) {
@@ -538,7 +557,8 @@ impl App {
                 } else {
                     Request::RefreshOnce(Stage::Prs, tab)
                 });
-            self.end_watch(key, "it is merged already", false);
+            self.watches.retain(|watch| watch.target.key() != key);
+            self.notice = Some(format!("#{number} merged"));
             return;
         }
         let harmless = refusal.and_then(|text| harmless(kind, &text));

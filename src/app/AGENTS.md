@@ -246,14 +246,17 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `HAS_HOOKS`, `UNSTABLE`, and on a merge-queue base `BEHIND` with `reviewDecision` `APPROVED`
   or empty, since the queue does not need the branch up to date, #172; a refused enqueue of it
   ends the watch with GitHub's own reason, since `BEHIND` can hide other requirements), it sends
-  `m`'s write pinned to the watched head whatever auto-merge reads: `Request::Merge`, or
-  `StatusChange::Enqueue` where `isMergeQueueEnabled`. **Behind on a base without a merge
+  `m`'s write pinned to the watched head: `Request::Merge`, or
+  `StatusChange::Enqueue` where `isMergeQueueEnabled` whatever auto-merge reads; with auto-merge
+  already on and no merge queue it waits for GitHub to merge. **Behind on a base without a merge
   queue** (`BEHIND`, review `APPROVED` or empty) it ends with the mark `behind its base; update
   the branch` and sends nothing, since GitHub refuses that merge and the watch would otherwise
   wait silently (updating the branch itself is #216). Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first
-  failure asks again on the next result). A result reading merged while its own merge is in
+  failure asks again on the next result; `Watch::failed_reads` starts over when the row is back;
+  an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write
+  in flight (`Watch::sent`) a read answering `CLOSED` or `OPEN` waits for that write's answer. A result reading merged while its own merge is in
   flight keeps `#N merged` when that merge answers (`Watch::merged`). It keeps
   watching a queued pull request. History is not news: `Watch::seen` is the last queue event
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
@@ -264,7 +267,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `receive_merged` and `receive_status`:
   refused ends it (the write's mark stays) except an enqueue already queued, which counts as
   success, and a merge or enqueue refused with "pull request is already merged", which lands the
-  row, refreshes its tab and ends it with `it is merged already` and no mark (all matched without any of gh's
+  row, refreshes its tab and ends it with `#N merged` and no mark (all matched without any of gh's
   `(<mutation>)` suffixes, since `(enqueuePullRequest)` holds "queue"); the merge going through
   ends it with `#N merged by its watch` (`gh pr merge` on a pull request it reads as merged
   exits 0, gh v2.103.3 source). It waits while its row is in `merge_landing`, which for a watch

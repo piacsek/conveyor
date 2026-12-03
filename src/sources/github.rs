@@ -464,13 +464,12 @@ impl Github for CliGh {
     }
 
     fn pr_state(&self, repo: &str, number: u64) -> Result<PrState, Failure> {
-        Ok(
-            match self.read(&Self::pr_state_args(repo, number))?.trim() {
-                "MERGED" => PrState::Merged,
-                "CLOSED" => PrState::Closed,
-                _ => PrState::Open,
-            },
-        )
+        match self.read(&Self::pr_state_args(repo, number))?.trim() {
+            "MERGED" => Ok(PrState::Merged),
+            "CLOSED" => Ok(PrState::Closed),
+            "OPEN" => Ok(PrState::Open),
+            other => Err(format!("gh answered an unknown pull request state: {other:?}").into()),
+        }
     }
 
     fn change_status(&self, repo: &str, number: u64, change: &StatusChange) -> Result<(), Failure> {

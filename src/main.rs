@@ -238,7 +238,7 @@ where
         Input::CheckedOut(target, result)
     });
     let states_gh = gh();
-    let states = worker::spawn(tx.clone(), move |(repo, number): (String, u64)| {
+    let states = worker::spawn(tx.clone(), move |worker::PrStateAsk { repo, number }| {
         let result = states_gh.pr_state(&repo, number);
         Input::PrState {
             repo,
@@ -342,7 +342,7 @@ where
                 let _ = health.send(worker::HealthAsk { key, fresh: true });
             }
             Request::PrState { repo, number } => {
-                let _ = states.send((repo, number));
+                let _ = states.send(worker::PrStateAsk { repo, number });
             }
         },
     );

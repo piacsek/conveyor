@@ -103,6 +103,25 @@ fn a_second_failed_state_read_ends_the_watch_as_left() {
     );
 }
 
+#[test]
+fn a_failed_state_read_is_forgotten_once_the_pull_request_comes_back() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        state(Err("gh: HTTP 502".to_string().into())),
+        prs(vec![watchable(4821, "Retry hooks")]),
+        prs(vec![watchable(4830, "Other")]),
+        state(Err("gh: HTTP 502".to_string().into())),
+        prs(vec![watchable(4830, "Other")]),
+    ])
+    .unwrap();
+
+    assert_eq!(asked(&h), 3);
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
 fn asked(h: &crate::support::Harness) -> usize {
     h.requests
         .iter()

@@ -133,7 +133,7 @@ fn a_review_still_required_keeps_the_watch_from_merging() {
 }
 
 #[test]
-fn with_auto_merge_on_the_watch_still_merges_itself() {
+fn with_auto_merge_on_and_no_merge_queue_the_watch_leaves_the_merge_to_github() {
     let mut auto = ready();
     auto.auto_merge = true;
     let mut h = tall();
@@ -141,9 +141,8 @@ fn with_auto_merge_on_the_watch_still_merges_itself() {
 
     h.run(vec![prs(vec![auto])]).unwrap();
 
-    let sent = merges(&h);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].head_oid, "8c1f2a7d4821");
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
 }
 
 #[test]
@@ -197,11 +196,7 @@ fn a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark() {
     ])
     .unwrap();
 
-    assert!(
-        footer(&h).starts_with("stopped watching #4821: it is merged already "),
-        "{}",
-        footer(&h)
-    );
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
     assert!(!h.screen().contains("failed"), "{}", h.screen());
     assert_eq!(h.app.merge_landing.len(), 1);
     assert!(!still_watching(&mut h));
@@ -243,6 +238,30 @@ fn the_watch_s_merge_answering_after_a_result_read_merged_keeps_saying_merged() 
     .unwrap();
 
     assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+}
+
+#[test]
+fn a_state_read_answering_open_while_the_merge_is_in_flight_waits_for_the_merge() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![ready()]),
+        prs(vec![watchable(4830, "Other")]),
+        Ok(Input::PrState {
+            repo: "acme/webapp".to_string(),
+            number: 4821,
+            result: Ok(conveyor::model::prs::PrState::Open),
+        }),
+        merge_answer(Ok(())),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).starts_with("#4821 merged by its watch "),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]

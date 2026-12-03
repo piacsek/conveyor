@@ -90,6 +90,24 @@ impl Task for SyncTarget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrStateAsk {
+    pub repo: String,
+    pub number: u64,
+}
+
+impl Task for PrStateAsk {
+    const WORKER: &'static str = "state";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::PrState {
+            repo: self.repo,
+            number: self.number,
+            result: Err(failure),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthAsk {
     pub key: HealthKey,
     pub fresh: bool,

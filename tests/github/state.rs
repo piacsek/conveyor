@@ -48,3 +48,12 @@ fn an_open_pull_request_reads_open() {
 
     assert_eq!(gh.pr_state("acme/webapp", 42).unwrap(), PrState::Open);
 }
+
+#[test]
+fn a_state_it_does_not_know_is_a_failed_read() {
+    let _serialized = serialized();
+    let dir = tempfile::tempdir().unwrap();
+    let gh = shim(&dir, "echo");
+
+    assert!(gh.pr_state("acme/webapp", 42).is_err());
+}
