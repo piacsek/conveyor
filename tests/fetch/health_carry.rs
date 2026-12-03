@@ -5,8 +5,8 @@ use std::time::Duration;
 use conveyor::sources::failure::{Failure, FailureKind};
 
 use crate::health_fake::{
-    HOLD, Kept, RATE_LIMITED, Searches, eight_windows, fetch_after, fetch_kept, midnight, page,
-    total, until_set, waiting,
+    HOLD, Kept, NETWORK_DOWN, RATE_LIMITED, Searches, eight_windows, fetch_after, fetch_kept,
+    midnight, page, total, until_set, waiting,
 };
 
 #[test]
@@ -104,6 +104,19 @@ fn a_reading_whose_first_page_answers_after_the_kept_wait_goes_back_to_four_call
     assert_eq!(fetched.result.unwrap().unwrap().len(), 8);
     assert_eq!(gh.peak(), 4);
     assert_eq!(total(&fetched.waits), Duration::from_millis(10));
+}
+
+#[test]
+fn a_first_page_lost_to_the_network_after_the_kept_wait_still_goes_back_to_four_calls() {
+    let kept = Kept::new();
+    dropped_when_limited(&kept);
+    let gh = eight_windows(|call| (call == 1).then(|| Failure::said_by_gh(NETWORK_DOWN.into())))
+        .holding_until(5, HOLD);
+
+    let fetched = fetch_after(&gh, &kept, &|| true);
+
+    assert_eq!(fetched.result.unwrap().unwrap().len(), 8);
+    assert_eq!(gh.peak(), 4);
 }
 
 #[test]

@@ -393,6 +393,7 @@ impl<'a> Reading<'a> {
         let wait = DROPPED_WAITS.get(job.dropped).ok_or(failure)?;
         job.dropped += 1;
         job.wait = Duration::from_secs(*wait);
+        job.probe = probe;
         self.pending.push(job);
         Ok(())
     }
