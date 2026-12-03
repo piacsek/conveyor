@@ -47,9 +47,14 @@ still report one as must when it shows new impact.
 - **Merge queue health can miss a pull request updated while it reads**: one that moves from a
   window not read yet to one already read is not counted (`src/sources/AGENTS.md`, "Merge queue
   health").
-- **Merge queue health reads a year one call after another**: about 170 calls of 3 to 5 s each
-  on a busy queue, so a year takes minutes; the progress line counts them; reading windows in
-  parallel is #162 (`src/sources/AGENTS.md`, "Merge queue health"; `plans/phase-82-longer-health.md`).
+- **Merge queue health still takes minutes for a busy queue's year**: four calls run at once,
+  so a year of about 170 calls takes about 5 minutes instead of 10 to 15, and the pages of one
+  window stay one after another (a cursor); each call costs 1 point, so a year spends about 170
+  of the 5,000 an hour that the other columns share (`src/sources/AGENTS.md`, "Merge queue
+  health"; `plans/phase-84-health-parallel.md`).
+- **Merge queue health gives up after four waits for the rate limit in one reading** (1, 2, 4
+  and 5 minutes, 12 at most, one call in flight from the first): a primary limit spent for most
+  of an hour fails the reading, and `r` reads it again (`plans/phase-84-health-parallel.md`).
 - **A health reading left running is dropped by any newer reading asked for**: another
   repository, period or day, and it starts again from zero when it is shown again
   (`src/app/AGENTS.md`, `H`; `plans/phase-82-longer-health.md`, decision 13).

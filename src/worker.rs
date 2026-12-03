@@ -2,13 +2,13 @@ use std::io;
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::app::{CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, UpdateTarget};
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
-use crate::sources::health::fetch_health;
+use crate::sources::health::{Pace, Search, fetch_health};
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -118,25 +118,31 @@ where
 }
 
 pub fn read_health(
-    gh: &impl Github,
+    gh: &(impl Github + Sync),
     key: HealthKey,
     offset_secs: i32,
     now: SystemTime,
     latest: &Mutex<Option<HealthKey>>,
+    wait: &(dyn Fn(Duration) + Sync),
     report: &dyn Fn(Input),
 ) -> Input {
     let result = fetch_health(
         gh,
-        &key.repo,
-        key.since,
-        key.until(offset_secs),
-        now,
-        &|| {
-            latest
-                .lock()
-                .is_ok_and(|newest| newest.as_ref() == Some(&key))
+        &Search {
+            repo: &key.repo,
+            since: key.since,
+            until: key.until(offset_secs),
+            now,
         },
-        &mut |done, total| report(Input::Health(key.clone(), News::Progress(done, total))),
+        &Pace {
+            still_latest: &|| {
+                latest
+                    .lock()
+                    .is_ok_and(|newest| newest.as_ref() == Some(&key))
+            },
+            wait,
+        },
+        &mut |step| report(Input::Health(key.clone(), News::Progress(step))),
     );
     match result {
         Ok(Some(pulls)) => Input::Health(key, News::Read(Ok(pulls))),

@@ -128,12 +128,20 @@ One task per issue in the task list, in lane order. For each issue:
 
 Keep three lists as you go, in the task holding the answers: merged (issue, pull request,
 release), parked (issue, pull request, what it waits for) and decided (each choice made for
-the owner, with its reason). Every message to the owner opens with the counts of the three and
-what is in flight. When the queue is empty or everything left is parked, print the three lists
+the owner, with its reason). Every message to the owner opens with the lanes table, and a
+status report is only that table: one row per issue of the run in lane order, columns
+`Lane | Issue | PR | State`; the issue as `#N` and a name of two to four words, the PR as `#N`
+or `none`, the state in at most four words (`building`, `review round N`, `waiting on #N`,
+`merged vX.Y.Z`, `parked: <why>`). The owner reads it at a glance; more goes below it only when
+asked. When the queue is empty or everything left is parked, print the three lists
 in full, then the tree of what is still open.
 
 ## What goes wrong
 
+- **A conflicted pull request waits forever.** GitHub runs no checks on a pull request that
+  conflicts with `main`, and nothing says so but the PR page. After each merge to `main`, and
+  before waiting on any CI, the orchestrator reads `mergeable` on every open pull request of the
+  run and sends a conflicted one back to its builder to merge `origin/main`.
 - **The shell drifts into a worktree.** Use absolute paths, or `cd` to the main checkout at
   the start of every command.
 - **A cleanup chained after a merge runs even when the merge failed.** One command, read its

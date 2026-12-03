@@ -4,6 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use crate::model::health::{Period, Pull, bars, last_kick, step};
 use crate::sources::failure::Failure;
+use crate::sources::health::Progress;
 
 use super::{Action, App, Mode, Stage, StageView};
 
@@ -24,15 +25,22 @@ impl HealthKey {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum News {
-    Progress(usize, usize),
+    Progress(Progress),
     Read(Result<Vec<Pull>, Failure>),
     Abandoned,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reading {
-    Loading { done: usize, total: usize },
-    Ready { pulls: Vec<Pull>, at: SystemTime },
+    Loading {
+        done: usize,
+        total: usize,
+        waiting: bool,
+    },
+    Ready {
+        pulls: Vec<Pull>,
+        at: SystemTime,
+    },
     Failed(Failure),
 }
 
@@ -89,8 +97,14 @@ impl App {
         self.health.retain(|kept, _| {
             kept.repo != key.repo || kept.period != key.period || kept.since == key.since
         });
-        self.health
-            .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+        self.health.insert(
+            key.clone(),
+            Reading::Loading {
+                done: 0,
+                total: 0,
+                waiting: false,
+            },
+        );
         self.mark_latest(&key);
         Action::Health(key)
     }
@@ -103,9 +117,20 @@ impl App {
 
     pub fn receive_health(&mut self, key: HealthKey, news: News) -> Option<HealthKey> {
         match news {
-            News::Progress(done, total) => {
+            News::Progress(Progress {
+                done,
+                total,
+                waiting,
+            }) => {
                 if let Some(Reading::Loading { .. }) = self.health.get(&key) {
-                    self.health.insert(key, Reading::Loading { done, total });
+                    self.health.insert(
+                        key,
+                        Reading::Loading {
+                            done,
+                            total,
+                            waiting,
+                        },
+                    );
                 }
             }
             News::Read(Ok(pulls)) => {
@@ -125,8 +150,14 @@ impl App {
                     return None;
                 }
                 if matches!(&self.mode, Mode::Health(view) if view.key == key) {
-                    self.health
-                        .insert(key.clone(), Reading::Loading { done: 0, total: 0 });
+                    self.health.insert(
+                        key.clone(),
+                        Reading::Loading {
+                            done: 0,
+                            total: 0,
+                            waiting: false,
+                        },
+                    );
                     self.mark_latest(&key);
                     return Some(key);
                 }

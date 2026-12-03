@@ -4,6 +4,8 @@ use std::time::Duration;
 use conveyor::app::{Input, News};
 use conveyor::worker;
 
+use conveyor::sources::health::Progress;
+
 use crate::helpers::today;
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -12,7 +14,7 @@ const WAIT: Duration = Duration::from_secs(5);
 fn a_reporting_worker_sends_its_progress_before_its_answer() {
     let (inputs_tx, inputs) = mpsc::channel();
     let requests = worker::spawn_reporting(inputs_tx, |key: conveyor::app::HealthKey, report| {
-        report(Input::Health(key.clone(), News::Progress(1, 2)));
+        report(Input::Health(key.clone(), News::Progress(progress(1, 2))));
         Input::Health(key, News::Read(Ok(Vec::new())))
     });
 
@@ -20,7 +22,10 @@ fn a_reporting_worker_sends_its_progress_before_its_answer() {
 
     let first = inputs.recv_timeout(WAIT).unwrap().unwrap();
     let second = inputs.recv_timeout(WAIT).unwrap().unwrap();
-    assert_eq!(first, Input::Health(today(), News::Progress(1, 2)));
+    assert_eq!(
+        first,
+        Input::Health(today(), News::Progress(progress(1, 2)))
+    );
     assert_eq!(second, Input::Health(today(), News::Read(Ok(Vec::new()))));
 }
 
@@ -39,4 +44,12 @@ fn a_reading_that_panics_answers_with_the_crash() {
     };
     assert_eq!(key, today());
     assert_eq!(failure.to_string(), "crashed: boom");
+}
+
+fn progress(done: usize, total: usize) -> Progress {
+    Progress {
+        done,
+        total,
+        waiting: false,
+    }
 }

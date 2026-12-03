@@ -194,17 +194,35 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `HEAD_REF_FORCE_PUSHED_EVENT`. An event updates its pull request, so `updated:>=` finds every
   one with an event in the period; events are then kept by their own times. Search answers at
   most 1,000 results, so a window whose first page counts more is split in two halves by time
-  (`updated:<a>..<b>` for the older, `>=` kept by the newer, newest first) down to a minute, and
+  (`updated:<a>..<b>` for the older, `>=` kept by the newer) down to a minute, and
   each window is paged by cursor, at most 10 pages; both bounds are inclusive, so pull requests
-  are deduplicated by number. `fetch_health` reports `(calls made, calls made + pages owed +
-  windows unread)` after every call. Accepted: a pull request with more than 100 such events
+  are deduplicated by number. `fetch_health` reports one `Progress { done, total, waiting }` per
+  change: pages read, pages read plus pages owed plus windows unread, and whether it waits out
+  the rate limit. Accepted: a pull request with more than 100 such events
   keeps its last 100; one updated while the windows are read can move between them and be
   missed; a window still over 1,000 at a minute is read to 1,000. Each call is a read (30 s).
   A closed period (last year) adds ` created:<=<period end>` to every window (`until`), since a
   pull request with an event in it may have been updated after it ended: the windows still split
   on `updated` from the period start to now, so they cover every pull request with an event in
-  the period, and the bound only lowers each window's count. The calls run one after another, so
-  a year on a busy queue takes minutes (the numbers: `plans/phase-82-longer-health.md`).
+  the period, and the bound only lowers each window's count. **Four calls run at once**
+  (`IN_FLIGHT`, `health page` threads in a `thread::scope`): one coordinating loop hands out one page per
+  window at a time, so a window's pages and its split stay one after another while windows run
+  side by side; it alone counts `done`, keeps the pull requests (by number) and reports, so the
+  count goes up by one per page and the reading equals one search read to its end. A
+  `RateLimited` answer drops the read to one call in flight for good and starts the reading's
+  one ladder of waits (`Reading::waits`: 1, 2, 4, 5 minutes; `gh` shows no `retry-after`, and
+  GitHub says wait at least a minute, then longer). The limited page becomes the probe: after
+  the wait it goes out alone, and pages limited meanwhile queue behind it (`held`) with no wait
+  of their own. The probe answering resumes the queue; limited again, it takes the ladder's next
+  step; past the fourth the reading fails, so one reading waits 12 minutes at most. Each report
+  is one `Progress { done, total, waiting }`, `waiting` true from the limit until the probe
+  answers or is lost to the network. A page lost to the network (`Offline`, `TimedOut`,
+  `HTTP 5xx`, or `CUT_SHORT`: `connection reset` or `refused`, `i/o timeout`, `TLS handshake
+  timeout`, `unexpected EOF`, `stream error`, `Client.Timeout`) is asked again after 2, 4 and
+  8 s, keeping the pages already read; any
+  other failure, a panic included, fails the reading. Waits go through `Pace::wait` in slices of
+  a second with `still_latest` checked between them, so tests wait for nothing. Each page costs
+  1 point (numbers: `plans/phase-84-health-parallel.md`).
   `worker::read_health` reads a key only while it is `App::health_latest`, the latest read asked
   for, checked between calls, so a call already running finishes first (up to its 30 s
   deadline): a read queued or in flight behind a newer request ends as `News::Abandoned`, never

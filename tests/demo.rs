@@ -8,6 +8,7 @@ use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
 };
 use conveyor::sources::github::Github;
+use conveyor::sources::health::{Pace, Search, fetch_health};
 
 #[test]
 fn the_demo_watches_its_own_repositories_instead_of_the_users() {
@@ -471,14 +472,19 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
     let now = SystemTime::now();
     let since = now - Duration::from_secs(35 * 86_400);
 
-    let pulls = conveyor::sources::health::fetch_health(
+    let pulls = fetch_health(
         &Demo,
-        "acme/webapp",
-        since,
-        None,
-        now,
-        &|| true,
-        &mut |_, _| {},
+        &Search {
+            repo: "acme/webapp",
+            since,
+            until: None,
+            now,
+        },
+        &Pace {
+            still_latest: &|| true,
+            wait: &|_| {},
+        },
+        &mut |_| {},
     )
     .unwrap()
     .unwrap();
@@ -518,14 +524,19 @@ fn the_demo_has_a_whole_last_year_of_merge_queue_history() {
     let until = Period::LastYear.end(since, 0);
     let mut calls = 0;
 
-    let pulls = conveyor::sources::health::fetch_health(
+    let pulls = fetch_health(
         &Demo,
-        "acme/webapp",
-        since,
-        Some(until),
-        now,
-        &|| true,
-        &mut |done, _| calls = done,
+        &Search {
+            repo: "acme/webapp",
+            since,
+            until: Some(until),
+            now,
+        },
+        &Pace {
+            still_latest: &|| true,
+            wait: &|_| {},
+        },
+        &mut |step| calls = step.done,
     )
     .unwrap()
     .unwrap();
@@ -571,14 +582,19 @@ fn the_demo_history_of_a_past_day_stays_the_same_as_the_clock_moves_on() {
 fn the_demo_has_no_merge_queue_history_for_other_repositories() {
     let now = SystemTime::now();
 
-    let pulls = conveyor::sources::health::fetch_health(
+    let pulls = fetch_health(
         &Demo,
-        "acme/infra",
-        now - Duration::from_secs(86_400),
-        None,
-        now,
-        &|| true,
-        &mut |_, _| {},
+        &Search {
+            repo: "acme/infra",
+            since: now - Duration::from_secs(86_400),
+            until: None,
+            now,
+        },
+        &Pace {
+            still_latest: &|| true,
+            wait: &|_| {},
+        },
+        &mut |_| {},
     )
     .unwrap()
     .unwrap();

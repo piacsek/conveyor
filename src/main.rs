@@ -5,6 +5,7 @@ use std::panic;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
@@ -126,7 +127,7 @@ fn tui<G, K>(
     demo: bool,
 ) -> io::Result<()>
 where
-    G: Github + Send + 'static,
+    G: Github + Send + Sync + 'static,
     K: Kube + Sync + Send + 'static,
 {
     log.line(&format!(
@@ -207,6 +208,7 @@ where
             utc_offset_secs,
             SystemTime::now(),
             &latest,
+            &thread::sleep,
             report,
         )
     });

@@ -282,7 +282,11 @@ the root only when it must hold on every turn.
   cherry-pick of the new work. The squash into `main` leaves the merge commit behind anyway.
   Squash is the only merge method partly for this reason: a rebase-merge, which replays the
   branch's own commits and drops its merge commits, could land a tree the `version` check never
-  judged.
+  judged. After every push, and before reporting a round as done, the builder reads
+  `gh pr view <N> --json mergeable,mergeStateStatus`; `CONFLICTING` (or `DIRTY`) means GitHub
+  runs no checks at all, so it merges `origin/main` at once and pushes again. `UNKNOWN` is read
+  again after a few seconds. A pull request whose checks have not started is never left to wait
+  on CI.
 - **Two binaries.** `conveyor` on PATH is the Homebrew release; `conveyor-dev` is a working
   tree (`scripts/dev-install.sh`). Never `cargo install` the crate into a PATH directory. A build from a working tree (`conveyor-dev`, CI) reads `v0.0.0` in the footer and in
   `--version`, and its `c` pane shows only the `# Changelog` heading `main` holds, not the
