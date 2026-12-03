@@ -1,6 +1,6 @@
 mod support;
 
-use conveyor::model::deployed::{Health, Pod, health, parse_deployment, parse_pods};
+use conveyor::model::deployed::{Health, Pod, Rollout, health, parse_deployment, parse_pods};
 use conveyor::model::prs::parse_timestamp;
 use support::condition;
 
@@ -406,7 +406,7 @@ fn a_deployment_caught_up_with_its_spec_is_not_rolling_out() {
 
 #[test]
 fn a_crash_loop_at_the_current_template_is_not_rolling_out() {
-    let rollout = parse_deployment(include_str!("fixtures/deployment-crash-loop.json")).unwrap();
+    let rollout = in_flight(include_str!("fixtures/deployment-crash-loop.json"));
     let pods = parse_pods(PODS).unwrap();
 
     assert_eq!(rollout.rolling_out(&pods), None);
@@ -414,8 +414,7 @@ fn a_crash_loop_at_the_current_template_is_not_rolling_out() {
 
 #[test]
 fn a_crash_loop_of_another_template_does_not_hide_a_rollout() {
-    let mut rollout =
-        parse_deployment(include_str!("fixtures/deployment-crash-loop.json")).unwrap();
+    let mut rollout = in_flight(include_str!("fixtures/deployment-crash-loop.json"));
     rollout.image = "ghcr.io/acme/api:3f9a1c7e5b2d4086a1c3e5f7092b4d6f8a0c2e41".to_string();
     let pods = parse_pods(PODS).unwrap();
 
@@ -488,4 +487,78 @@ fn a_stalled_rollout_is_not_rolling_out() {
     let rollout = parse_deployment(DEPLOYMENT).unwrap();
 
     assert_eq!(rollout.rolling_out(&[]), None);
+}
+
+#[test]
+fn a_steady_deployment_with_an_unready_pod_is_not_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-steady-unready.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), None);
+}
+
+#[test]
+fn a_scale_up_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-scale-up.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), None);
+}
+
+#[test]
+fn a_steady_crash_loop_whose_pods_were_not_read_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-crash-loop.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), None);
+}
+
+#[test]
+fn a_template_without_a_sha_never_excuses_a_crash_loop_without_one() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-no-sha.json")).unwrap();
+    let mut pods = parse_pods(PODS).unwrap();
+    for pod in &mut pods {
+        pod.sha = None;
+    }
+
+    assert_eq!(rollout.rolling_out(&pods), Some((4, 4)));
+}
+
+#[test]
+fn a_rollback_to_an_existing_replica_set_is_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-rollback.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), Some((0, 4)));
+}
+
+#[test]
+fn a_recreate_with_no_pod_left_is_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-recreate-mid-way.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), Some((0, 4)));
+}
+
+#[test]
+fn a_recreate_back_to_an_existing_replica_set_with_nothing_available_is_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-recreate-reused.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&[]), Some((4, 4)));
+}
+
+#[test]
+fn a_steady_crash_loop_whose_pods_were_read_is_not_rolling_out() {
+    let rollout = parse_deployment(include_str!("fixtures/deployment-crash-loop.json")).unwrap();
+    let pods = parse_pods(PODS).unwrap();
+
+    assert_eq!(rollout.rolling_out(&pods), None);
+}
+
+fn in_flight(json: &str) -> Rollout {
+    let mut rollout = parse_deployment(json).unwrap();
+    for condition in &mut rollout.conditions {
+        if condition.kind == "Progressing" {
+            condition.reason = "ReplicaSetUpdated".to_string();
+        }
+    }
+    rollout
 }

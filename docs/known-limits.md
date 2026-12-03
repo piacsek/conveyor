@@ -71,4 +71,10 @@ still report one as must when it shows new impact.
 - **A rollout's counts can read `rolling out 4/4`**, while old pods drain, pods sit inside
   `minReadySeconds` or the generation is unobserved, and a Deployment paused mid-rollout shows
   its sha's marker with no paused hint: the marker is updated over desired, kept short on
-  purpose (`plans/phase-92-rollout-progress.md`).
+  purpose (`plans/phase-92-rollout-progress.md`). A rollout of a broken image reads
+  `rolling out 1/2` while its first new pod crash-loops, until `progressDeadlineSeconds` passes
+  and it reads stalled (#188).
+- **A done reason can be wrong in both directions**: a steady Deployment with every pod unready
+  reads `rolling out D/D` beside its red health, and a rollback or a scale-up from zero can be
+  misread while Kubernetes keeps a stale `NewReplicaSetAvailable` (#192), since conveyor trusts
+  that reason only with the counts it can read (the #188 entry of `plans/unphased.md`).
