@@ -1,4 +1,5 @@
 use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
 
 use crate::helpers::{count, read, read_today, rights, this_week, this_year, today};
 use crate::support::{Harness, entry, key, queue_in};
@@ -226,6 +227,29 @@ fn in_rate_mode_a_bar_with_adds_and_no_kick_reads_zero() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn the_kicked_row_is_drawn_in_the_bars_red() {
+    let h = read_today();
+
+    let (x, y) = at(&h, "├ kicked");
+    let (merged_x, merged_y) = at(&h, "├ merged");
+    assert_eq!(h.cell(x + 2, y).fg, Color::Red);
+    assert_eq!(h.cell(x + 22, y).fg, Color::Red);
+    assert_eq!(h.cell(merged_x + 2, merged_y).fg, Color::Reset);
+}
+
+fn at(h: &Harness, needle: &str) -> (u16, u16) {
+    let screen = h.screen();
+    let (y, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(needle))
+        .unwrap();
+    let byte = line.find(needle).unwrap();
+    let x = line[..byte].chars().count();
+    (u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
 }
 
 fn selected(back: usize, rate: bool) -> Harness {

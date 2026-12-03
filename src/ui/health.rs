@@ -26,6 +26,7 @@ const SWEEP_STEP_MS: u128 = 250;
 const EIGHTHS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const GAP: &str = "   ";
 const KICKED: Color = Color::Red;
+const KICKED_ROW: &str = "├ kicked";
 
 pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &HealthView) {
     let popup = area.centered(
@@ -149,7 +150,7 @@ fn chart(
         Line::default(),
         Line::styled(truncate(&scope, width), dim()),
     ];
-    tail.extend(numbers.into_iter().map(Line::from));
+    tail.extend(numbers);
     let chart = if plot.bars.is_empty() { 0 } else { MIN_CHART };
     let mut heading = insights_heading(app.config.ui.icons, width);
     for insight in insights(&shown, width) {
@@ -328,13 +329,13 @@ fn per_bar(
     bars
 }
 
-fn tree(totals: &Totals, width: usize) -> Vec<String> {
+fn tree(totals: &Totals, width: usize) -> Vec<Line<'static>> {
     let percent = |count| totals.percent(count).unwrap_or_else(|| "–".to_string());
     let still = totals.still_queued > 0;
     let mut rows = vec![
         ("queued", totals.queued, String::new()),
         ("├ merged", totals.merged, percent(totals.merged)),
-        ("├ kicked", totals.kicked, percent(totals.kicked)),
+        (KICKED_ROW, totals.kicked, percent(totals.kicked)),
         (
             if still {
                 "├ removed otherwise"
@@ -376,7 +377,12 @@ fn tree(totals: &Totals, width: usize) -> Vec<String> {
                 let pad = " ".repeat(share - display_width(percent));
                 line.push_str(&format!("{GAP}{pad}{percent}"));
             }
-            truncate(&line, width)
+            let line = truncate(&line, width);
+            if *name == KICKED_ROW {
+                Line::styled(line, Style::default().fg(KICKED))
+            } else {
+                Line::raw(line)
+            }
         })
         .collect()
 }
