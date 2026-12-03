@@ -57,7 +57,7 @@ Decided by the builder:
     is not a reason to deploy.
 12. `<server>` in `run argocd login <server>` stays literal: conveyor does not know the server,
     which lives in argocd's own config.
-13. Not logged in is recognised by `Unauthenticated`, `token is expired`, `argocd login` and
+13. Not logged in is recognised by `code = Unauthenticated`, `token is expired`, `argocd login` and
     `server address unspecified`; permission by `code = PermissionDenied` only (the OS's
     `permission denied` on a local file is not ArgoCD's RBAC); unreachable by the network forms
     only, never a bare `timeout` an app name could hold. Any case. Unreachable is tried first,
@@ -67,6 +67,9 @@ Decided by the builder:
     known one (review round 1).
 21. `y` after main moved reads `main moved; press S again` rather than the generic changed line
     (review round 1).
+22. After the clean round 2: a refused sync reads `check the app name or ask for sync access`,
+    since ArgoCD answers a missing app with `PermissionDenied` too; an `argocd_app` with spaces
+    around it or starting with `-` is refused at load, as `branch` is.
 14. The app name travels on the target and is compared at `y`, so an `argocd_app` changed by a
     config reload would refuse; there is no reload today, so this only guards the row.
 15. The help's `S` line lists the actions, so it gains `sync` (`ui::help::KEYS`, the README
@@ -110,7 +113,7 @@ Decided by the builder:
 | stderr holds `dial tcp`, `no such host`, `i/o timeout`, `context deadline exceeded`, `code = unavailable`, `connection refused` | marks | footer `can't reach ArgoCD: connect to the VPN and retry` |
 | No answer within 30 s | marks as uncertain, refreshes the tab | `! may be syncing`; footer `can't reach ArgoCD: connect to the VPN and retry; the sync may have started` |
 | Not logged in or token expired | marks | footer `not logged in to ArgoCD: run argocd login <server>` |
-| `code = PermissionDenied` | marks | footer `ArgoCD refused the sync of <app>: ask for sync access` |
+| `code = PermissionDenied` (also a missing app) | marks | footer `ArgoCD refused the sync of <app>: check the app name or ask for sync access` |
 | Anything else | marks | footer argocd's first `FATA`/`level=fatal` line, else its last non-warning line, else `argocd exited with <code>` or `argocd stopped by a signal` |
 | A marked card, `Esc` | clears the mark | |
 | Demo | marks | footer `demo: nothing was changed` |
@@ -120,7 +123,7 @@ Decided by the builder:
 | Read | Missing | Changed in between | Shared |
 | --- | --- | --- | --- |
 | `argocd` on PATH, its login and server (its own config) | the footer rows above | argocd reads them at each call | the user's own argocd, nothing stored by conveyor |
-| `argocd_app` in the config | `u` dim | read at load only | |
+| `argocd_app` in the config | `u` dim; blank, spaced or `-`-led refused at load | read at load only | |
 
 ### Text it draws
 
@@ -149,6 +152,12 @@ Decided by the builder:
 - Review round 1: the deadline became an uncertain write that refreshes; the fallback reads
   argocd's fatal line past the grpc-web warning; the patterns lost the bare `timeout` and the OS's
   `permission denied`; a row that failed to read is dim; `main moved` has its own line.
+- Review round 2 was clean (no must or should). Its cheap minors were fixed after it without a
+  new round: `code = unauthenticated`, the refused wording that also covers a missing app, and
+  `argocd_app` refused with spaces around it or a leading `-`. Left, listed in the pull request:
+  a server-side gRPC network error also reads "connect to the VPN"; after a started sync the card
+  keeps `↓N` and `u` is offered again, and ArgoCD refuses the second sync; `S` refuses a row while
+  its sync runs, so `k` waits up to 30 s.
 - Tests: `tests/argocd.rs` (the shim: argv, log, every unreachable pattern, the deadline, login,
   permission, other), `tests/manage/sync.rs` (the popup, confirm, write, mark, tabs),
   `tests/e2e/argocd.rs` (the real binary under tmux, the shim's argv), and lines in
@@ -159,3 +168,5 @@ Decided by the builder:
 - `process` The popup tests were written, then the production code, before running them red; each piece was broken afterwards to show its red run → none
 - `test-seam` A first break of the row key changed only one side of the comparison and proved nothing about the cross-tab test; breaking `deployment_key` itself did → none
 - `design` Deployed cards had no busy word or failure mark, since nothing wrote from that column; the sync needed both → code
+- `review-loop` Round 1 found the deadline worded as a plain failure, against the rule that a timed-out write is uncertain; the issue's table had put `timeout` under unreachable → code
+- `api-shape` No real `argocd` could be run, so the stderr patterns came from the issue and two rounds narrowed them (a bare `timeout`, the OS's `permission denied`, a bare `unauthenticated`) → none

@@ -19,7 +19,7 @@ const UNREACHABLE_SAID: [&str; 6] = [
     "connection refused",
 ];
 const LOGGED_OUT_SAID: [&str; 4] = [
-    "unauthenticated",
+    "code = unauthenticated",
     "token is expired",
     "argocd login",
     "server address unspecified",
@@ -116,7 +116,7 @@ fn said(app: &str, stderr: &str, exited: String) -> Failure {
     }
     if holds(&REFUSED_SAID) {
         return Failure::from(format!(
-            "ArgoCD refused the sync of {app}: ask for sync access"
+            "ArgoCD refused the sync of {app}: check the app name or ask for sync access"
         ));
     }
     let lines: Vec<&str> = stderr

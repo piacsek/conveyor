@@ -148,14 +148,24 @@ fn check_env(env: &DeployEnv, repo: &str) -> Result<(), String> {
             env.name
         ));
     }
-    if env
-        .argocd_app
-        .as_deref()
-        .is_some_and(|app| app.trim().is_empty())
-    {
+    let Some(app) = env.argocd_app.as_deref() else {
+        return Ok(());
+    };
+    let entry = format!("[[repo.deploy.env]] {:?} of {repo}", env.name);
+    let trimmed = app.trim();
+    if trimmed.is_empty() {
         return Err(format!(
-            "[[repo.deploy.env]] {:?} of {repo} has a blank argocd_app; remove it or name the ArgoCD application",
-            env.name
+            "{entry} has a blank argocd_app; remove it or name the ArgoCD application"
+        ));
+    }
+    if trimmed != app {
+        return Err(format!(
+            "{entry} has spaces around its argocd_app; write it as \"{trimmed}\""
+        ));
+    }
+    if app.starts_with('-') {
+        return Err(format!(
+            "{entry} has an argocd_app starting with -; argocd would read it as a flag"
         ));
     }
     Ok(())

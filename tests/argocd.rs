@@ -176,16 +176,29 @@ fn no_server_configured_says_to_log_in() {
 }
 
 #[test]
-fn a_refused_sync_says_to_ask_for_access() {
+fn a_refused_sync_says_to_check_the_name_or_ask_for_access() {
     let err = said(
         "FATA[0000] rpc error: code = PermissionDenied desc = permission denied: applications, sync, default/acme-uat",
     );
 
     assert_eq!(
         err.to_string(),
-        "ArgoCD refused the sync of acme-uat: ask for sync access"
+        "ArgoCD refused the sync of acme-uat: check the app name or ask for sync access"
     );
     assert_eq!(err.kind(), FailureKind::Other);
+}
+
+#[test]
+fn an_app_named_unauthenticated_that_is_not_found_reads_as_argocds_own_line() {
+    let err = said_for(
+        "unauthenticated-proxy",
+        "FATA[0000] rpc error: code = NotFound desc = applications.argoproj.io \"unauthenticated-proxy\" not found",
+    );
+
+    assert_eq!(
+        err.to_string(),
+        "FATA[0000] rpc error: code = NotFound desc = applications.argoproj.io \"unauthenticated-proxy\" not found"
+    );
 }
 
 #[test]
