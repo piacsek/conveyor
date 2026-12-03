@@ -54,14 +54,16 @@ fn warning(pending: &Pending, retries: u32) -> Option<String> {
         {
             Some("The merge groups behind it are rebuilt and their checks restart.".to_string())
         }
-        Pending::Watch(_) if retries == 0 => {
-            Some("It merges once its checks pass; failing checks are not rerun.".to_string())
-        }
-        Pending::Watch(_) if retries == 1 => {
-            Some("It merges once its checks pass and reruns failing checks once.".to_string())
-        }
+        Pending::Watch(_) if retries == 0 => Some(
+            "It merges once its checks pass; it neither reruns failing checks nor updates a behind branch."
+                .to_string(),
+        ),
+        Pending::Watch(_) if retries == 1 => Some(
+            "It merges once its checks pass, and reruns failing checks or updates a behind branch once."
+                .to_string(),
+        ),
         Pending::Watch(_) => Some(format!(
-            "It merges once its checks pass and reruns failing checks up to {retries} times."
+            "It merges once its checks pass, and reruns failing checks or updates a behind branch up to {retries} times."
         )),
         _ => None,
     }

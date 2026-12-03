@@ -58,10 +58,13 @@ fn the_watch_confirm_says_it_merges_once_the_checks_pass() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("It merges once its checks pass and reruns failing checks"),
+        screen.contains("It merges once its checks pass, and reruns failing"),
         "{screen}"
     );
-    assert!(screen.contains("│ up to 5 times."), "{screen}");
+    assert!(
+        screen.contains("│ checks or updates a behind branch up to 5 times."),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -79,10 +82,13 @@ fn with_no_retries_the_watch_confirm_says_nothing_is_rerun() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("It merges once its checks pass; failing checks are not"),
+        screen.contains("It merges once its checks pass; it neither reruns"),
         "{screen}"
     );
-    assert!(screen.contains("│ rerun."), "{screen}");
+    assert!(
+        screen.contains("│ failing checks nor updates a behind branch."),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -319,10 +325,13 @@ fn with_one_retry_the_watch_confirm_says_once() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("It merges once its checks pass and reruns failing checks"),
+        screen.contains("It merges once its checks pass, and reruns failing"),
         "{screen}"
     );
-    assert!(screen.contains("│ once."), "{screen}");
+    assert!(
+        screen.contains("│ checks or updates a behind branch once."),
+        "{screen}"
+    );
 }
 
 #[test]
