@@ -77,3 +77,12 @@ from their fragment.
   existing ReplicaSet can keep that reason stale for its whole rollout; the counts
   (`replicas == updated`, `available > 0`) still show it while old pods remain or nothing is
   available, and one that already has new pods available reads done.
+- Prompt in the wrong place after k9s on a slow terminal (#181, fragment `fix-181-k9s-cursor.md`,
+  `kind: fix`): when the cursor query before k9s gets no answer, `open::make_way_for_k9s` leaves
+  the alternate screen before k9s and shows no splash; a known cursor keeps the splash. Why: a
+  terminal with one saved-cursor slot lets k9s's own `?1049h` overwrite the shell's cursor with
+  the splash's, and conveyor cannot put back a position it never read. The first fix left and
+  re-entered the alternate screen after k9s, which only restored and saved the splash's cursor
+  again; review round 1 showed it with a one-slot terminal model (`tests/open.rs`), so the
+  splash is skipped instead. Keys typed while k9s starts are echoed on the shell screen
+  (`docs/known-limits.md`).

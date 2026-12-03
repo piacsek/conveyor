@@ -78,3 +78,7 @@ still report one as must when it shows new impact.
   reads `rolling out D/D` beside its red health, and a rollback or a scale-up from zero can be
   misread while Kubernetes keeps a stale `NewReplicaSetAvailable` (#192), since conveyor trusts
   that reason only with the counts it can read (the #188 entry of `plans/unphased.md`).
+- **On a terminal that does not answer the cursor query, keys typed while k9s starts land on the
+  shell screen**: they are echoed there and stay in its scrollback, since conveyor leaves the
+  alternate screen before k9s so that k9s's switch saves the shell's cursor (`src/app/AGENTS.md`,
+  `k`; the #181 entry of `plans/unphased.md`).
