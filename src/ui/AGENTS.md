@@ -87,10 +87,11 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   removal sent from the queue; from My PRs it is `leaving the merge queue…`), and the auto-merge
   and merge queue ones), first so a narrow card
   keeps it. `draw_column` looks the word up per visible row before `draw_list` borrows the
-  column. The card goes back to its check glyph when the result lands. Main builds cards do
+  column. The card goes back to its check glyph when the result lands. A Deployed card spins
+  the same way during a sync, with `syncing…` on a line of its own under the mark. Main builds cards do
   not spin; a rerun there shows its progress in the footer only (a failed one marks the card,
   see the next bullet).
-- **A failed write leaves a red line on its card.** `pr_row`, `queue_row` and `build_row` take the row's
+- **A failed write leaves a red line on its card.** `pr_row`, `queue_row`, `build_row` and `deployed_row` take the row's
   `Failure` (`App::failure_on`, looked up per visible row in `draw_column` like the busy word)
   and draw `! <action> failed: <reason>` in red, its whitespace runs (a multi-line gh error
   included) collapsed to one space and cut with `…`, as the line right under the
@@ -101,7 +102,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   with `utc_offset_secs`). A write that timed out (`Failure::unanswered`) did not fail, it may
   have happened: its line says only that (`! may be merged`, at most 25 characters, whole at
   every supported width), and its details line carries the rest, `<action>: <what may have
-  happened>; gh did not answer within 60s (no answer by HH:MM:SS)`, the time being when
+  happened>; <program> did not answer within 60s (no answer by HH:MM:SS)`, the program `gh`
+  or `argocd` (`Unanswered::program`), the time being when
   conveyor gave up, never worded as when the write was sent. The column title counts marks after the row count, before the
   `⚠`: `My PRs (5) !1`. The count covers every row of the column, rows hidden by the filter
   included, like the `/total` half of the title. `column_title` feeds the column bar of the narrow layout too, so
@@ -141,7 +143,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **Every sensitive write asks in one dialog.** `ui::dialog::draw_confirm` draws over the body
   while `Mode::Confirm`, centred over the whole body (the details pane included, so an open pane
   never squeezes it), at most 56 columns inside and 2 off each edge: `Clear`, a
-  bordered `Confirm` block, the question (`Pending::{Merge, UpdateBranch, Status, Watch}`) wrapped over at most 3 lines (cut with `…` before the
+  bordered `Confirm` block, the question (`Pending::{Merge, UpdateBranch, Status, Watch, Sync}`) wrapped over at most 3 lines (cut with `…` before the
   `?`), a blank line and the dim `y confirms · any other key cancels`, wrapped over 2 lines on a
   narrow body rather than cut. A question with a consequence (`dialog::warning`, the jump's
   rebuilt merge groups, what a watch will do with `prs.watch_retries`) puts it below the question after a blank line, wrapped whole, never

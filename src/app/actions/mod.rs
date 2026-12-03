@@ -3,7 +3,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use crate::config::UpdateMethod;
 use crate::model::prs::StatusChange;
 
-use super::{Action, App, Mode, Stage, pull_key};
+use super::{Action, App, Mode, Stage};
 
 mod checkout;
 mod failures;
@@ -11,6 +11,7 @@ mod k9s;
 mod merge;
 mod rerun;
 mod status;
+mod sync;
 mod update;
 mod watch;
 mod writes;
@@ -23,6 +24,8 @@ pub use merge::MergeTarget;
 pub use rerun::Rerun;
 pub(super) use rerun::rerun_offer;
 pub use status::StatusTarget;
+pub use sync::SyncTarget;
+pub(super) use sync::sync_offer;
 pub use update::UpdateTarget;
 pub(super) use update::conflicts;
 pub(super) use watch::watch_offer;
@@ -37,6 +40,7 @@ pub enum Choice {
     Status(StatusTarget),
     Checkout(CheckoutTarget),
     K9s(K9sTarget),
+    Sync(SyncTarget),
     Watch(WatchTarget),
     Unwatch(WatchTarget),
 }
@@ -61,15 +65,27 @@ pub enum Pending {
     UpdateBranch(UpdateTarget),
     Status(StatusTarget),
     Watch(WatchTarget),
+    Sync(SyncTarget),
 }
 
 impl Pending {
-    pub fn pull(&self) -> (&str, u64) {
+    pub fn pull(&self) -> Option<(&str, u64)> {
         match self {
-            Pending::Merge(target) => (&target.repo, target.number),
-            Pending::UpdateBranch(target) => (&target.repo, target.number),
-            Pending::Status(target) => (&target.repo, target.number),
-            Pending::Watch(target) => (&target.repo, target.number),
+            Pending::Merge(target) => Some((&target.repo, target.number)),
+            Pending::UpdateBranch(target) => Some((&target.repo, target.number)),
+            Pending::Status(target) => Some((&target.repo, target.number)),
+            Pending::Watch(target) => Some((&target.repo, target.number)),
+            Pending::Sync(_) => None,
+        }
+    }
+
+    pub fn subject(&self) -> u64 {
+        match self {
+            Pending::Merge(target) => target.key(),
+            Pending::UpdateBranch(target) => target.key(),
+            Pending::Status(target) => target.key(),
+            Pending::Watch(target) => target.key(),
+            Pending::Sync(target) => target.key(),
         }
     }
 }
@@ -79,8 +95,7 @@ impl App {
         let Mode::Confirm(pending) = std::mem::take(&mut self.mode) else {
             return Action::Continue;
         };
-        let (repo, number) = pending.pull();
-        if let Some(busy) = self.busy_with(pull_key(repo, number)) {
+        if let Some(busy) = self.busy_with(pending.subject()) {
             self.notice = Some(busy);
             return Action::Continue;
         }
@@ -89,6 +104,7 @@ impl App {
             Pending::UpdateBranch(target) => self.confirm_update(key, target),
             Pending::Status(target) => self.confirm_status(key, target),
             Pending::Watch(target) => self.confirm_watch(key, target),
+            Pending::Sync(target) => self.confirm_sync(key, target),
         }
     }
 
@@ -200,22 +216,17 @@ impl App {
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
             Choice::K9s(target) => return Action::K9s(target),
+            Choice::Sync(target) => self.mode = Mode::Confirm(Pending::Sync(target)),
             Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
             Choice::Unwatch(_) => {}
         }
         Action::Continue
     }
 
-    fn reconfirm(
-        &self,
-        key: char,
-        repo: &str,
-        number: u64,
-        expected: Choice,
-    ) -> Result<(), String> {
+    fn reconfirm(&self, key: char, subject: u64, expected: Choice) -> Result<(), String> {
         let menu = self.menu()?;
         let changed = || self.stage(self.focus).changed();
-        if menu.subject != pull_key(repo, number) {
+        if menu.subject != subject {
             return Err(changed());
         }
         match menu.offers.into_iter().find(|offer| offer.key == key) {

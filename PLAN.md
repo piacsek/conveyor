@@ -91,6 +91,7 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 84 | [merge queue health reads its windows four at a time (#162)](plans/phase-84-health-parallel.md) | v0.46.1 |
 | 86 | [a watched pull request merges itself once its checks pass (#165)](plans/phase-86-watch-merge.md) | v0.46.0 |
 | 87 | [a loading screen while k9s starts (#175)](plans/phase-87-k9s-splash.md) | |
+| 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

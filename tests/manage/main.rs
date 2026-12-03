@@ -10,6 +10,7 @@ mod parallel;
 mod popup;
 mod queue;
 mod repos;
+mod sync;
 mod tabs;
 mod uncertain;
 mod wide_titles;

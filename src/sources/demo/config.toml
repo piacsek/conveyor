@@ -23,6 +23,7 @@ name = "staging"
 context = "ctx-staging"
 namespace = "api"
 deployment = "api"
+argocd_app = "acme-staging"
 
 [[repo.deploy.env]]
 name = "prod"

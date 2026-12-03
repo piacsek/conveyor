@@ -262,6 +262,16 @@ pub(crate) fn draw_column(
                 .iter()
                 .map(|row| app.behind_main(row))
                 .collect();
+            let spinner = app.spinner();
+            let busy: Vec<Option<String>> = app
+                .deployed
+                .active()
+                .column
+                .visible()
+                .iter()
+                .map(|row| app.write_on(Stage::Deployed, row.key()).map(Write::word))
+                .collect();
+            let failures = marks(app, Stage::Deployed, &app.deployed.active().column);
             draw_list(
                 frame,
                 app.deployed.column_mut(),
@@ -276,7 +286,13 @@ pub(crate) fn draw_column(
                         .map(|pull| (pull.number, pull.url.clone()))
                         .filter(|_| linked);
                     let behind = behind.get(i).copied().flatten();
-                    (deployed_row(row, behind, &deploy_branch, now, on, w), pull)
+                    let word = busy.get(i).cloned().flatten();
+                    let busy = word.as_deref().map(|word| (spinner, word));
+                    let failure = failures.get(i).and_then(Option::as_ref);
+                    (
+                        deployed_row(row, (behind, &deploy_branch), (busy, failure), now, on, w),
+                        pull,
+                    )
                 },
             )
         }

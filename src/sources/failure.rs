@@ -14,6 +14,7 @@ pub enum FailureKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unanswered {
+    pub program: &'static str,
     pub aftermath: &'static str,
     pub secs: u64,
 }
@@ -43,6 +44,14 @@ impl Failure {
         }
     }
 
+    pub(crate) fn of(kind: FailureKind, message: String) -> Self {
+        Self {
+            kind,
+            message,
+            unanswered: None,
+        }
+    }
+
     pub fn timed_out(message: String) -> Self {
         Self {
             kind: FailureKind::TimedOut,
@@ -52,9 +61,27 @@ impl Failure {
     }
 
     pub fn unanswered(aftermath: &'static str, secs: u64) -> Self {
+        Self::unanswered_by(
+            "gh",
+            aftermath,
+            secs,
+            format!("{aftermath}: no answer in {secs}s"),
+        )
+    }
+
+    pub fn unanswered_by(
+        program: &'static str,
+        aftermath: &'static str,
+        secs: u64,
+        message: String,
+    ) -> Self {
         Self {
-            unanswered: Some(Unanswered { aftermath, secs }),
-            ..Self::timed_out(format!("{aftermath}: no answer in {secs}s"))
+            unanswered: Some(Unanswered {
+                program,
+                aftermath,
+                secs,
+            }),
+            ..Self::timed_out(message)
         }
     }
 

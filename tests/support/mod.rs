@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::{
     App, CheckoutTarget, HealthKey, Input, K9sTarget, MergeTarget, Request, Rows, Stage,
-    StatusTarget, UpdateTarget, run,
+    StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::config::{Config, MergeMethod, UpdateMethod};
 use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
@@ -444,6 +444,15 @@ pub fn checkout_target(number: u64, dir: Option<&str>) -> CheckoutTarget {
         number,
         repo: "acme/webapp".to_string(),
         dir: dir.map(PathBuf::from),
+    }
+}
+
+pub fn sync_target(env: &str, app: &str, behind: usize) -> SyncTarget {
+    SyncTarget {
+        env: env.to_string(),
+        target: String::new(),
+        app: app.to_string(),
+        behind,
     }
 }
 

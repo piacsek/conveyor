@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::config::{Config, DeployEnv, MergeMethod, UpdateMethod};
 use crate::model::prs::{BranchUpdate, StatusChange};
+use crate::sources::argocd::Argocd;
 use crate::sources::failure::Failure;
 use crate::sources::fetch::{PRS_QUERY, QUEUE_QUERY};
 use crate::sources::github::{Github, Variable};
@@ -212,6 +213,12 @@ impl Github for Demo {
     }
 
     fn checkout(&self, _: &str, _: u64, _: Option<&Path>) -> Result<(), Failure> {
+        Err(nothing_changed())
+    }
+}
+
+impl Argocd for Demo {
+    fn sync(&self, _app: &str) -> Result<(), Failure> {
         Err(nothing_changed())
     }
 }

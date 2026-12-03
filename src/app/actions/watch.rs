@@ -174,12 +174,7 @@ impl App {
             self.notice = Some("nothing changed".to_string());
             return Action::Continue;
         }
-        if let Err(message) = self.reconfirm(
-            'w',
-            &target.repo,
-            target.number,
-            Choice::Watch(target.clone()),
-        ) {
+        if let Err(message) = self.reconfirm('w', target.key(), Choice::Watch(target.clone())) {
             self.notice = Some(message);
             return Action::Continue;
         }
@@ -265,10 +260,7 @@ impl App {
                 let quiet = watch.quiet_until.is_some_and(|until| self.now < until);
                 let asking = match &self.mode {
                     Mode::Manage(menu) => menu.subject == key,
-                    Mode::Confirm(pending) => {
-                        let (repo, number) = pending.pull();
-                        pull_key(repo, number) == key
-                    }
+                    Mode::Confirm(pending) => pending.subject() == key,
                     _ => false,
                 };
                 let busy = quiet

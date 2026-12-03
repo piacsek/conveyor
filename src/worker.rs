@@ -4,7 +4,9 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use crate::app::{CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, UpdateTarget};
+use crate::app::{
+    CheckoutTarget, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget, UpdateTarget,
+};
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
@@ -74,6 +76,14 @@ impl Task for CheckoutTarget {
 
     fn crashed(self, failure: Failure) -> Input {
         Input::CheckedOut(self, Err(failure))
+    }
+}
+
+impl Task for SyncTarget {
+    const WORKER: &'static str = "sync";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::Synced(self, Err(failure))
     }
 }
 

@@ -40,6 +40,10 @@ fn question(pending: &Pending, label: &str) -> String {
             _ => format!("close {label} {}", target.title),
         },
         Pending::Watch(target) => format!("watch {label} {}", target.title),
+        Pending::Sync(target) => format!(
+            "sync {} ({}, ↓{} behind main)",
+            target.app, target.env, target.behind
+        ),
     }
 }
 

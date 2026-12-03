@@ -34,12 +34,7 @@ impl App {
             StatusChange::Dequeue { .. } => 'e',
             _ => 'x',
         };
-        if let Err(message) = self.reconfirm(
-            letter,
-            &target.repo,
-            target.number,
-            Choice::Status(target.clone()),
-        ) {
+        if let Err(message) = self.reconfirm(letter, target.key(), Choice::Status(target.clone())) {
             self.notice = Some(message);
             return Action::Continue;
         }

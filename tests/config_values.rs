@@ -87,6 +87,70 @@ fn an_environment_needs_a_name_and_a_deployment() {
 }
 
 #[test]
+fn a_blank_argocd_app_is_refused_naming_the_file_and_the_environment() {
+    let refusal = refused_env("name = \"uat\"\ndeployment = \"api\"\nargocd_app = \" \"\n");
+
+    assert!(refusal.contains("config.toml: "), "{refusal}");
+    assert!(
+        refusal.contains(
+            "[[repo.deploy.env]] \"uat\" of acme/webapp has a blank argocd_app; remove it or name the ArgoCD application"
+        ),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn an_argocd_app_with_spaces_around_it_is_refused() {
+    let refusal = refused_env("name = \"uat\"\ndeployment = \"api\"\nargocd_app = \" acme-uat\"\n");
+
+    assert!(refusal.contains("config.toml: "), "{refusal}");
+    assert!(
+        refusal.contains(
+            "[[repo.deploy.env]] \"uat\" of acme/webapp has spaces around its argocd_app; write it as \"acme-uat\""
+        ),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn an_argocd_app_starting_with_a_dash_is_refused() {
+    let refusal = refused_env("name = \"uat\"\ndeployment = \"api\"\nargocd_app = \"--force\"\n");
+
+    assert!(refusal.contains("config.toml: "), "{refusal}");
+    assert!(
+        refusal.contains(
+            "[[repo.deploy.env]] \"uat\" of acme/webapp has an argocd_app starting with -; argocd would read it as a flag"
+        ),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn an_argocd_app_loads_and_conveyor_config_prints_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "[[repo]]\nname = \"acme/webapp\"\n[[repo.deploy]]\n[[repo.deploy.env]]\nname = \"uat\"\ndeployment = \"api\"\nargocd_app = \"acme-uat\"\n";
+
+    let config = load(&write(&dir, text)).unwrap();
+
+    assert_eq!(
+        config.repo[0].deploy[0].env[0].argocd_app.as_deref(),
+        Some("acme-uat")
+    );
+    assert!(config.to_toml().contains("argocd_app = \"acme-uat\""));
+}
+
+#[test]
+fn an_environment_without_an_argocd_app_prints_none() {
+    let config = load(&write(
+        &tempfile::tempdir().unwrap(),
+        "[[repo]]\nname = \"acme/webapp\"\n[[repo.deploy]]\n[[repo.deploy.env]]\nname = \"prod\"\ndeployment = \"api\"\n",
+    ))
+    .unwrap();
+
+    assert!(!config.to_toml().contains("argocd_app"));
+}
+
+#[test]
 fn an_environment_without_context_and_namespace_loads_on_the_current_ones() {
     let dir = tempfile::tempdir().unwrap();
     let text = "[[repo]]\nname = \"acme/webapp\"\n[[repo.deploy]]\n[[repo.deploy.env]]\nname = \"prod\"\ndeployment = \"api\"\n";
