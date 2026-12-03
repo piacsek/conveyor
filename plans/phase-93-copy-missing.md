@@ -25,7 +25,7 @@ Markdown. Phase 92 is built in parallel by another builder.
 - `S` in Deployed offers `c  copy missing`; the footer says `copied N merges <env> is missing`.
 - Dim with `<env> is at main, nothing to copy` or `<env>'s build is not in Main builds`.
 - The help's `S` line and the README key table name `copy`.
-- Tests: `tests/manage/copy.rs`; `tests/prs/help.rs` and the help snapshot.
+- Tests: `tests/manage/copy.rs`; `tests/prs/help.rs` and the help snapshot. `docs/help.png` and `docs/k9s.png` (the Deployed popup) rerendered.
 
 ## Hurdles
 
