@@ -9,7 +9,7 @@ use ratatui::crossterm::event::KeyCode;
 use support::{Harness, NOW, build, builds, deployed, deployment, key};
 
 #[test]
-fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_started() {
+fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_was_created() {
     let mut h = Harness::with_size(160, 20);
 
     h.run(vec![builds(main_builds()), deployed(staging_then_prod())])
@@ -103,6 +103,23 @@ fn a_card_after_one_whose_position_is_unknown_shows_no_gap() {
 
     let prod = card_line(&h.screen(), "prod");
     assert!(prod.ends_with("↓4 · 5h"), "{prod}");
+}
+
+#[test]
+fn a_card_after_one_that_failed_to_read_shows_no_gap() {
+    let mut stale = deployment("staging", 29, None);
+    stale.error = Some("ERROR: Active profile expired.".to_string().into());
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![stale, deployment("prod", 26, None)]),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓4 · 5h"), "{prod}");
+    assert!(!prod.contains("staging"), "{prod}");
 }
 
 #[test]

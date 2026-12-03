@@ -29,6 +29,7 @@ skipped on purpose: no sweep this run. Phase 89 is built in parallel by another 
 | `↓N`, behind the one before by `G` | `↓M`, `M < N` | `↓G <env before> · ↓N · <age>` |
 | `↓N`, level or ahead | `↓M`, `M >= N` | `↓N · <age>` |
 | `↓N` | position unknown | `↓N · <age>` |
+| `↓N` | failed to read (`✗`), last known sha kept | `↓N · <age>`: the sha before is stale, so no gap is stated |
 | `↓N`, build at `N - 1` has no `created_at` | any | the age is left out |
 | `↓N`, the env before hidden by the filter | `↓M` | the gap still shows: it follows the list, not the screen |
 
@@ -56,6 +57,10 @@ stays. A CJK name counts its display width, as `card()` does.
   `ui::rows::Position` carries the position, the age and the gap to `deployed_row`.
 - Review round 1: the age moved from `run_started_at` to `created_at`, which a re-run keeps;
   `App::behind_main`, orphaned by the change, was deleted.
+- Review round 2 was clean (no must or should). Its minors were fixed after it without a new
+  round: no gap after a row that failed to read, since its sha is only the last known one; the
+  guide bullet cut to one reason; a test name that said "started". Declined: the gap to an
+  environment at main (`↓1 dev · ↓1`), which the issue specifies.
 - Tests: `tests/deployed_marker.rs`, a line in `tests/demo.rs`. `docs/details.png` rerendered from the demo data.
 
 ## Hurdles

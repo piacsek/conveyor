@@ -268,7 +268,8 @@ pub(crate) fn draw_column(
                         .iter()
                         .position(|other| other.key() == row.key())
                         .and_then(|at| at.checked_sub(1))
-                        .and_then(|at| all.get(at));
+                        .and_then(|at| all.get(at))
+                        .filter(|before| before.error.is_none());
                     let gap = before.and_then(|before| {
                         let gap = behind?.checked_sub(context.behind_main(before)?)?;
                         (gap > 0).then(|| (gap, before.env.clone()))
