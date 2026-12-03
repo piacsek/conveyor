@@ -80,6 +80,7 @@ pub enum Action {
     K9s(K9sTarget),
     Sync(SyncTarget),
     Health(HealthKey),
+    RereadHealth(HealthKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +106,7 @@ pub enum Request {
     Checkout(CheckoutTarget),
     Sync(SyncTarget),
     Health(HealthKey),
+    RereadHealth(HealthKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

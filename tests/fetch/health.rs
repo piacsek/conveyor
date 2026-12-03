@@ -6,6 +6,7 @@ use conveyor::app::{HealthKey, Input, News};
 use conveyor::model::health::Period;
 use conveyor::sources::failure::Failure;
 use conveyor::sources::health::RateLimit;
+use conveyor::sources::health_cache::HealthCache;
 use conveyor::worker::{Pacing, read_health};
 
 use crate::health_fake::{NOW, Searches, at, fetch, midnight, page, read, waiting};
@@ -103,6 +104,30 @@ fn a_window_of_a_minute_is_not_split_and_stops_at_ten_pages() {
     fetch(&gh, at(NOW - 30), None).result.unwrap().unwrap();
 
     assert_eq!(gh.queries().len(), 10);
+}
+
+#[test]
+fn a_window_of_a_minute_read_to_the_cap_leaves_the_reading_partial() {
+    let gh = Searches::new(|_, _| Ok(page(5000, Some("more"), &[1])));
+
+    let fetched = fetch(&gh, at(NOW - 30), None);
+
+    assert!(!fetched.whole);
+}
+
+#[test]
+fn a_reading_split_under_the_cap_is_whole() {
+    let gh = Searches::new(|q, _| {
+        if q.ends_with(&format!(">={SINCE}")) {
+            Ok(page(1500, None, &[]))
+        } else {
+            Ok(page(1, None, &[7]))
+        }
+    });
+
+    let fetched = fetch(&gh, midnight(), None);
+
+    assert!(fetched.whole);
 }
 
 #[test]
@@ -226,6 +251,28 @@ fn last_year_is_read_up_to_its_end() {
 }
 
 #[test]
+fn the_worker_keeps_the_months_it_read_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    let last_year = health_key(Period::LastYear, at(1_767_225_600));
+    let latest = Mutex::new(Some(last_year.clone()));
+
+    read_health(
+        &gh,
+        last_year,
+        0,
+        &Pacing {
+            cache: Some(&cache),
+            ..pacing(&latest, &Mutex::default())
+        },
+        &|_| {},
+    );
+
+    assert!(dir.path().join("acme/webapp/2026-12.json").exists());
+}
+
+#[test]
 fn a_reading_waiting_for_the_rate_limit_says_so() {
     let calls = AtomicUsize::new(0);
     let gh = Searches::new(move |_, _| match calls.fetch_add(1, Ordering::SeqCst) {
@@ -317,5 +364,6 @@ fn pacing<'a>(
         rate_limit,
         now: &|| at(NOW),
         wait: &no_wait,
+        cache: None,
     }
 }

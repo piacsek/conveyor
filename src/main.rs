@@ -26,6 +26,7 @@ use conveyor::sources::fetch::{
 };
 use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::health::RateLimit;
+use conveyor::sources::health_cache::{self, HealthCache};
 use conveyor::sources::kube::{CliKubectl, Kube};
 use conveyor::worker;
 
@@ -111,6 +112,14 @@ fn log_path() -> Option<PathBuf> {
         &env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
         &log::program_name(env::args_os().next()),
     )
+}
+
+fn health_cache() -> Option<HealthCache> {
+    health_cache::root(
+        env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+        &env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+    )
+    .map(HealthCache::new)
 }
 
 fn fail(message: &str) -> ExitCode {
@@ -209,6 +218,8 @@ where
     let health_latest = Arc::new(Mutex::new(None));
     let latest = Arc::clone(&health_latest);
     let rate_limit = Mutex::new(RateLimit::default());
+    let cache = (!demo).then(health_cache).flatten();
+    let health_cache = cache.clone();
     let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
         worker::read_health(
             &health_gh,
@@ -219,6 +230,7 @@ where
                 rate_limit: &rate_limit,
                 now: &SystemTime::now,
                 wait: &thread::sleep,
+                cache: health_cache.as_ref(),
             },
             report,
         )
@@ -274,6 +286,16 @@ where
                 let _ = reruns.send((repo, run_ids));
             }
             Request::Health(key) => {
+                let _ = health.send(key);
+            }
+            Request::RereadHealth(key) => {
+                if let Some(cache) = &cache {
+                    cache.forget(
+                        &key.repo,
+                        key.since,
+                        key.period.end(key.since, utc_offset_secs),
+                    );
+                }
                 let _ = health.send(key);
             }
         },

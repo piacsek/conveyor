@@ -238,6 +238,22 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   for, checked between calls, so a call already running finishes first (up to its 30 s
   deadline): a read queued or in flight behind a newer request ends as `News::Abandoned`, never
   as a partial reading, so the newer one is not stuck behind minutes of calls.
+- **Merge queue health keeps ended UTC months on disk** (`health_cache.rs`, #207,
+  `plans/phase-94-health-cache.md` holds every state): `$XDG_CACHE_HOME/conveyor/health/<owner>/<repo>/<yyyy-mm>.json`
+  (`~/.cache` when unset, empty or relative; no cache when `HOME` is not absolute either, never a
+  path under the working directory), directories `0700` and files `0600`, since they name
+  repositories. `read_cached` takes, from the UTC month holding the period's start, each month
+  that ended at least 24 hours before `now` and loads, up to the first gap, and asks
+  `fetch_health` from there: the first month's own start when it is closed (so a period whose
+  local start falls inside it still writes it), else the period's start; a closed period's
+  `created:<=` is rounded up to its UTC month's end. A reading `Found::whole` (not abandoned, not
+  failed, no window over the cap at a minute) writes every closed month it covered from its
+  first second, events kept by their own time. Cached and live pull requests merge by number,
+  events deduplicated. A file names `VERSION`: bump it with any change to the health query or
+  its parser, since a file of another version is ignored, never mixed in. A file that does not
+  load is read again from GitHub; a write that fails is a no-op. `R` deletes the files of every
+  UTC month the period overlaps (`HealthCache::forget`, run by `main` before the request reaches
+  the worker). The demo has no cache.
 - Lenient parsing: see `src/model/AGENTS.md`.
 
 ## The demo (`--demo`)

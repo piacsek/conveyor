@@ -48,6 +48,7 @@ pub enum Reading {
 pub struct HealthView {
     pub key: HealthKey,
     pub bar: Option<usize>,
+    pub asking: bool,
 }
 
 impl App {
@@ -82,6 +83,7 @@ impl App {
         self.mode = Mode::Health(HealthView {
             key: key.clone(),
             bar: None,
+            asking: false,
         });
         match self.health.get(&key) {
             Some(Reading::Loading { .. }) => {
@@ -172,6 +174,16 @@ impl App {
             return Action::Continue;
         };
         let view = view.clone();
+        if view.asking {
+            self.set_asking(false);
+            if key.code == KeyCode::Char('y') {
+                let Action::Health(key) = self.read_health(view.key) else {
+                    return Action::Continue;
+                };
+                return Action::RereadHealth(key);
+            }
+            return Action::Continue;
+        }
         match key.code {
             KeyCode::Esc if self.health_bar(&view).is_some() => self.select_bar(None),
             KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
@@ -194,6 +206,11 @@ impl App {
                     return self.read_health(view.key);
                 }
             }
+            KeyCode::Char('R') => {
+                if !matches!(self.health.get(&view.key), Some(Reading::Loading { .. })) {
+                    self.set_asking(true);
+                }
+            }
             KeyCode::Char('h') | KeyCode::Char('l') if self.ready(&view.key) => {
                 let now = self.bar_of_now(&view.key);
                 let bar = match (self.health_bar(&view), key.code) {
@@ -207,6 +224,12 @@ impl App {
             _ => {}
         }
         Action::Continue
+    }
+
+    fn set_asking(&mut self, asking: bool) {
+        if let Mode::Health(view) = &mut self.mode {
+            view.asking = asking;
+        }
     }
 
     fn select_bar(&mut self, bar: Option<usize>) {

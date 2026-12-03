@@ -1,0 +1,149 @@
+# Phase 94: merge queue health remembers months that have ended (#207)
+
+## Context
+
+Issue #207, the owner's. Every session reads every health period from GitHub again, last year in
+full, although nothing in an ended month can still change. Ended UTC months are kept on disk and
+GitHub is asked only for the part that can still move; `R` in the health popup drops a period's
+months and reads it whole again. Phase 95 is a sweep phase the owner runs himself.
+
+## Verified facts (2026-12-03, at `d8d9ed6`)
+
+- `worker::read_health` builds one `Search { repo, since, until, now }` from the `HealthKey` and
+  calls `fetch_health`, which returns `Ok(None)` when abandoned and every pull request found
+  otherwise. `until` is set only for last year (`created:<=` its end).
+- A window still over the 1,000-result cap at a minute (`Window::split` answers `None`) is read
+  to its tenth page and its remaining pull requests are dropped without a trace.
+- `totals`, `last_kick` and the chart's `kicks` keep events by their own times, so events of a
+  pull request outside the period change nothing; `merged_unchanged` reads the events after a
+  kick whatever their time, so a pull request's events must be merged per number.
+- `log::path` gives up on a relative `XDG_STATE_HOME` and a non-absolute `HOME`.
+- The popup's keys are not in `ui::help::KEYS`; its hint line is `HINT` in `src/ui/health.rs`.
+
+## Decided
+
+Given by the issue and the orchestrator: everything under "What would help" in #207.
+
+Decided by the builder:
+
+1. **Months are UTC calendar months**; a month is "closed" once its end is at least 24 hours
+   before the reading's `now`.
+2. **The cached prefix.** From the UTC month holding the period's start, each closed month whose
+   file loads is taken from disk, in order, up to the first that does not or the first open one.
+   GitHub is asked from the end of that prefix. A gap ends the prefix: a search on
+   `updated:<a>..<b>` misses a pull request updated again after `b`, so a month after a gap can
+   only be reused by reading from the gap on, which rewrites it anyway.
+3. **The first month is read whole when it is closed.** A period whose local start falls inside
+   a closed UTC month (this year at UTC+2 starts at 22:00 on 31 December) searches from that
+   month's first second, so the month is written and every later session reuses it. While the
+   first month is still open (today, this week inside one month, this month) the search starts at
+   the period's start as before, so those periods cost no more than today.
+4. **A closed period's `created:<=` bound is rounded up** to the end of the UTC month holding the
+   period's end, so its last month is read whole (at UTC+2 last year ends at 22:00 on 31 December).
+5. **What a complete reading writes**: every closed month that starts at or after the search's
+   start and ends at or before its `created:<=` bound, each file holding the events whose own
+   time falls inside the month, per pull request number. Nothing is written by a reading that was
+   abandoned, failed, or had a window over the cap at a minute (`Found::whole` false).
+6. **Cached and live pull requests merge by number**, their events deduplicated by time and kind
+   and sorted, so a kick in a cached month and its merge in the live part still count as merged
+   unchanged. A cached pull request's link is `https://github.com/<owner>/<repo>/pull/<N>`, as
+   `model::builds` builds one; a live one keeps GitHub's.
+7. **The file** is `{"version": 1, "pulls": [{"number": N, "events": [{"kind": "kicked", "at":
+   "<RFC 3339>"}]}]}`. `VERSION` is bumped by hand with any change to the health query or its
+   parser; a file of another version is ignored and read again from GitHub, which rewrites it.
+8. **`R`** shows the question in place of the hint line, not dimmed; `y` deletes the files of
+   every UTC month the period overlaps and reads it (`Request::RereadHealth`), any other key
+   cancels and does nothing else. `R` does nothing while the period is reading, as `r`. The files
+   are deleted by `main` before the request reaches the health worker.
+9. **No cache** in the demo, or when neither an absolute `XDG_CACHE_HOME` nor an absolute
+   `HOME` gives a base; an empty `XDG_CACHE_HOME` counts as unset.
+10. Accepted (from the issue): a pull request deleted, or a repository transferred, after its
+    month was written still counts there. At a negative UTC offset last year overlaps the first
+    hours of this January, so in January and on 1 February it still asks GitHub for those hours.
+
+## Design
+
+`src/sources/health_cache.rs` holds `HealthCache` (the root directory) with `load`, `store` and
+`forget`, the UTC `Month`, and `read_cached`, which plans a reading (prefix, search start,
+bound), calls `fetch_health` for the live part, writes the closed months of a whole reading and
+merges. `fetch_health` returns `Found { pulls, whole }`. `worker::read_health` calls
+`read_cached` with `Pacing::cache`, `None` in the demo.
+
+```mermaid
+flowchart LR
+  K[HealthKey] --> P{closed months on disk?}
+  P -- prefix --> D[(health/owner/repo/yyyy-mm.json)]
+  P -- from the prefix's end --> F[fetch_health]
+  F -- whole --> W[store closed months]
+  W --> D
+  F --> M[merge by number]
+  D --> M
+  M --> R[News::Read]
+```
+
+### States of a month file
+
+| State on disk | What the reading does | What the popup shows |
+| --- | --- | --- |
+| Missing | reads the month from GitHub, writes it when whole and closed | the period, as today |
+| This version, parses | takes it, asks GitHub nothing for it | the period, sooner |
+| Another version | ignored, read from GitHub, rewritten | as missing |
+| Unreadable or not JSON | ignored, read from GitHub, rewritten (a write that fails is a no-op) | as missing |
+| Written for a month not yet closed | never: only closed months are written or read | — |
+| Deleted by `R` | read whole from GitHub, written again | the period read again |
+
+### States of a reading
+
+| Reading | Months written |
+| --- | --- |
+| Complete, every window under the cap | every closed month it covered whole |
+| Abandoned (a newer read asked for) | none |
+| Failed (any failure, the rate limit's fifth wait included) | none |
+| A window over 1,000 at a minute | none |
+| Every month of a closed period on disk | none, and no call |
+
+### What it reads from outside conveyor
+
+| Thing read | Missing | Changed in between | Shared |
+| --- | --- | --- | --- |
+| `XDG_CACHE_HOME`, `HOME` | `~/.cache`; neither absolute: no cache, everything from GitHub | read at start only | — |
+| A month file | read from GitHub | a file replaced while read is ignored if it no longer parses | two conveyors write the same complete month: the last write wins, both hold the same events |
+| The directory | created `0700`, files `0600`, since both name repositories | — | `conveyor` and `conveyor-dev` share it, same version or ignored |
+
+### Drawn text
+
+| Case | What shows |
+| --- | --- |
+| Narrowest popup | the hint, with `R re-read`, wraps to two lines as before; the question wraps too |
+| CJK text | none drawn: the question holds the period's label, fixed ASCII |
+
+## Tasks
+
+1. `fetch_health` returns `Found { pulls, whole }`; a window over the cap at a minute makes it not
+   whole.
+2. `health_cache`: the path (`XDG_CACHE_HOME` rules), `store` and `load` (version, `0600`,
+   unreadable ignored), `forget`.
+3. `read_cached`: the prefix, the live search, the margin's both edges, local edges inside a UTC
+   month, a partial reading writing nothing, the merge by number; wired through
+   `worker::read_health` and `main`, none in the demo.
+4. `R`: the question, cancelled and confirmed; the hint line.
+5. Docs: `src/sources/AGENTS.md`, `src/app/AGENTS.md`, `src/ui/AGENTS.md`, `docs/known-limits.md`,
+   `docs/queue-health.png`, the fragment.
+
+## Outcome
+
+- `src/sources/health_cache.rs` keeps ended UTC months under
+  `$XDG_CACHE_HOME/conveyor/health/<owner>/<repo>/<yyyy-mm>.json`; `worker::read_health` reads
+  through `read_cached`, and `fetch_health` returns `Found { pulls, whole }`.
+- `R` in the health popup asks before dropping the period's months; `y` sends
+  `Request::RereadHealth`, which `main` turns into `HealthCache::forget` and a reading. The hint
+  line shows `R re-read`; `docs/queue-health.png` rerendered.
+- Tests: `tests/fetch/health_cache.rs` (path, store, load, version, `0600`, forget),
+  `tests/fetch/health_months.rs` (the split reading, both edges of the margin, local edges inside a
+  UTC month, partial readings writing nothing, another version), `tests/fetch/health.rs` (the
+  worker writes), `tests/health/reread.rs` (`R` cancelled and confirmed).
+- Not tested end to end: the `main` wiring of `forget` and the demo's missing cache (`!demo`).
+
+## Hurdles
+
+- none recorded

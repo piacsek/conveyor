@@ -18,7 +18,7 @@ const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 30;
 const MAX_PLOT_ROWS: usize = 12;
 const MIN_CHART: usize = 3;
-const HINT: &str = "←/→ period · h/l bar · b open · r refresh · Esc close";
+const HINT: &str = "←/→ period · h/l bar · b open · r refresh · R re-read · Esc close";
 const READING: &str = "reading pull requests…";
 const WAITING: &str = "waiting for GitHub's rate limit…";
 const SWEEP_CELLS: usize = 24;
@@ -37,10 +37,21 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
     let inner = block.inner(popup);
     let width = usize::from(inner.width);
     let height = usize::from(inner.height);
-    let hint: Vec<Line> = wrap(HINT, width, 2)
-        .into_iter()
-        .map(|line| Line::styled(line, dim()))
-        .collect();
+    let hint: Vec<Line> = if view.asking {
+        let question = format!(
+            "re-read {} from GitHub, dropping its cached months? y/n",
+            view.key.period.label()
+        );
+        wrap(&question, width, 2)
+            .into_iter()
+            .map(Line::from)
+            .collect()
+    } else {
+        wrap(HINT, width, 2)
+            .into_iter()
+            .map(|line| Line::styled(line, dim()))
+            .collect()
+    };
     let room = height.saturating_sub(2 + 1 + hint.len());
     let plot = match app.health.get(&view.key) {
         Some(Reading::Ready { pulls, .. }) => plot(app, view, pulls, width),
