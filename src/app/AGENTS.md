@@ -253,22 +253,25 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `behind its base; <the retries reason>`). Every answer to its update quiets it for
   `FOLLOW_UP`, so a result fetched before the answer sends no second update, and `Updated` or a
   timeout asks `RefreshOnce` for a hidden watch tab. `already up-to-date` gives the retry back
-  and sends no update on that head until its merge state leaves `BEHIND` (`Watch::up_to_date`),
+  (once per head, so a flipping merge state cannot loop for free) and sends no update on that head until its merge state leaves `BEHIND` (`Watch::up_to_date`),
   since GitHub's merge state can lag. A new head shown while its own or a hand update is still
   in flight is adopted at once (`Watch::moved` keeps the later `Updated` from pinning again).
   `Updated`, its own or one sent by hand while the watch has nothing in flight, sets
   `Watch::repin`: it waits until a result shows a new head and moves its pin there (a push by
   someone else in that window is adopted too, `docs/known-limits.md`); a timed-out update sets
   `Watch::adopt` (a hand one too), which adopts the next new head without waiting, until the
-  watch's next write;
+  watch's next write or a result after `FOLLOW_UP` that still shows the old head (it did not land);
   any other head change ends it. A head it moved to is not merged before it reports a check or,
-  on a repository with no checks, before a second result after `FOLLOW_UP` still shows none
+  on a repository with no checks, before two more results still show none, counted from
+  `FOLLOW_UP` after the pin moved (`Watch::checks_due`)
   (`Watch::unchecked`), since right after an update GitHub may list none yet. The update half
   lives in `src/app/actions/watch/update.rs`. Conflicts end it with
   the update's own mark (`has conflicts with its base`), another refusal with `its update
   failed`. Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
-  `MERGED` ends it so, anything else with `it left My PRs`. It keeps
+  `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first
+  failure asks again on the next result). A result reading merged while its own merge is in
+  flight keeps `#N merged` when that merge answers (`Watch::merged`). It keeps
   watching a queued pull request. History is not news: `Watch::seen` is the last queue event
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
   kick (`failed_checks`) is re-added, any other removal ends the watch; conveyor's clock is never
