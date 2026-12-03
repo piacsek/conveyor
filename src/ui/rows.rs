@@ -285,24 +285,28 @@ fn build_jobs(build: &Build, jobs: Option<&JobsState>, width: usize) -> Vec<Span
 
 pub(crate) fn deployed_row(
     row: &Deployment,
-    behind: Option<usize>,
-    branch: &str,
+    (behind, branch): (Option<usize>, &str),
+    (busy, failure): (Option<(char, &str)>, Option<&Failure>),
     now: SystemTime,
     selected: bool,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let glyph = match (&row.error, behind) {
-        (Some(_), _) => ('✗', Color::Red),
-        (None, Some(0)) => ('✓', Color::Green),
-        (None, Some(_)) => ('◐', Color::Yellow),
-        (None, None) => ('○', Color::DarkGray),
+    let glyph = match (busy, &row.error, behind) {
+        (Some((spinner, _)), _, _) => (spinner, Color::Yellow),
+        (None, Some(_), _) => ('✗', Color::Red),
+        (None, None, Some(0)) => ('✓', Color::Green),
+        (None, None, Some(_)) => ('◐', Color::Yellow),
+        (None, None, None) => ('○', Color::DarkGray),
     };
     let right = match behind {
         Some(0) => format!("at {branch}"),
         Some(n) => format!("↓{n}"),
         None => String::new(),
     };
-    let mut below: Vec<Vec<Span<'static>>> = Vec::new();
+    let mut below: Vec<Vec<Span<'static>>> = failure_line(failure, width).into_iter().collect();
+    if let Some((_, word)) = busy {
+        below.push(meta(&[word.to_string()], width));
+    }
     if let Some(pull) = &row.pull {
         below.extend(
             wrap(

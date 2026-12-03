@@ -277,6 +277,14 @@ fn the_demo_staging_rolls_out_a_crash_looping_pod() {
 }
 
 #[test]
+fn the_demo_staging_names_its_argocd_app_and_prod_none() {
+    let deployed = demo_deployed();
+
+    assert_eq!(deployed.rows[1].argocd_app.as_deref(), Some("acme-staging"));
+    assert_eq!(deployed.rows[2].argocd_app, None);
+}
+
+#[test]
 fn the_demo_prod_runs_an_older_build() {
     let deployed = demo_deployed();
 

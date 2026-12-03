@@ -514,6 +514,7 @@ impl DeploySource {
             target: format!("{} / {} / {}", env.context, env.namespace, env.deployment),
             context: env.context.clone(),
             namespace: env.namespace.clone(),
+            argocd_app: env.argocd_app.clone(),
             ..Default::default()
         };
         let rollout = match read.rollout {

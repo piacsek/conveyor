@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
     App, CheckoutTarget, HealthKey, Input, MergeTarget, Request, Rows, Stage, StatusTarget,
-    UpdateTarget, run,
+    SyncTarget, UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -19,6 +19,7 @@ use conveyor::events;
 use conveyor::log::{self, Log};
 use conveyor::open::{DemoOpener, Opener, SystemOpener};
 use conveyor::refresh;
+use conveyor::sources::argocd::{Argocd, CliArgocd};
 use conveyor::sources::demo::{self, Demo};
 use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue, repos, rerun_failed,
@@ -66,22 +67,23 @@ fn main() -> ExitCode {
             let log = log_path().map_or_else(Log::default, |path| Log::open(&path));
             let gh_log = log.clone();
             let kube_log = log.clone();
+            let argocd = CliArgocd::default().with_log(log.clone());
             tui(
-                config,
-                config_error,
+                (config, config_error),
                 log,
                 move || CliGh::default().with_log(gh_log.clone()),
                 move || CliKubectl::default().with_log(kube_log.clone()),
+                argocd,
                 SystemOpener::default(),
                 false,
             )
         }
         Command::Demo => tui(
-            demo::config(config),
-            config_error,
+            (demo::config(config), config_error),
             Log::default(),
             Demo::default,
             Demo::default,
+            Demo,
             DemoOpener::default(),
             true,
         ),
@@ -118,11 +120,11 @@ fn fail(message: &str) -> ExitCode {
 type Inputs = mpsc::Sender<io::Result<Input>>;
 
 fn tui<G, K>(
-    config: Config,
-    config_error: Option<String>,
+    (config, config_error): (Config, Option<String>),
     log: Log,
     gh: impl Fn() -> G,
     kube: impl Fn() -> K,
+    argocd: impl Argocd + Send + 'static,
     opener: impl Opener,
     demo: bool,
 ) -> io::Result<()>
@@ -197,6 +199,10 @@ where
         let result = checkouts_gh.checkout(&target.repo, target.number, dir.as_deref());
         Input::CheckedOut(target, result)
     });
+    let syncs = worker::spawn(tx.clone(), move |target: SyncTarget| {
+        let result = argocd.sync(&target.app);
+        Input::Synced(target, result)
+    });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
     let health_latest = Arc::new(Mutex::new(None));
@@ -255,6 +261,9 @@ where
             }
             Request::Checkout(target) => {
                 let _ = checkouts.send(target);
+            }
+            Request::Sync(target) => {
+                let _ = syncs.send(target);
             }
             Request::Rerun { repo, run_ids } => {
                 let _ = reruns.send((repo, run_ids));
