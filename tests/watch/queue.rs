@@ -230,6 +230,24 @@ fn an_enqueue_refused_as_already_in_the_merge_queue_keeps_watching_without_a_mar
 }
 
 #[test]
+fn an_enqueue_refused_as_already_added_to_the_merge_queue_keeps_watching_without_a_mark() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(
+            enqueue(),
+            Err("GraphQL: Pull request has already been added to the merge queue (enqueuePullRequest)"),
+        ),
+    ])
+    .unwrap();
+
+    assert!(!h.screen().contains("failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
+}
+
+#[test]
 fn an_enqueue_refused_as_already_merged_ends_the_watch() {
     let mut h = tall();
     watched(&mut h, queued());
