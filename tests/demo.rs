@@ -1,3 +1,4 @@
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use conveyor::config::{Config, MergeMethod, Prs, Repo, Ui, UpdateMethod};
@@ -511,6 +512,8 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
         &Pace {
             still_latest: &|| true,
             wait: &|_| {},
+            now: &SystemTime::now,
+            rate_limit: &Mutex::default(),
         },
         &mut |_| {},
     )
@@ -563,6 +566,8 @@ fn the_demo_has_a_whole_last_year_of_merge_queue_history() {
         &Pace {
             still_latest: &|| true,
             wait: &|_| {},
+            now: &SystemTime::now,
+            rate_limit: &Mutex::default(),
         },
         &mut |step| calls = step.done,
     )
@@ -621,6 +626,8 @@ fn the_demo_has_no_merge_queue_history_for_other_repositories() {
         &Pace {
             still_latest: &|| true,
             wait: &|_| {},
+            now: &SystemTime::now,
+            rate_limit: &Mutex::default(),
         },
         &mut |_| {},
     )

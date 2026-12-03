@@ -209,12 +209,18 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   window at a time, so a window's pages and its split stay one after another while windows run
   side by side; it alone counts `done`, keeps the pull requests (by number) and reports, so the
   count goes up by one per page and the reading equals one search read to its end. A
-  `RateLimited` answer drops the read to one call in flight for good and starts the reading's
-  one ladder of waits (`Reading::waits`: 1, 2, 4, 5 minutes; `gh` shows no `retry-after`, and
-  GitHub says wait at least a minute, then longer). The limited page becomes the probe: after
-  the wait it goes out alone, and pages limited meanwhile queue behind it (`held`) with no wait
-  of their own. The probe answering resumes the queue; limited again, it takes the ladder's next
-  step; past the fourth the reading fails, so one reading waits 12 minutes at most. Each report
+  `RateLimited` answer drops the read to one call in flight for good and takes the next step
+  of the ladder of waits (`RATE_LIMIT_WAITS`: 1, 2, 4, 5 minutes, then 5 again; `gh` shows no
+  `retry-after`, and GitHub says wait at least a minute, then longer). The limited page becomes
+  the probe: after the wait it goes out alone, and pages limited meanwhile queue behind it
+  (`held`) with no wait of their own. The probe answering resumes the queue; limited again, it
+  takes the ladder's next step, which never restarts within a reading; a fifth limit in one
+  reading fails it. **The limit outlives the reading** (#177): `Pace::rate_limit` keeps until
+  when it lasts and the step reached, one per health worker, because a new reading that started
+  over sent four calls into a spent limit on every period switch. A reading started before that
+  time sends its first page alone after what is left, `waiting` from its first report; a limit
+  after it ran out takes the kept step; any page answering puts the step back to 1 minute, and
+  a reading that fails on its fifth limit still keeps the wait it would have taken. Each report
   is one `Progress { done, total, waiting }`, `waiting` true from the limit until the probe
   answers or is lost to the network. A page lost to the network (`Offline`, `TimedOut`,
   `HTTP 5xx`, or `CUT_SHORT`: `connection reset` or `refused`, `i/o timeout`, `TLS handshake

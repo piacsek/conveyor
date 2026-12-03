@@ -5,7 +5,8 @@ use std::time::Duration;
 use conveyor::app::{HealthKey, Input, News};
 use conveyor::model::health::Period;
 use conveyor::sources::failure::Failure;
-use conveyor::worker::read_health;
+use conveyor::sources::health::RateLimit;
+use conveyor::worker::{Pacing, read_health};
 
 use crate::health_fake::{NOW, Searches, at, fetch, midnight, page, read, waiting};
 use crate::support::health_key;
@@ -151,7 +152,13 @@ fn a_reading_with_a_newer_one_waiting_is_skipped_before_its_first_call() {
     let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
     let latest = Mutex::new(Some(health_key(Period::Week, midnight())));
 
-    let input = read_health(&gh, today(), 0, at(NOW), &latest, &no_wait, &|_| {});
+    let input = read_health(
+        &gh,
+        today(),
+        0,
+        &pacing(&latest, &Mutex::default()),
+        &|_| {},
+    );
 
     assert_eq!(input, Input::Health(today(), News::Abandoned));
     assert!(gh.queries().is_empty());
@@ -166,7 +173,13 @@ fn a_reading_with_a_newer_one_asked_for_while_it_reads_is_abandoned_between_call
         Ok(page(150, Some("c1"), &[1]))
     });
 
-    let input = read_health(&gh, today(), 0, at(NOW), &latest, &no_wait, &|_| {});
+    let input = read_health(
+        &gh,
+        today(),
+        0,
+        &pacing(&latest, &Mutex::default()),
+        &|_| {},
+    );
 
     assert_eq!(input, Input::Health(today(), News::Abandoned));
     assert_eq!(gh.queries().len(), 1);
@@ -177,7 +190,13 @@ fn the_reading_on_screen_is_read_whole() {
     let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
     let latest = Mutex::new(Some(today()));
 
-    let input = read_health(&gh, today(), 0, at(NOW), &latest, &no_wait, &|_| {});
+    let input = read_health(
+        &gh,
+        today(),
+        0,
+        &pacing(&latest, &Mutex::default()),
+        &|_| {},
+    );
 
     let Input::Health(key, News::Read(Ok(pulls))) = input else {
         panic!("not a reading: {input:?}");
@@ -192,7 +211,13 @@ fn last_year_is_read_up_to_its_end() {
     let last_year = health_key(Period::LastYear, at(1_767_225_600));
     let latest = Mutex::new(Some(last_year.clone()));
 
-    read_health(&gh, last_year, 0, at(NOW), &latest, &no_wait, &|_| {});
+    read_health(
+        &gh,
+        last_year,
+        0,
+        &pacing(&latest, &Mutex::default()),
+        &|_| {},
+    );
 
     assert_eq!(
         gh.queries()[0],
@@ -212,9 +237,15 @@ fn a_reading_waiting_for_the_rate_limit_says_so() {
     let latest = Mutex::new(Some(today()));
     let reports = Mutex::new(Vec::new());
 
-    read_health(&gh, today(), 0, at(NOW), &latest, &no_wait, &|input| {
-        reports.lock().unwrap().push(input);
-    });
+    read_health(
+        &gh,
+        today(),
+        0,
+        &pacing(&latest, &Mutex::default()),
+        &|input| {
+            reports.lock().unwrap().push(input);
+        },
+    );
 
     let reports = reports.into_inner().unwrap();
     assert_eq!(reports.len(), 2);
@@ -228,8 +259,63 @@ fn a_reading_waiting_for_the_rate_limit_says_so() {
     );
 }
 
+#[test]
+fn a_reading_asked_for_during_a_limit_waits_out_the_limit_the_one_before_it_met() {
+    let latest = Mutex::new(Some(today()));
+    let rate_limit = Mutex::default();
+    let limited = Searches::new(|_, _| {
+        Err(Failure::said_by_gh(
+            "GraphQL: API rate limit exceeded for user ID 1.".into(),
+        ))
+    });
+    let dropped =
+        |_: Duration| *latest.lock().unwrap() = Some(health_key(Period::Week, midnight()));
+    read_health(
+        &limited,
+        today(),
+        0,
+        &Pacing {
+            wait: &dropped,
+            ..pacing(&latest, &rate_limit)
+        },
+        &|_| {},
+    );
+    *latest.lock().unwrap() = Some(today());
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    let waits = Mutex::new(Vec::new());
+
+    read_health(
+        &gh,
+        today(),
+        0,
+        &Pacing {
+            wait: &|wait| waits.lock().unwrap().push(wait),
+            ..pacing(&latest, &rate_limit)
+        },
+        &|_| {},
+    );
+
+    assert_eq!(
+        waits.into_inner().unwrap().iter().sum::<Duration>(),
+        Duration::from_secs(60)
+    );
+    assert_eq!(gh.queries().len(), 1);
+}
+
 fn today() -> HealthKey {
     health_key(Period::Today, midnight())
 }
 
 fn no_wait(_: Duration) {}
+
+fn pacing<'a>(
+    latest: &'a Mutex<Option<HealthKey>>,
+    rate_limit: &'a Mutex<RateLimit>,
+) -> Pacing<'a> {
+    Pacing {
+        latest,
+        rate_limit,
+        now: &|| at(NOW),
+        wait: &no_wait,
+    }
+}

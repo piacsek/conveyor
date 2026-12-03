@@ -8,7 +8,7 @@ use conveyor::model::health::Pull;
 use conveyor::model::prs::{BranchUpdate, StatusChange};
 use conveyor::sources::failure::Failure;
 use conveyor::sources::github::{Github, Variable};
-use conveyor::sources::health::{HEALTH_QUERY, Pace, Progress, Search, fetch_health};
+use conveyor::sources::health::{HEALTH_QUERY, Pace, Progress, RateLimit, Search, fetch_health};
 use serde_json::{Value, json};
 
 pub const NOW: u64 = 1_800_000_000;
@@ -169,6 +169,49 @@ pub fn fetch_watching(
     on_wait: &(dyn Fn(Duration) + Sync),
     on_progress: &dyn Fn(Progress),
 ) -> Fetched {
+    let kept = Kept::new();
+    fetch_kept(gh, &kept, since, until, still_latest, on_wait, on_progress)
+}
+
+pub struct Kept {
+    pub rate_limit: Mutex<RateLimit>,
+    clock: Mutex<SystemTime>,
+}
+
+impl Kept {
+    pub fn new() -> Self {
+        Self {
+            rate_limit: Mutex::default(),
+            clock: Mutex::new(at(NOW)),
+        }
+    }
+
+    pub fn pass(&self, time: Duration) {
+        *self.clock.lock().unwrap() += time;
+    }
+
+    fn now(&self) -> SystemTime {
+        *self.clock.lock().unwrap()
+    }
+}
+
+pub fn fetch_after(
+    gh: &Searches,
+    kept: &Kept,
+    still_latest: &(dyn Fn() -> bool + Sync),
+) -> Fetched {
+    fetch_kept(gh, kept, midnight(), None, still_latest, &|_| {}, &|_| {})
+}
+
+pub fn fetch_kept(
+    gh: &Searches,
+    kept: &Kept,
+    since: SystemTime,
+    until: Option<SystemTime>,
+    still_latest: &(dyn Fn() -> bool + Sync),
+    on_wait: &(dyn Fn(Duration) + Sync),
+    on_progress: &dyn Fn(Progress),
+) -> Fetched {
     let waits = Mutex::new(Vec::new());
     let mut progress = Vec::new();
     let result = fetch_health(
@@ -177,14 +220,17 @@ pub fn fetch_watching(
             repo: "acme/webapp",
             since,
             until,
-            now: at(NOW),
+            now: kept.now(),
         },
         &Pace {
             still_latest,
             wait: &|wait| {
                 waits.lock().unwrap().push(wait);
+                kept.pass(wait);
                 on_wait(wait);
             },
+            now: &|| kept.now(),
+            rate_limit: &kept.rate_limit,
         },
         &mut |step| {
             progress.push(step);

@@ -25,6 +25,7 @@ use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue, repos, rerun_failed,
 };
 use conveyor::sources::github::{CliGh, Github};
+use conveyor::sources::health::RateLimit;
 use conveyor::sources::kube::{CliKubectl, Kube};
 use conveyor::worker;
 
@@ -207,14 +208,18 @@ where
     let health_gh = gh();
     let health_latest = Arc::new(Mutex::new(None));
     let latest = Arc::clone(&health_latest);
+    let rate_limit = Mutex::new(RateLimit::default());
     let health = worker::spawn_reporting(tx.clone(), move |key: HealthKey, report| {
         worker::read_health(
             &health_gh,
             key,
             utc_offset_secs,
-            SystemTime::now(),
-            &latest,
-            &thread::sleep,
+            &worker::Pacing {
+                latest: &latest,
+                rate_limit: &rate_limit,
+                now: &SystemTime::now,
+                wait: &thread::sleep,
+            },
             report,
         )
     });

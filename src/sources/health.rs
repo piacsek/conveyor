@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -92,6 +92,14 @@ pub struct Search<'a> {
 pub struct Pace<'a> {
     pub still_latest: &'a (dyn Fn() -> bool + Sync),
     pub wait: &'a (dyn Fn(Duration) + Sync),
+    pub now: &'a (dyn Fn() -> SystemTime + Sync),
+    pub rate_limit: &'a Mutex<RateLimit>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RateLimit {
+    until: Option<SystemTime>,
+    step: usize,
 }
 
 pub fn fetch_health(
@@ -121,8 +129,8 @@ pub fn fetch_health(
                 .expect("the health page thread starts");
         }
         drop(answers_tx);
-        let mut reading = Reading::new(search);
-        let ended = reading.run(&jobs_tx, &answers, pace, progress);
+        let mut reading = Reading::new(search, pace);
+        let ended = reading.run(&jobs_tx, &answers, progress);
         drop(jobs_tx);
         ended.map(|read| read.then(|| reading.pulls.into_values().collect()))
     })
@@ -185,7 +193,8 @@ impl Job {
     }
 }
 
-struct Reading {
+struct Reading<'a> {
+    pace: &'a Pace<'a>,
     pending: Vec<Job>,
     pulls: BTreeMap<u64, Pull>,
     now: SystemTime,
@@ -196,24 +205,41 @@ struct Reading {
     probe: Option<Job>,
     held: Vec<Job>,
     waits: usize,
+    step: usize,
 }
 
-impl Reading {
-    fn new(search: &Search) -> Reading {
+impl<'a> Reading<'a> {
+    fn new(search: &Search, pace: &'a Pace<'a>) -> Reading<'a> {
+        let kept = *lock(pace.rate_limit);
+        let mut first = Job::new(Window {
+            from: search.since,
+            to: None,
+        });
+        let left = kept
+            .until
+            .and_then(|until| until.duration_since((pace.now)()).ok())
+            .filter(|left| !left.is_zero());
+        let (pending, probe, limit) = match left {
+            Some(left) => {
+                first.wait = left;
+                first.probe = true;
+                (Vec::new(), Some(first), 1)
+            }
+            None => (vec![first], None, IN_FLIGHT),
+        };
         Reading {
-            pending: vec![Job::new(Window {
-                from: search.since,
-                to: None,
-            })],
+            pace,
+            pending,
             pulls: BTreeMap::new(),
             now: search.now,
             done: 0,
             owed: 1,
             in_flight: 0,
-            limit: IN_FLIGHT,
-            probe: None,
+            limit,
+            probe,
             held: Vec::new(),
             waits: 0,
+            step: kept.step,
         }
     }
 
@@ -225,10 +251,13 @@ impl Reading {
         &mut self,
         jobs: &Sender<Job>,
         answers: &Receiver<(Job, Option<Result<Page, Failure>>)>,
-        pace: &Pace,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<bool, Failure> {
+        let pace = self.pace;
         let mut ended: Result<bool, Failure> = Ok(true);
+        if self.waiting() {
+            self.report(progress);
+        }
         loop {
             while matches!(ended, Ok(true)) && self.in_flight < self.limit {
                 let next = if self.waiting() {
@@ -285,6 +314,7 @@ impl Reading {
         if job.probe {
             self.resume();
         }
+        lock(self.pace.rate_limit).step = 0;
         self.done += 1;
         self.owed -= job.owed;
         let pages = job.pages + 1;
@@ -324,9 +354,18 @@ impl Reading {
                 self.held.push(job);
                 return Ok(());
             }
-            let wait = RATE_LIMIT_WAITS.get(self.waits).ok_or(failure)?;
+            let wait =
+                Duration::from_secs(RATE_LIMIT_WAITS[self.step.min(RATE_LIMIT_WAITS.len() - 1)]);
+            self.step += 1;
+            *lock(self.pace.rate_limit) = RateLimit {
+                until: Some((self.pace.now)() + wait),
+                step: self.step,
+            };
+            if self.waits == RATE_LIMIT_WAITS.len() {
+                return Err(failure);
+            }
             self.waits += 1;
-            job.wait = Duration::from_secs(*wait);
+            job.wait = wait;
             job.probe = true;
             self.probe = Some(job);
             return Ok(());
@@ -343,6 +382,10 @@ impl Reading {
         self.pending.push(job);
         Ok(())
     }
+}
+
+fn lock(rate_limit: &Mutex<RateLimit>) -> MutexGuard<'_, RateLimit> {
+    rate_limit.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn dropped(failure: &Failure) -> bool {
