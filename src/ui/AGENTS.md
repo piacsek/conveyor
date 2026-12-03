@@ -102,7 +102,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   with `utc_offset_secs`). A write that timed out (`Failure::unanswered`) did not fail, it may
   have happened: its line says only that (`! may be merged`, at most 25 characters, whole at
   every supported width), and its details line carries the rest, `<action>: <what may have
-  happened>; gh did not answer within 60s (no answer by HH:MM:SS)`, the time being when
+  happened>; <program> did not answer within 60s (no answer by HH:MM:SS)`, the program `gh`
+  or `argocd` (`Unanswered::program`), the time being when
   conveyor gave up, never worded as when the write was sent. The column title counts marks after the row count, before the
   `⚠`: `My PRs (5) !1`. The count covers every row of the column, rows hidden by the filter
   included, like the `/total` half of the title. `column_title` feeds the column bar of the narrow layout too, so

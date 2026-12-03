@@ -10,12 +10,13 @@ use crate::sources::runner::{self, Ran};
 pub const DEADLINE: Duration = Duration::from_secs(30);
 const MISSING: &str = "argocd not found on PATH; install the argocd CLI";
 const UNREACHABLE: &str = "can't reach ArgoCD: connect to the VPN and retry";
-const UNREACHABLE_SAID: [&str; 5] = [
-    "timeout",
+const UNREACHABLE_SAID: [&str; 6] = [
     "dial tcp",
     "no such host",
     "i/o timeout",
     "context deadline exceeded",
+    "code = unavailable",
+    "connection refused",
 ];
 const LOGGED_OUT_SAID: [&str; 4] = [
     "unauthenticated",
@@ -23,7 +24,7 @@ const LOGGED_OUT_SAID: [&str; 4] = [
     "argocd login",
     "server address unspecified",
 ];
-const REFUSED_SAID: [&str; 2] = ["permissiondenied", "permission denied"];
+const REFUSED_SAID: [&str; 1] = ["code = permissiondenied"];
 
 pub trait Argocd {
     fn sync(&self, app: &str) -> Result<(), Failure>;
@@ -75,7 +76,12 @@ impl Argocd for CliArgocd {
             Ok(Ran::TimedOut(stderr)) => {
                 self.log
                     .timed_out("argocd", &args, started.elapsed(), &stderr);
-                return Err(Failure::timed_out(UNREACHABLE.to_string()));
+                return Err(Failure::unanswered_by(
+                    "argocd",
+                    "may be syncing",
+                    self.deadline.as_secs(),
+                    format!("{UNREACHABLE}; the sync may have started"),
+                ));
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
                 Err(io::Error::new(io::ErrorKind::NotFound, MISSING))
@@ -88,11 +94,15 @@ impl Argocd for CliArgocd {
             return Ok(());
         }
         let stderr = String::from_utf8_lossy(&output.stderr);
-        Err(said(app, stderr.trim(), &output.status.to_string()))
+        let exited = match output.status.code() {
+            Some(code) => format!("argocd exited with {code}"),
+            None => "argocd stopped by a signal".to_string(),
+        };
+        Err(said(app, stderr.trim(), exited))
     }
 }
 
-fn said(app: &str, stderr: &str, status: &str) -> Failure {
+fn said(app: &str, stderr: &str, exited: String) -> Failure {
     let lower = stderr.to_lowercase();
     let holds = |words: &[&str]| words.iter().any(|word| lower.contains(word));
     if holds(&UNREACHABLE_SAID) {
@@ -109,8 +119,16 @@ fn said(app: &str, stderr: &str, status: &str) -> Failure {
             "ArgoCD refused the sync of {app}: ask for sync access"
         ));
     }
-    match stderr.lines().next() {
-        Some(first) => Failure::from(first.to_string()),
-        None => Failure::from(format!("argocd exited with {status}")),
-    }
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let fatal = lines
+        .iter()
+        .find(|line| line.starts_with("FATA[") || line.contains("level=fatal"));
+    let last = lines
+        .iter()
+        .rev()
+        .find(|line| !line.starts_with("WARN[") && !line.contains("level=warning"));
+    Failure::from(fatal.or(last).map_or(exited, |line| line.to_string()))
 }

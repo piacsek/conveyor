@@ -236,6 +236,109 @@ fn a_failed_sync_marks_the_card_and_esc_clears_it() {
 }
 
 #[test]
+fn a_sync_with_no_answer_may_have_started_and_refreshes_its_tab() {
+    let mut h = tall();
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        key(KeyCode::Char('y')),
+        Ok(Input::Synced(
+            sync_target("uat", "acme-uat", 2),
+            Err(no_answer()),
+        )),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        line_after(&screen, "uat").contains("! may be syncing"),
+        "{screen}"
+    );
+    assert!(!screen.contains("sync failed"), "{screen}");
+    assert!(
+        screen.contains(
+            "can't reach ArgoCD: connect to the VPN and retry; the sync may have started"
+        ),
+        "{screen}"
+    );
+    assert_eq!(
+        h.requests.last(),
+        Some(&Request::Refresh(Stage::Deployed, 0))
+    );
+    h.run(vec![key(KeyCode::Char('d'))]).unwrap();
+    assert!(
+        h.screen()
+            .contains("sync: may be syncing; argocd did not answer within 30s"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_sync_argocd_refused_sends_no_refresh() {
+    let mut h = tall();
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        key(KeyCode::Char('y')),
+        synced(Err(
+            "ArgoCD refused the sync of acme-uat: ask for sync access",
+        )),
+    ]))
+    .unwrap();
+
+    assert!(
+        !h.requests.contains(&Request::Refresh(Stage::Deployed, 0)),
+        "{:?}",
+        h.requests
+    );
+}
+
+#[test]
+fn an_environment_whose_last_read_failed_is_not_synced() {
+    let mut h = tall();
+    let mut uat = with_app(deployment("uat", 28, None), "acme-uat");
+    uat.error = Some("ERROR: Active profile expired.".to_string().into());
+
+    h.run(focused(vec![
+        builds(main_builds()),
+        deployed(vec![uat]),
+        key(KeyCode::Char('S')),
+    ]))
+    .unwrap();
+
+    assert!(
+        h.screen().contains("u  sync · can't read uat; press r"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn y_after_main_moved_says_so() {
+    let mut h = tall();
+    let mut moved = vec![build(31, BuildStatus::Success, None)];
+    moved.extend(main_builds());
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        builds(moved),
+        key(KeyCode::Char('y')),
+    ]))
+    .unwrap();
+
+    assert!(
+        h.screen().contains("main moved; press S again"),
+        "{}",
+        h.screen()
+    );
+    assert!(!h.requests.iter().any(is_sync), "{:?}", h.requests);
+}
+
+#[test]
 fn a_sync_in_one_deploy_leaves_the_same_environment_of_another_deploy_free() {
     let mut h = Harness::with_config(160, 20, two_deploys());
 
@@ -349,6 +452,15 @@ fn synced(result: Result<(), &str>) -> io::Result<Input> {
         sync_target("uat", "acme-uat", 2),
         result.map_err(|err| Failure::from(err.to_string())),
     ))
+}
+
+fn no_answer() -> Failure {
+    Failure::unanswered_by(
+        "argocd",
+        "may be syncing",
+        30,
+        "can't reach ArgoCD: connect to the VPN and retry; the sync may have started".to_string(),
+    )
 }
 
 fn is_sync(request: &Request) -> bool {

@@ -47,17 +47,26 @@ Decided by the builder:
    sync, about a second when reachable, so 30 s leaves a slow VPN handshake or token refresh room
    while the row is never busy for a minute as a `gh` write's 60 s would. kubectl's 15 s was cut
    for a refresh that runs every interval; a sync runs once, by hand.
-10. The runner's own timeout reads like the unreachable patterns (`can't reach ArgoCD: connect
-    to the VPN and retry`, kind `TimedOut`), as the issue's table puts `timeout` there. It is not
-    worded "may have started": with `--async` the one call that matters is the connection.
+10. The runner's own timeout keeps the issue's wording and adds the uncertainty (review round 1):
+    `can't reach ArgoCD: connect to the VPN and retry; the sync may have started`, an unanswered
+    write (`! may be syncing`, no "failed"), and the tab refreshes as on a success, since
+    `--async` may have reached the server. A stderr pattern stays a plain failure: the server
+    said it could not be reached.
 11. An environment whose sha is not among the loaded main builds (`○`, or no sha) is dim too:
     `can't tell how far <env> is behind main`. The confirm needs `↓N`, and an unknown distance
     is not a reason to deploy.
 12. `<server>` in `run argocd login <server>` stays literal: conveyor does not know the server,
     which lives in argocd's own config.
 13. Not logged in is recognised by `Unauthenticated`, `token is expired`, `argocd login` and
-    `server address unspecified`; permission by `PermissionDenied` or `permission denied`, in
-    any case. Unreachable is tried first, then not logged in, then permission.
+    `server address unspecified`; permission by `code = PermissionDenied` only (the OS's
+    `permission denied` on a local file is not ArgoCD's RBAC); unreachable by the network forms
+    only, never a bare `timeout` an app name could hold. Any case. Unreachable is tried first,
+    then not logged in, then permission. Anything else reads argocd's first fatal line, else
+    its last line that is no warning (the grpc-web hint is a `WARN` line before the reason).
+20. A row whose last read failed is dim (`can't read <env>; press r`): its `↓N` is the last
+    known one (review round 1).
+21. `y` after main moved reads `main moved; press S again` rather than the generic changed line
+    (review round 1).
 14. The app name travels on the target and is compared at `y`, so an `argocd_app` changed by a
     config reload would refuse; there is no reload today, so this only guards the row.
 15. The help's `S` line lists the actions, so it gains `sync` (`ui::help::KEYS`, the README
@@ -91,16 +100,18 @@ Decided by the builder:
 | No sha, or a sha not among the loaded main builds | nothing | `u  sync · can't tell how far <env> is behind main`, dim |
 | `↓N`, N > 0 | asks | `sync <app> (<env>, ↓N behind main)?` |
 | `y`, the row unchanged | runs the sync | spinner, `syncing…`; footer `syncing <app>…` |
-| `y` after a refresh moved the row to `↓0` or another N | nothing | footer the new refusal, or `the environment changed; press S again` |
+| The row's last read failed | nothing | `u  sync · can't read <env>; press r`, dim |
+| `y` after a refresh moved the row to `↓0` | nothing | footer `<env> is up to date with main` |
+| `y` after main moved the row to another N | nothing | footer `main moved; press S again` |
 | Any other key at the confirm | nothing | footer `sync cancelled` |
 | `S` while the sync runs | refused | footer `syncing <app>…` |
 | The sync answered 0 | refreshes the tab it was sent from | footer `sync of <app> started`; `↓N` drops as the rollout lands |
 | `argocd` not on PATH | marks | footer `argocd not found on PATH; install the argocd CLI` |
-| stderr holds `timeout`, `dial tcp`, `no such host`, `i/o timeout`, `context deadline exceeded` | marks | footer `can't reach ArgoCD: connect to the VPN and retry` |
-| No answer within 30 s | marks | the same |
+| stderr holds `dial tcp`, `no such host`, `i/o timeout`, `context deadline exceeded`, `code = unavailable`, `connection refused` | marks | footer `can't reach ArgoCD: connect to the VPN and retry` |
+| No answer within 30 s | marks as uncertain, refreshes the tab | `! may be syncing`; footer `can't reach ArgoCD: connect to the VPN and retry; the sync may have started` |
 | Not logged in or token expired | marks | footer `not logged in to ArgoCD: run argocd login <server>` |
-| Permission denied | marks | footer `ArgoCD refused the sync of <app>: ask for sync access` |
-| Anything else | marks | footer the first line of stderr (`argocd exited with <status>` when empty) |
+| `code = PermissionDenied` | marks | footer `ArgoCD refused the sync of <app>: ask for sync access` |
+| Anything else | marks | footer argocd's first `FATA`/`level=fatal` line, else its last non-warning line, else `argocd exited with <code>` or `argocd stopped by a signal` |
 | A marked card, `Esc` | clears the mark | |
 | Demo | marks | footer `demo: nothing was changed` |
 
@@ -135,6 +146,9 @@ Decided by the builder:
 - Deployed cards spin, read `syncing…` and carry failure marks; a Deployed row's key now holds its
   target, so the same environment name in two deploys is two rows.
 - `Pending` and `App::reconfirm` work on a row key, not a pull request.
+- Review round 1: the deadline became an uncertain write that refreshes; the fallback reads
+  argocd's fatal line past the grpc-web warning; the patterns lost the bare `timeout` and the OS's
+  `permission denied`; a row that failed to read is dim; `main moved` has its own line.
 - Tests: `tests/argocd.rs` (the shim: argv, log, every unreachable pattern, the deadline, login,
   permission, other), `tests/manage/sync.rs` (the popup, confirm, write, mark, tabs),
   `tests/e2e/argocd.rs` (the real binary under tmux, the shim's argv), and lines in

@@ -163,7 +163,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `S` is pressed again (nothing is sent either way). **Only sensitive actions
   ask `y` second**: merge (`m`), enabling auto-merge (`a` while off: on a merge-queue repo it
   enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns, may turn auto-merge on and merges) and a rebase update (`u` with `prs.update_method =
-  "rebase"`, a force-push) go to the confirm dialog; the rest act on the letter, since the popup
+  "rebase"`, a force-push) and a Deployed sync (`u`, it deploys to a shared environment) go to the confirm dialog; the rest act on the letter, since the popup
   already was the confirmation and each is cheap to undo. Offers per stage:
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
@@ -317,15 +317,20 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `plans/phase-78-k9s.md`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
-  fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `<env> is up to date with
-  main`, or `can't tell how far <env> is behind main` when its sha is not among the loaded main
-  builds, since the confirm needs `N` and an unknown distance is no reason to deploy. It asks
-  `sync <app> (<env>, ↓N behind main)?`, `y` only, re-derived through `App::reconfirm`, which
-  compares the row key (`Pending::subject`), not a pull request. `y` starts
+  fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`
+  while the row's last read failed, `<env> is up to date with main`, or `can't tell how far <env>
+  is behind main` when its sha is not among the loaded main builds, since the confirm needs `N`
+  and an unknown distance is no reason to deploy. It asks `sync <app> (<env>, ↓N behind main)?`,
+  `y` only, re-derived through `App::reconfirm`, which compares the row key
+  (`Pending::subject`), not a pull request; a `↓N` that changed under the dialog reads `main
+  moved; press S again`. `y` starts
   `WriteKind::Sync` (`syncing <app>…`, the card spins and reads `syncing…`) and sends
   `Request::Sync` to the `sync` worker. `Input::Synced` puts `sync of <app> started` in the footer
   and refreshes the tab it was sent from (`RefreshOnce` when another tab is shown), or puts the
-  failure's message there and marks the card (`! sync failed: …`). A Deployed row's key is its
+  failure's message there and marks the card (`! sync failed: …`). No answer within the
+  deadline is uncertain, as for any write: `--async` may have reached the server, so the footer
+  adds `; the sync may have started`, the mark reads `! may be syncing` and the tab refreshes as
+  on a success (`may_have_happened`). A Deployed row's key is its
   environment and target (`deployment_key`), so the same environment name in two deploys is two
   rows: a sync on one leaves the other free. `u` is not a Normal-mode key.
 - **`f` reruns failed jobs.** It reruns failed jobs with
