@@ -148,7 +148,7 @@ fn an_odd_chart_too_short_for_a_half_tick_keeps_its_rows() {
     h.run(vec![reading(two_kicks_in_one_hour())]).unwrap();
 
     let screen = h.screen();
-    assert!(screen.contains("│ 2 ┤"), "{screen}");
+    assert!(screen.contains("│   2 ┤"), "{screen}");
     assert_eq!(plot_rows(&screen), 3, "{screen}");
 }
 

@@ -162,7 +162,7 @@ fn chart(
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
     let counts = &plot.bars;
-    let top = round_top(tallest(counts, view.rate));
+    let top = top(counts, view.rate);
     let label_width = plot.label;
     let titled = chart_room >= 4;
     let rows = match chart_room
@@ -276,12 +276,13 @@ impl Bar {
     }
 }
 
-fn tallest(bars: &[Bar], rate: bool) -> u64 {
+fn top(bars: &[Bar], rate: bool) -> u64 {
     bars.iter()
         .filter_map(|bar| bar.value(rate))
         .map(|(part, whole)| part.div_ceil(whole))
         .max()
-        .unwrap_or(0)
+        .map_or(if rate { 100 } else { 0 }, round_top)
+        .max(1)
 }
 
 fn plot(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> Plot {
@@ -290,7 +291,11 @@ fn plot(app: &App, view: &HealthView, pulls: &[Pull], width: usize) -> Plot {
     loop {
         let columns = width.saturating_sub(label + 2);
         let bars = per_bar(view.key.since, length, pulls, step(length, columns));
-        let needed = round_top(tallest(&bars, view.rate)).to_string().len();
+        let needed = [false, true]
+            .map(|rate| top(&bars, rate).to_string().len())
+            .into_iter()
+            .max()
+            .unwrap_or(1);
         if bars.is_empty() || needed <= label {
             return Plot {
                 columns,

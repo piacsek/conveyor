@@ -13,9 +13,9 @@ fn the_y_axis_has_round_ticks_up_to_the_most_kicks_in_a_bar() {
 
     let screen = h.screen();
     assert!(screen.contains("Insights"), "{screen}");
-    assert!(screen.contains("│ 2 ┤"), "{screen}");
-    assert!(screen.contains("│ 1 ┤"), "{screen}");
-    assert!(screen.contains("│ 0 ┼───"), "{screen}");
+    assert!(screen.contains("│  2 ┤"), "{screen}");
+    assert!(screen.contains("│  1 ┤"), "{screen}");
+    assert!(screen.contains("│  0 ┼───"), "{screen}");
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn a_kick_counts_in_the_bar_of_its_add() {
 
     let screen = h.screen();
     assert!(
-        above(&screen, "0 ┼").contains("│                  ██    "),
+        above(&screen, "0 ┼").contains("│     │            █ "),
         "{screen}"
     );
 }

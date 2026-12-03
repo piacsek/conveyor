@@ -1,7 +1,10 @@
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 
-use crate::helpers::{count, read, read_today, rights, this_week, this_year, today};
+use conveyor::app::{Input, News};
+use conveyor::model::health::Pull;
+
+use crate::helpers::{count, pulls, read, read_today, rights, this_week, this_year, today};
 use crate::support::{Harness, entry, key, queue_in};
 
 #[test]
@@ -59,8 +62,8 @@ fn a_short_popup_drops_the_title_before_a_chart_row() {
     let h = popup(120, 17);
 
     let screen = h.screen();
-    assert!(screen.contains("│ 2 ┤"), "{screen}");
-    assert!(screen.contains("│ 0 ┼"), "{screen}");
+    assert!(screen.contains("│  2 ┤"), "{screen}");
+    assert!(screen.contains("│  0 ┼"), "{screen}");
     assert!(screen.contains("00:00"), "{screen}");
     assert!(!screen.contains("kicked pull requests per"), "{screen}");
 }
@@ -252,6 +255,45 @@ fn at(h: &Harness, needle: &str) -> (u16, u16) {
     (u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
 }
 
+#[test]
+fn t_on_a_narrow_popup_keeps_the_selected_bar_on_its_span() {
+    let mut h = Harness::with_size(60, 34);
+    let mut inputs = vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+    ];
+    inputs.extend(rights(4));
+    inputs.push(read(this_year()));
+    inputs.push(key(KeyCode::Char('h')));
+    h.run(inputs).unwrap();
+    let before = span(&h.screen());
+
+    h.run(vec![key(KeyCode::Char('t'))]).unwrap();
+
+    assert_eq!(span(&h.screen()), before, "{}", h.screen());
+}
+
+fn span(screen: &str) -> String {
+    screen
+        .lines()
+        .find_map(|line| {
+            line.split_once(" · ")
+                .filter(|(_, rest)| rest.contains("kicked"))
+        })
+        .map(|(span, _)| span.to_string())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_rate_chart_where_nothing_was_queued_tops_at_a_hundred() {
+    let mut h = popup_with(120, 34, Vec::new());
+
+    h.run(vec![key(KeyCode::Char('t'))]).unwrap();
+
+    assert!(h.screen().contains("│ 100 ┤"), "{}", h.screen());
+}
+
 fn selected(back: usize, rate: bool) -> Harness {
     let mut h = read_today();
     let mut inputs: Vec<_> = (0..=back).map(|_| key(KeyCode::Char('h'))).collect();
@@ -263,12 +305,16 @@ fn selected(back: usize, rate: bool) -> Harness {
 }
 
 fn popup(width: u16, height: u16) -> Harness {
+    popup_with(width, height, pulls())
+}
+
+fn popup_with(width: u16, height: u16, read: Vec<Pull>) -> Harness {
     let mut h = Harness::with_size(width, height);
     h.run(vec![
         queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
         key(KeyCode::Char('l')),
         key(KeyCode::Char('H')),
-        read(today()),
+        Ok(Input::Health(today(), News::Read(Ok(read)))),
     ])
     .unwrap();
     h

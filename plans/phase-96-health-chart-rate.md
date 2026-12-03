@@ -64,6 +64,9 @@ Decided by the builder:
   (`Bar::value`, `adds_at` and `kicks_at` bucketed per bar).
 - A selected bar's value follows the scope line (`· 19 kicked`, `· 67% kicked`, `· – kicked`),
   from the same `totals` as the tree; the tree's `kicked` row is drawn in `KICKED` red.
+- Round 1: the tick labels are sized for the wider of the two modes, so `t` on a narrow popup
+  no longer changes the step and moves the selected bar to another span; a rate chart where
+  nothing was queued tops at 100.
 - The hint reads `t count/rate`; the popup's keys are not in `ui::help::KEYS`, so the README is
   unchanged.
 - Tests: `tests/health/rate.rs`; two row counts in `tests/health/insights.rs` moved by the
@@ -77,3 +80,5 @@ Decided by the builder:
   takes a row and goes only before the last one → none
 - `tooling` `scripts/screenshots.sh` sends its keys at once, so `h` landed before the demo's
   reading and selected nothing; a `pause` key waits a second → code
+- `review-loop` The tick labels followed the mode, so on a narrow popup `t` changed the step and
+  the selected bar's span (round 1); the labels now reserve the wider mode's width → code

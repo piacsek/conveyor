@@ -195,8 +195,10 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   the heading shows only with one of them. The chart takes what the tail leaves, its rows rounded down to even from 4 when the
   top is even, so the half tick shows. The plot width is
   worked out before the bars, since the tick labels' width depends on the tallest bar: `plot`
-  widens the labels until the tallest bar at the step the rest of the width allows fits them, so
-  every row is exactly the width; one pass over the kicks buckets them per bar, by their add's time (`kicks_at`). The width is
+  widens the labels until the top of both modes (the count's and the rate's, 100 when nothing
+  was queued) at the step the rest of the width allows fits them, so every row is exactly the
+  width and `t` never changes the step or the selected bar's span; one pass over the kicks
+  (`kicks_at`) and one over the adds (`adds_at`) bucket them per bar, by their add's time. The width is
   written to `App::health_plot`. No step fits: `too narrow for the chart`; no row
   for a bar: `too short for the chart`; the tree still drawn either way.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
