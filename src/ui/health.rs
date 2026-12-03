@@ -144,7 +144,10 @@ fn chart(
         Line::styled(truncate(&scope, width), dim()),
     ];
     tail.extend(numbers.into_iter().map(Line::from));
-    tail.extend(insights(app.config.ui.icons, shown.unchanged, width));
+    let insights = insights(app.config.ui.icons, shown.unchanged, width);
+    if tail.len() + insights.len() < room {
+        tail.extend(insights);
+    }
     let chart_room = room.saturating_sub(tail.len() + 1);
     let mut lines = Vec::new();
     let counts = &plot.counts;
@@ -157,7 +160,7 @@ fn chart(
         } else {
             "too short for the chart"
         };
-        if chart_room > 0 {
+        if room > tail.len() {
             lines.push(Line::styled(why, dim()));
         }
     } else {

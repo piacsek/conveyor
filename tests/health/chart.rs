@@ -146,6 +146,28 @@ fn a_popup_too_short_for_the_chart_says_so_and_keeps_the_totals() {
     assert!(screen.contains("  likely flaky"), "{screen}");
 }
 
+#[test]
+fn a_popup_too_short_for_the_insights_keeps_the_tree_and_no_half_sentence() {
+    let mut h = Harness::with_size(120, 14);
+    h.run(vec![
+        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('H')),
+        read(today()),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("too short for the chart"), "{screen}");
+    assert!(screen.contains("│ queued                7  "), "{screen}");
+    assert!(
+        screen.contains("└ removed otherwise   3   42.9%"),
+        "{screen}"
+    );
+    assert!(!screen.contains("Insights"), "{screen}");
+    assert!(!screen.contains("kicked pull request"), "{screen}");
+}
+
 fn line_with(screen: &str, needle: &str) -> String {
     screen
         .lines()
