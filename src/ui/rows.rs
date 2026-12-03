@@ -283,14 +283,22 @@ fn build_jobs(build: &Build, jobs: Option<&JobsState>, width: usize) -> Vec<Span
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Position {
+    pub behind: Option<usize>,
+    pub since: Option<SystemTime>,
+    pub gap: Option<(usize, String)>,
+}
+
 pub(crate) fn deployed_row(
     row: &Deployment,
-    (behind, branch): (Option<usize>, &str),
+    (position, branch): (&Position, &str),
     (busy, failure): (Option<(char, &str)>, Option<&Failure>),
     now: SystemTime,
     selected: bool,
     width: usize,
 ) -> Vec<Line<'static>> {
+    let behind = position.behind;
     let glyph = match (busy, &row.error, behind) {
         (Some((spinner, _)), _, _) => (spinner, Color::Yellow),
         (None, Some(_), _) => ('✗', Color::Red),
@@ -298,11 +306,9 @@ pub(crate) fn deployed_row(
         (None, None, Some(_)) => ('◐', Color::Yellow),
         (None, None, None) => ('○', Color::DarkGray),
     };
-    let right = match behind {
-        Some(0) => format!("at {branch}"),
-        Some(n) => format!("↓{n}"),
-        None => String::new(),
-    };
+    let icons: Vec<(char, Color)> = health_icon(&row.health).into_iter().collect();
+    let room = width.saturating_sub(INDENT + 2 * icons.len() + display_width(&row.env) + 1);
+    let right = marker(position, branch, room, now);
     let mut below: Vec<Vec<Span<'static>>> = failure_line(failure, width).into_iter().collect();
     if let Some((_, word)) = busy {
         below.push(meta(&[word.to_string()], width));
@@ -354,15 +360,34 @@ pub(crate) fn deployed_row(
     if below.is_empty() {
         below.push(meta(&["unknown".to_string()], width));
     }
-    card(
-        selected,
-        glyph,
-        health_icon(&row.health).into_iter().collect(),
-        row.env.clone(),
-        right,
-        below,
-        width,
-    )
+    card(selected, glyph, icons, row.env.clone(), right, below, width)
+}
+
+fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> String {
+    let behind = match position.behind {
+        Some(0) => return format!("at {branch}"),
+        Some(n) => format!("↓{n}"),
+        None => return String::new(),
+    };
+    let since = position.since.map(|since| age(since, now));
+    let gap = position
+        .gap
+        .as_ref()
+        .map(|(gap, env)| format!("↓{gap} {env}"));
+    let full = [gap, Some(behind.clone()), since.clone()];
+    let aged = [Some(behind.clone()), since];
+    [full.as_slice(), aged.as_slice()]
+        .into_iter()
+        .map(|parts| {
+            parts
+                .iter()
+                .flatten()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" · ")
+        })
+        .find(|text| display_width(text) <= room)
+        .unwrap_or(behind)
 }
 
 fn health_reason(health: &Health) -> Option<(&str, Color)> {

@@ -12,6 +12,7 @@
       "actor": {
         "login": "merge-bot"
       },
+      "created_at": "ago:2700",
       "run_started_at": "ago:2700",
       "updated_at": "ago:2280"
     },
@@ -26,6 +27,7 @@
       "actor": {
         "login": "merge-bot"
       },
+      "created_at": "ago:9000",
       "run_started_at": "ago:9000",
       "updated_at": "ago:8460"
     }

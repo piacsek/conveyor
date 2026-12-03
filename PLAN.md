@@ -93,6 +93,7 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 87 | [a loading screen while k9s starts (#175)](plans/phase-87-k9s-splash.md) | |
 | 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | |
 | 89 | [merge queue health totals as a tree, with an Insights section for flaky kicks (#168)](plans/phase-89-health-insights.md) | |
+| 91 | [how long each environment has been behind, and how far production trails staging (#176)](plans/phase-91-gap-to-staging.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

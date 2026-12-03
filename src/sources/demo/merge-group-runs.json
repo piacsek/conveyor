@@ -10,6 +10,7 @@
    "actor": {
     "login": "github-merge-queue[bot]"
    },
+   "created_at": "ago:480",
    "run_started_at": "ago:480",
    "updated_at": "ago:480",
    "html_url": "https://github.com/acme/webapp/actions/runs/313"
@@ -24,6 +25,7 @@
    "actor": {
     "login": "github-merge-queue[bot]"
    },
+   "created_at": "ago:240",
    "run_started_at": "ago:240",
    "updated_at": "ago:240",
    "html_url": "https://github.com/acme/webapp/actions/runs/314"

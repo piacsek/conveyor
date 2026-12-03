@@ -163,6 +163,7 @@ pub fn build(run_number: u64, status: BuildStatus, pr: Option<(u64, &str, &str)>
             "https://github.com/acme/webapp/actions/runs/{}",
             1000 + run_number
         ),
+        created_at: Some(started),
         started_at: Some(started),
         finished_at: Some(started + Duration::from_secs(228)),
         pr_number: pr.map(|(number, _, _)| number),
