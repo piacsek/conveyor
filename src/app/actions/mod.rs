@@ -144,9 +144,11 @@ impl App {
             self.mode = Mode::Manage(menu);
             return Action::Continue;
         };
-        if !matches!(choice, Choice::Unwatch(_))
-            && let Some(busy) = self.busy_with(menu.subject)
-        {
+        if let Choice::Unwatch(target) = &choice {
+            self.unwatch(target);
+            return Action::Continue;
+        }
+        if let Some(busy) = self.busy_with(menu.subject) {
             self.notice = Some(busy);
             return Action::Continue;
         }
@@ -199,7 +201,7 @@ impl App {
             Choice::Checkout(target) => return self.send_checkout(target),
             Choice::K9s(target) => return Action::K9s(target),
             Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
-            Choice::Unwatch(target) => self.unwatch(&target),
+            Choice::Unwatch(_) => {}
         }
         Action::Continue
     }

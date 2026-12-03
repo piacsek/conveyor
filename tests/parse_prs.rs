@@ -1,3 +1,4 @@
+use conveyor::model::health::EventKind;
 use conveyor::model::prs::{CheckConclusion, CheckState, MergeState, ReviewDecision, parse};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -97,6 +98,32 @@ fn the_merge_queue_position_is_read_when_present() {
     assert_eq!(queued.queue_position, Some(3));
     let plain = one(r#"{"number": 9, "mergeQueueEntry": null}"#);
     assert_eq!(plain.queue_position, None);
+}
+
+#[test]
+fn a_kick_out_of_the_merge_queue_is_read_as_the_last_queue_event() {
+    let kicked = one(
+        r#"{"number": 9, "timelineItems": {"nodes": [{"__typename": "RemovedFromMergeQueueEvent",
+            "reason": "failed_checks", "createdAt": "2027-01-15T08:00:00Z"}]}}"#,
+    );
+    let event = kicked.queue_event.unwrap();
+    assert_eq!(event.kind, EventKind::Kicked);
+    assert_eq!(event.at, UNIX_EPOCH + Duration::from_secs(1_800_000_000));
+}
+
+#[test]
+fn an_add_to_the_merge_queue_is_read_as_the_last_queue_event() {
+    let added = one(
+        r#"{"number": 9, "timelineItems": {"nodes": [{"__typename": "AddedToMergeQueueEvent",
+            "createdAt": "2027-01-15T08:00:00Z"}]}}"#,
+    );
+    assert_eq!(added.queue_event.unwrap().kind, EventKind::Queued);
+}
+
+#[test]
+fn a_pull_request_never_queued_has_no_queue_event() {
+    let plain = one(r#"{"number": 9, "timelineItems": {"nodes": []}}"#);
+    assert_eq!(plain.queue_event, None);
 }
 
 #[test]

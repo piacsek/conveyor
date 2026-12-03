@@ -75,6 +75,11 @@ impl App {
         if happened && change.lands_a_merge() {
             self.land(target.key());
         }
+        self.watched_write_landed(
+            target.key(),
+            &WriteKind::Status(number, change.clone()),
+            result,
+        );
         happened.then(|| origin.unwrap_or((Stage::Prs, self.stage(Stage::Prs).active_tab())))
     }
 }

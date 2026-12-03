@@ -162,7 +162,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the popup is open does not redraw its offers: a dim offer that became possible stays dim until
   `S` is pressed again (nothing is sent either way). **Only sensitive actions
   ask `y` second**: merge (`m`), enabling auto-merge (`a` while off: on a merge-queue repo it
-  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns and #165 merges) and a rebase update (`u` with `prs.update_method =
+  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns, may turn auto-merge on and merges) and a rebase update (`u` with `prs.update_method =
   "rebase"`, a force-push) go to the confirm dialog; the rest act on the letter, since the popup
   already was the confirmation and each is cheap to undo. Offers per stage:
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
@@ -238,6 +238,23 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   app makes on its own go through `App::outbox`, which `run()` drains after every input. With
   `background_tabs` off, a watch whose tab is not on screen asks `RefreshOnce` for it every
   `refresh_secs` from the tick, so a watch never stalls.
+  **A watch merges** (#165, `plans/phase-86-watch-merge.md` holds every state it adds). At `y`
+  it also sends the `a` enable when the row then allows it and the pull request is neither
+  queued nor able to merge now; the dialog says what the watch will do below the question.
+  Green and mergeable (`CLEAN`, `HAS_HOOKS`, `UNSTABLE`), it sends `m`'s write pinned to the
+  watched head: `Request::Merge`, or `StatusChange::Enqueue` where `isMergeQueueEnabled` (there
+  whatever auto-merge reads; elsewhere auto-merge on means it waits). It keeps watching a queued
+  pull request. History is not news: `Watch::seen` is the last queue event
+  (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
+  kick (`failed_checks`) is re-added, any other removal ends the watch; conveyor's clock is never
+  compared with GitHub's. One budget: the first merge or enqueue is free, every later write
+  (rerun, re-add, resend after a timeout) spends a retry of `prs.watch_retries`. `Watch::sent` is
+  the write it waits on; `watched_write_landed` hears its answer from `receive_merged` and
+  `receive_status`: refused ends it (the write's mark stays) except an enqueue already queued and
+  a clean-status enable, which count as success; the merge going through ends it with `#N merged
+  by its watch`. It waits while its row is in `merge_landing`, which for a watch on a hidden tab
+  also needs a fetch of that tab. Unwatch acts on the row's key alone, busy or not, and says so
+  only when it removed a watch.
 - **`c` checks the pull request out locally.** It acts on the letter and sends
   `Request::Checkout(CheckoutTarget)`: the number, the repo and `dir`, the first `path` among
   the `[[repo]]` entries whose name matches the pull request's repository (ASCII case
