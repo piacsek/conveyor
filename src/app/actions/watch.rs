@@ -38,6 +38,7 @@ pub struct Watch {
     seen: Option<Event>,
     wrote: bool,
     behind: bool,
+    repin: bool,
 }
 
 enum Verdict {
@@ -229,6 +230,7 @@ impl App {
             seen,
             wrote: false,
             behind: false,
+            repin: false,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -264,6 +266,7 @@ impl App {
     pub(in crate::app) fn judge_watches(&mut self, tab: usize) {
         let budget = self.config.prs.watch_retries;
         let update = self.config.prs.update_method;
+        self.repin_watches(tab);
         let verdicts: Vec<(u64, Verdict)> = self
             .watches
             .iter()
@@ -287,6 +290,7 @@ impl App {
                         .iter()
                         .any(|(landing, _, _)| *landing == key)
                     || watch.sent.is_some()
+                    || watch.repin
                     || self.write_on(Stage::Prs, key).is_some();
                 (key, verdict(watch, pr, busy, budget, update))
             })
@@ -304,6 +308,25 @@ impl App {
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
                 Verdict::Merged => self.watch_merged(key),
                 Verdict::Update => self.watch_update(key),
+            }
+        }
+    }
+
+    fn repin_watches(&mut self, tab: usize) {
+        let Some(column) = self.prs.tab(tab) else {
+            return;
+        };
+        for watch in self
+            .watches
+            .iter_mut()
+            .filter(|watch| watch.tab == tab && watch.repin)
+        {
+            let key = watch.target.key();
+            if let Some(pr) = column.all().iter().find(|pr| {
+                pr.key() == key && pr.state == PrState::Open && pr.head_oid != watch.target.head_oid
+            }) {
+                watch.target.head_oid.clone_from(&pr.head_oid);
+                watch.repin = false;
             }
         }
     }
@@ -482,6 +505,10 @@ impl App {
         };
         watch.sent = None;
         match result {
+            Ok(BranchUpdate::Updated) => {
+                watch.repin = true;
+                watch.quiet_until = Some(self.now + FOLLOW_UP);
+            }
             Ok(BranchUpdate::Conflicts) => {
                 self.end_watch(key, "has conflicts with its base", false);
             }

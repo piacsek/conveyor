@@ -4,7 +4,7 @@ use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest, ReviewDecision
 use conveyor::sources::failure::Failure;
 
 use crate::helpers::{footer, still_watching, tall, watchable, watched};
-use crate::support::{Harness, prs, update_target};
+use crate::support::{Harness, NOW, prs, tick_at, update_target};
 
 #[test]
 fn a_behind_pull_request_on_a_plain_base_has_its_branch_updated() {
@@ -164,6 +164,75 @@ fn an_update_that_timed_out_keeps_watching() {
     .unwrap();
 
     assert!(still_watching(&mut h));
+}
+
+#[test]
+fn an_updated_branch_moves_the_watch_to_its_new_head() {
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+#[test]
+fn a_result_fetched_before_the_update_answered_sends_nothing_more() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        prs(vec![behind()]),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn the_first_result_right_after_an_update_is_not_judged() {
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 9),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    assert!(still_watching(&mut h));
+}
+
+fn merges(h: &crate::support::Harness) -> Vec<conveyor::app::MergeTarget> {
+    h.requests
+        .iter()
+        .filter_map(|request| match request {
+            Request::Merge(target) => Some(target.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 fn answer(result: Result<BranchUpdate, Failure>) -> std::io::Result<Input> {
