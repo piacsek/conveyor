@@ -6,14 +6,13 @@ use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
 use crate::config::UpdateMethod;
 use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
-    BranchUpdate, CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision,
-    StatusChange,
+    CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
 };
 use crate::sources::failure::FailureKind;
 
-use super::{
-    Choice, Failure, MergeTarget, Offer, StatusTarget, UpdateTarget, WriteKind, offer, timed_out,
-};
+use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
+
+mod update;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -43,6 +42,7 @@ pub struct Watch {
     repin: bool,
     left: bool,
     unchecked: bool,
+    adopt: bool,
 }
 
 enum Verdict {
@@ -239,6 +239,7 @@ impl App {
             repin: false,
             left: false,
             unchecked: false,
+            adopt: false,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -327,36 +328,6 @@ impl App {
         }
     }
 
-    fn repin_watches(&mut self, tab: usize) {
-        let Some(column) = self.prs.tab(tab) else {
-            return;
-        };
-        for watch in self.watches.iter_mut().filter(|watch| watch.tab == tab) {
-            let key = watch.target.key();
-            if column
-                .all()
-                .iter()
-                .any(|pr| pr.key() == key && !pr.checks_detail.is_empty())
-            {
-                watch.unchecked = false;
-            }
-        }
-        for watch in self
-            .watches
-            .iter_mut()
-            .filter(|watch| watch.tab == tab && watch.repin)
-        {
-            let key = watch.target.key();
-            if let Some(pr) = column.all().iter().find(|pr| {
-                pr.key() == key && pr.state == PrState::Open && pr.head_oid != watch.target.head_oid
-            }) {
-                watch.target.head_oid.clone_from(&pr.head_oid);
-                watch.repin = false;
-                watch.unchecked = true;
-            }
-        }
-    }
-
     fn watch_rerun(&mut self, key: u64, run_ids: Vec<u64>) {
         let Some(watch) = self
             .watches
@@ -376,6 +347,7 @@ impl App {
             tab,
         };
         watch.retries += 1;
+        watch.adopt = false;
         watch.sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(Request::Rerun { repo, run_ids });
@@ -393,6 +365,7 @@ impl App {
             self.watches[index].retries += 1;
         }
         self.watches[index].wrote = true;
+        self.watches[index].adopt = false;
         self.watches[index].behind = behind;
         let target = self.watches[index].target.clone();
         let tab = self.watches[index].tab;
@@ -428,29 +401,6 @@ impl App {
         self.watches[index].sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(request);
-    }
-
-    fn watch_update(&mut self, key: u64) {
-        let Some(watch) = self
-            .watches
-            .iter_mut()
-            .find(|watch| watch.target.key() == key)
-        else {
-            return;
-        };
-        let target = watch.target.clone();
-        let tab = watch.tab;
-        let kind = WriteKind::Update(target.number);
-        watch.retries += 1;
-        watch.sent = Some(kind.clone());
-        self.start_write_in(Stage::Prs, tab, key, kind);
-        self.outbox.push(Request::UpdateBranch(UpdateTarget {
-            number: target.number,
-            repo: target.repo,
-            title: target.title,
-            head_oid: target.head_oid,
-            method: UpdateMethod::Merge,
-        }));
     }
 
     fn watch_left(&mut self, key: u64) {
@@ -550,39 +500,6 @@ impl App {
         }
         if ours && failed {
             self.end_watch(subject, "its rerun failed", false);
-        }
-    }
-
-    pub(in crate::app) fn watched_update_landed(
-        &mut self,
-        key: u64,
-        number: u64,
-        result: &Result<BranchUpdate, crate::sources::failure::Failure>,
-    ) {
-        let Some(watch) = self.watches.iter_mut().find(|watch| {
-            watch.target.key() == key && watch.sent == Some(WriteKind::Update(number))
-        }) else {
-            return;
-        };
-        watch.sent = None;
-        watch.quiet_until = Some(self.now + FOLLOW_UP);
-        let tab = watch.tab;
-        if matches!(result, Ok(BranchUpdate::Updated)) {
-            watch.repin = true;
-        }
-        if (matches!(result, Ok(BranchUpdate::Updated)) || timed_out(result))
-            && tab != self.stage(Stage::Prs).active_tab()
-        {
-            self.outbox.push(Request::RefreshOnce(Stage::Prs, tab));
-        }
-        match result {
-            Ok(BranchUpdate::Conflicts) => {
-                self.end_watch(key, "has conflicts with its base", false);
-            }
-            Err(failure) if failure.kind() != FailureKind::TimedOut => {
-                self.end_watch(key, "its update failed", false);
-            }
-            _ => {}
         }
     }
 

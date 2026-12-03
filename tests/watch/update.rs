@@ -344,6 +344,43 @@ fn a_new_head_with_no_check_reported_yet_is_not_merged() {
     assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
 }
 
+#[test]
+fn a_branch_updated_by_hand_on_a_watched_pull_request_keeps_the_watch() {
+    let mut updated = watchable(4821, "Retry hooks");
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_timed_out_update_that_landed_keeps_the_watch_on_the_new_head() {
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+    assert!(still_watching(&mut h));
+}
+
 fn passed(name: &str) -> Check {
     Check {
         name: name.to_string(),
