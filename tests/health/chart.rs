@@ -1,9 +1,11 @@
+use std::time::Duration;
+
 use conveyor::app::{HealthKey, Input, News};
-use conveyor::model::health::Period;
+use conveyor::model::health::{EventKind, Period, Pull};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{DAY, midnight, opened, progress, read, read_today, today};
-use crate::support::{Harness, entry, key, queue_in, tick_at, tick_at_ms};
+use crate::support::{Harness, entry, health_event, key, queue_in, tick_at, tick_at_ms};
 
 #[test]
 fn the_y_axis_has_round_ticks_up_to_the_most_kicks_in_a_bar() {
@@ -23,6 +25,23 @@ fn today_draws_a_bar_an_hour_in_red_eighth_blocks() {
     let screen = h.screen();
     assert!(
         above(&screen, "0 ┼").contains("  │      ██          ██     "),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_kick_counts_in_the_bar_of_its_add() {
+    let mut h = opened();
+
+    h.run(vec![Ok(Input::Health(
+        today(),
+        News::Read(Ok(add_before_seven_kicked_after())),
+    ))])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        above(&screen, "0 ┼").contains("│                  ██    "),
         "{screen}"
     );
 }
@@ -134,7 +153,7 @@ fn a_popup_too_short_for_the_insights_keeps_the_tree_and_no_half_sentence() {
     assert!(screen.contains("too short for the chart"), "{screen}");
     assert!(screen.contains("│ queued                7  "), "{screen}");
     assert!(
-        screen.contains("└ removed otherwise   3   42.9%"),
+        screen.contains("└ removed otherwise   1   14.3%"),
         "{screen}"
     );
     assert!(!screen.contains("Insights"), "{screen}");
@@ -155,6 +174,24 @@ fn a_very_narrow_popup_still_marks_each_cut_label() {
     let screen = h.screen();
     assert!(screen.contains("│ …   7        │"), "{screen}");
     assert!(screen.contains("│ …   3   42.… │"), "{screen}");
+}
+
+fn add_before_seven_kicked_after() -> Vec<Pull> {
+    vec![Pull {
+        number: 7,
+        url: "https://github.com/acme/webapp/pull/7".to_string(),
+        events: vec![
+            health_event(
+                midnight() + Duration::from_secs(6 * 3600 + 50 * 60),
+                EventKind::Queued,
+            ),
+            health_event(
+                midnight() + Duration::from_secs(7 * 3600 + 10 * 60),
+                EventKind::Kicked,
+            ),
+        ],
+        ..Default::default()
+    }]
 }
 
 fn line_with(screen: &str, needle: &str) -> String {

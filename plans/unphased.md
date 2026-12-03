@@ -187,3 +187,49 @@ from their fragment.
   never cut. The card and the details pane are drawn in `tests/deployed.rs`, `kubectl config view` through a
   shim in `tests/kube.rs`. The demo's `uat` now times out on a `tsh` context, and
   `docs/details.png` is shot 35 rows tall instead of 26 so the Deployed column reaches it.
+
+- Merge queue health totals split `queued` exactly, and a second insight counts merges that
+  skipped the queue (#211, fragment `fix-211-health-totals.md`, `kind: fix`). `totals` counts
+  each add to the queue in the span once, in the row of what ended that stay, wherever that
+  falls; the old rows counted a different event each, so last year could read 106.6%. A stay
+  ends at the next removal, merge, add or push of its pull request; with none, it is still
+  queued while the pull request is open, else removed otherwise. A merge skipped the queue only
+  when no add of its pull request is open at that time or just ended merged, and only on a base
+  the reading saw queued; there is no time bound. The states:
+
+  | An add in the span, or a merge | What the reading holds | Row or insight | Test in `tests/parse_health.rs` |
+  | --- | --- | --- | --- |
+  | add | a `merged` removal after it | `merged` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | a merge after it, no removal | `merged` | `a_stay_ended_by_a_merge_without_a_removal_is_merged` |
+  | add | a `failed_checks` removal after it | `kicked` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | any other removal after it | `removed otherwise` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | another add before any end | `removed otherwise` | `an_add_followed_by_another_add_before_any_end_is_removed_otherwise` |
+  | add | no end after it yet, the pull request open | `still queued` | `each_add_lands_in_the_row_of_what_ended_it` |
+  | add | no end after it, the pull request closed or merged | `removed otherwise` | `a_closed_pull_request_whose_add_has_no_end_was_removed_otherwise` |
+  | add | a push after it, then a merge | `removed otherwise`, the merge skipped the queue | `a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue` |
+  | add | kicked, then a merge with no add between | `kicked`, not merged unchanged, the merge skipped the queue | `a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged` |
+  | add in the span | its end after the span ends | the end's row | `an_add_in_the_span_is_judged_by_what_ended_it_after_the_span` |
+  | add before the span | a `merged` removal and a merge inside it | in no row | `a_merge_whose_add_came_before_the_span_is_in_no_row` |
+  | two adds | kicked, added again, merged | `queued 2`, `kicked 1`, `merged 1` | `a_pull_request_kicked_and_merged_was_queued_twice` |
+  | merge in the span | a `merged` removal just before or after it | went through the queue | `a_merge_beside_its_merged_removal_went_through_the_queue` |
+  | merge in the span | a `merged` removal 6 minutes before it | went through the queue | `a_merged_removal_minutes_before_its_merge_still_vouches_for_it` |
+  | merge in the span | no add of its pull request | skipped the queue | `a_merge_with_no_merged_removal_skipped_the_queue` |
+  | merge in the span | its last stay ended kicked or removed before it | skipped the queue | `a_merge_after_a_stay_that_ended_otherwise_skipped_the_queue` |
+  | merge in the span | before the first add the reading saw | not counted | `a_merge_before_the_first_add_the_reading_saw_is_not_counted` |
+  | merge in the span | into a base the reading never saw queued | not counted | `a_merge_into_a_branch_the_queue_never_saw_did_not_skip_it` |
+
+  `still queued` is drawn only when it is not 0, above the closing `└`; each insight only when
+  its count is above 0 and it fits, added one at a time with the flaky one first, and the
+  heading only with one of them (`tests/health/insights.rs`, `tests/health/open.rs`). A kick
+  belongs to its add's time everywhere: the `kicked` row, the kicked-then-merged-unchanged
+  count, the chart's bars and `b` (`tests/health/chart.rs`, `tests/health/keys.rs`), so a
+  selected bar's tree, its height and `b` agree.
+
+  No time bound: this repository has no merge queue (none of its last 30 merges has a queue
+  event), so the gap between the `merged` removal and the `MergedEvent` could not be measured;
+  a first build guessed 5 minutes, and review replaced it with the stay rule, which needs no
+  gap. Declined: a repository that turns its queue off mid-period reads every later merge as
+  skipping it (`docs/known-limits.md`). With the totals split exactly, the known limit "a branch
+  percentage can pass 100%, or read `–` beside a count" no longer holds and is removed. The
+  demo now merges a few pull requests without the queue, so `docs/queue-health.png` shows both
+  insights.

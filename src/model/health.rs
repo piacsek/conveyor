@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
@@ -100,6 +101,8 @@ pub struct Event {
 pub struct Pull {
     pub number: u64,
     pub url: String,
+    pub base: String,
+    pub open: bool,
     pub events: Vec<Event>,
 }
 
@@ -154,6 +157,12 @@ fn pull(node: &Value) -> Option<Pull> {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string(),
+        base: node
+            .get("baseRefName")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        open: node.get("state").and_then(Value::as_str) == Some("OPEN"),
         events,
     })
 }
@@ -194,7 +203,9 @@ pub struct Totals {
     pub merged: u64,
     pub kicked: u64,
     pub removed: u64,
+    pub still_queued: u64,
     pub unchanged: u64,
+    pub skipped: u64,
 }
 
 impl Totals {
@@ -208,22 +219,46 @@ impl Totals {
 }
 
 pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
+    let mut first_add: HashMap<&str, SystemTime> = HashMap::new();
+    for pull in pulls {
+        for event in pull.events.iter().filter(|e| e.kind == EventKind::Queued) {
+            let first = first_add.entry(pull.base.as_str()).or_insert(event.at);
+            *first = (*first).min(event.at);
+        }
+    }
+    let inside = |at: SystemTime| at >= from && at < to;
     let mut totals = Totals::default();
     for pull in pulls {
         let mut unchanged = false;
         for (i, event) in pull.events.iter().enumerate() {
-            if event.at < from || event.at >= to {
+            if !inside(event.at) {
                 continue;
             }
             match event.kind {
-                EventKind::Queued => totals.queued += 1,
-                EventKind::Merged => totals.merged += 1,
-                EventKind::Removed => totals.removed += 1,
-                EventKind::Kicked => {
-                    totals.kicked += 1;
-                    unchanged |= merged_unchanged(&pull.events[i + 1..]);
+                EventKind::Queued => {
+                    totals.queued += 1;
+                    match stay_end(&pull.events, i) {
+                        None if pull.open => totals.still_queued += 1,
+                        None => totals.removed += 1,
+                        Some(end) => match pull.events[end].kind {
+                            EventKind::LeftMerged | EventKind::Merged => totals.merged += 1,
+                            EventKind::Kicked => {
+                                totals.kicked += 1;
+                                unchanged |= merged_unchanged(&pull.events, end);
+                            }
+                            _ => totals.removed += 1,
+                        },
+                    }
                 }
-                EventKind::LeftMerged | EventKind::Pushed => {}
+                EventKind::Merged
+                    if first_add
+                        .get(pull.base.as_str())
+                        .is_some_and(|first| event.at >= *first)
+                        && skipped_the_queue(&pull.events, i) =>
+                {
+                    totals.skipped += 1;
+                }
+                _ => {}
             }
         }
         totals.unchanged += u64::from(unchanged);
@@ -231,19 +266,59 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
     totals
 }
 
-fn merged_unchanged(after: &[Event]) -> bool {
-    after
+fn stay_end(events: &[Event], add: usize) -> Option<usize> {
+    events.iter().enumerate().nth(add + 1).map(|(end, _)| end)
+}
+
+fn skipped_the_queue(events: &[Event], merge: usize) -> bool {
+    let Some(add) = events[..merge]
         .iter()
-        .find(|event| matches!(event.kind, EventKind::Merged | EventKind::Pushed))
-        .is_some_and(|event| event.kind == EventKind::Merged)
+        .rposition(|event| event.kind == EventKind::Queued)
+    else {
+        return true;
+    };
+    stay_end(events, add).is_some_and(|end| {
+        end < merge
+            && matches!(
+                events[end].kind,
+                EventKind::Kicked | EventKind::Removed | EventKind::Pushed
+            )
+    })
+}
+
+fn kicked_adds(pull: &Pull) -> impl Iterator<Item = SystemTime> + '_ {
+    pull.events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| event.kind == EventKind::Queued)
+        .filter(|(add, _)| {
+            stay_end(&pull.events, *add)
+                .is_some_and(|end| pull.events[end].kind == EventKind::Kicked)
+        })
+        .map(|(_, event)| event.at)
+}
+
+pub fn kicks_at(pulls: &[Pull]) -> impl Iterator<Item = SystemTime> + '_ {
+    pulls.iter().flat_map(kicked_adds)
+}
+
+fn merged_unchanged(events: &[Event], kick: usize) -> bool {
+    events
+        .iter()
+        .enumerate()
+        .skip(kick + 1)
+        .find(|(_, event)| matches!(event.kind, EventKind::Merged | EventKind::Pushed))
+        .is_some_and(|(merge, event)| {
+            event.kind == EventKind::Merged && !skipped_the_queue(events, merge)
+        })
 }
 
 pub fn last_kick(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Option<&Pull> {
     pulls
         .iter()
-        .flat_map(|pull| pull.events.iter().map(move |event| (event, pull)))
-        .filter(|(event, _)| event.kind == EventKind::Kicked && event.at >= from && event.at < to)
-        .max_by_key(|(event, _)| event.at)
+        .flat_map(|pull| kicked_adds(pull).map(move |at| (at, pull)))
+        .filter(|(at, _)| *at >= from && *at < to)
+        .max_by_key(|(at, _)| *at)
         .map(|(_, pull)| pull)
 }
 

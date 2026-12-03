@@ -69,12 +69,12 @@ fn the_insights_section_sits_under_the_tree_after_a_blank_line() {
 
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
-    let removed = lines
+    let last = lines
         .iter()
         .position(|line| line.contains("└ removed otherwise "))
         .unwrap();
-    assert!(lines[removed + 1].contains("│                "), "{screen}");
-    assert!(lines[removed + 2].contains("│ * Insights "), "{screen}");
+    assert!(lines[last + 1].contains("│                "), "{screen}");
+    assert!(lines[last + 2].contains("│ * Insights "), "{screen}");
 }
 
 #[test]
@@ -171,6 +171,78 @@ fn a_popup_too_narrow_for_the_chart_keeps_room_for_insights() {
     let screen = h.screen();
     assert!(screen.contains("too narrow"), "{screen}");
     assert!(screen.contains("│ * Insights"), "{screen}");
+    assert!(screen.contains("│   1 kicked pull"), "{screen}");
+}
+
+#[test]
+fn a_popup_with_room_for_one_insight_keeps_the_flaky_one() {
+    let mut h = sized(120, 21);
+    let mut pulls = merged_unchanged(1);
+    pulls.extend(skipped_the_queue(1));
+
+    h.run(vec![reading(pulls)]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ * Insights"), "{screen}");
+    assert!(
+        screen.contains("kicked pull request merged unchanged"),
+        "{screen}"
+    );
+    assert!(!screen.contains("without going through"), "{screen}");
+}
+
+#[test]
+fn a_merge_that_skipped_the_queue_shows_under_insights_on_its_own() {
+    let mut h = opened();
+
+    h.run(vec![reading(skipped_the_queue(1))]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ * Insights  "), "{screen}");
+    assert!(
+        screen.contains("│   1 pull request merged without going through the merge queue  "),
+        "{screen}"
+    );
+    assert!(!screen.contains("flaky"), "{screen}");
+}
+
+#[test]
+fn several_merges_that_skipped_the_queue_read_in_the_plural() {
+    let mut h = opened();
+
+    h.run(vec![reading(skipped_the_queue(48))]).unwrap();
+
+    assert!(
+        h.screen()
+            .contains("│   48 pull requests merged without going through the merge queue  "),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn the_skipped_merges_follow_the_flaky_kicks() {
+    let mut h = opened();
+    let mut pulls = merged_unchanged(2);
+    pulls.extend(skipped_the_queue(3));
+
+    h.run(vec![reading(pulls)]).unwrap();
+
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    let heading = lines
+        .iter()
+        .position(|line| line.contains("│ * Insights "))
+        .unwrap();
+    assert!(
+        lines[heading + 1].contains("│   2 kicked pull requests merged unchanged:"),
+        "{screen}"
+    );
+    assert!(lines[heading + 2].contains("│   likely flaky "), "{screen}");
+    assert!(
+        lines[heading + 3].contains("│   3 pull requests merged without going through the"),
+        "{screen}"
+    );
 }
 
 fn sized(width: u16, height: u16) -> Harness {
@@ -202,19 +274,33 @@ fn reading(pulls: Vec<Pull>) -> std::io::Result<Input> {
 fn kicked_only() -> Vec<Pull> {
     vec![Pull {
         number: 7,
-        events: vec![health_event(
-            midnight() + Duration::from_secs(3600),
-            EventKind::Kicked,
-        )],
+        events: vec![
+            health_event(midnight() + Duration::from_secs(1800), EventKind::Queued),
+            health_event(midnight() + Duration::from_secs(3600), EventKind::Kicked),
+        ],
         ..Default::default()
     }]
 }
 
+fn skipped_the_queue(count: u64) -> Vec<Pull> {
+    let mut pulls = kicked_only();
+    pulls.extend((0..count).map(|number| Pull {
+        number: 100 + number,
+        events: vec![health_event(
+            midnight() + Duration::from_secs(7200),
+            EventKind::Merged,
+        )],
+        ..Default::default()
+    }));
+    pulls
+}
+
 fn two_kicks_in_one_hour() -> Vec<Pull> {
+    let add = health_event(midnight() + Duration::from_secs(3600), EventKind::Queued);
     let kick = health_event(midnight() + Duration::from_secs(3600), EventKind::Kicked);
     vec![Pull {
         number: 7,
-        events: vec![kick.clone(), kick],
+        events: vec![add.clone(), kick.clone(), add, kick],
         ..Default::default()
     }]
 }
@@ -224,7 +310,13 @@ fn merged_unchanged(count: u64) -> Vec<Pull> {
         .map(|number| Pull {
             number,
             events: vec![
+                health_event(midnight() + Duration::from_secs(1800), EventKind::Queued),
                 health_event(midnight() + Duration::from_secs(3600), EventKind::Kicked),
+                health_event(midnight() + Duration::from_secs(5400), EventKind::Queued),
+                health_event(
+                    midnight() + Duration::from_secs(7200),
+                    EventKind::LeftMerged,
+                ),
                 health_event(midnight() + Duration::from_secs(7200), EventKind::Merged),
             ],
             ..Default::default()
