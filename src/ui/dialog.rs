@@ -47,13 +47,18 @@ fn question(pending: &Pending, label: &str) -> String {
     }
 }
 
-fn warning(pending: &Pending, retries: u32) -> Option<String> {
+fn warning(pending: &Pending, retries: u32, update: UpdateMethod) -> Option<String> {
     match pending {
         Pending::Status(target)
             if matches!(target.change, StatusChange::Enqueue { jump: true, .. }) =>
         {
             Some("The merge groups behind it are rebuilt and their checks restart.".to_string())
         }
+        Pending::Watch(_) if update == UpdateMethod::Rebase => Some(match retries {
+            0 => "It merges once its checks pass; failing checks are not rerun, and it stops if its branch falls behind.".to_string(),
+            1 => "It merges once its checks pass and reruns failing checks once; it stops if its branch falls behind.".to_string(),
+            _ => format!("It merges once its checks pass and reruns failing checks up to {retries} times; it stops if its branch falls behind."),
+        }),
         Pending::Watch(_) if retries == 0 => Some(
             "It merges once its checks pass; it neither reruns failing checks nor updates a behind branch."
                 .to_string(),
@@ -75,13 +80,14 @@ pub(crate) fn draw_confirm(
     pending: &Pending,
     label: &str,
     retries: u32,
+    update: UpdateMethod,
 ) {
     let room = usize::from(area.width.saturating_sub(8)).min(MAX_INNER);
     let mut lines = wrap(&question(pending, label), room.saturating_sub(1), MAX_LINES);
     if let Some(last) = lines.last_mut() {
         last.push('?');
     }
-    let warning = warning(pending, retries)
+    let warning = warning(pending, retries, update)
         .map(|warning| wrap(&warning, room, usize::MAX))
         .unwrap_or_default();
     let hint = wrap(HINT, room, 2);

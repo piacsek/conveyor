@@ -68,6 +68,24 @@ fn the_watch_confirm_says_it_merges_once_the_checks_pass() {
 }
 
 #[test]
+fn with_rebase_updates_the_watch_confirm_says_it_stops_on_a_behind_branch() {
+    let mut config = Config::default();
+    config.prs.update_method = conveyor::config::UpdateMethod::Rebase;
+    let mut h = conveyor_harness(config);
+
+    h.run(vec![
+        prs(vec![watchable(4821, "Retry hooks")]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('w')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(!screen.contains("updates a behind"), "{screen}");
+    assert!(screen.contains("stops"), "{screen}");
+}
+
+#[test]
 fn with_no_retries_the_watch_confirm_says_nothing_is_rerun() {
     let mut config = Config::default();
     config.prs.watch_retries = 0;
