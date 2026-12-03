@@ -374,6 +374,8 @@ pub struct DeployEnv {
     pub context: String,
     pub namespace: String,
     pub deployment: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub argocd_app: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

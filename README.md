@@ -36,6 +36,9 @@ nix --extra-experimental-features 'nix-command flakes' profile install github:pi
 - `open`/`pbcopy` on macOS, `xdg-open`/`xclip` on Linux, to open links and copy URLs.
 - Optional: [`k9s`](https://k9scli.io), for `S` then `k` on a Deployed environment, which
   opens k9s on its pods.
+- Optional: the [`argocd`](https://argo-cd.readthedocs.io/en/stable/cli_installation/) CLI,
+  logged in, for `S` then `u` on a Deployed environment that names its `argocd_app`, which syncs
+  it when it is behind main.
 - Optional: a [Nerd Font](https://www.nerdfonts.com) as the terminal font, for GitHub's pull
   request icons on the My PRs cards with `icons = "nerd"`. Without it, conveyor draws plain
   Unicode only.
@@ -60,7 +63,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | `y/Y` | copy pull request / build URL |
 | `d C-d/C-u` | details / scroll them |
 | `L/H` | log of the failed step / merge queue health |
-| `S` | manage: merge, update, rerun, status, approve, checkout, k9s, watch |
+| `S` | manage: merge, update, rerun, status, approve, checkout, k9s, sync, watch |
 | `z` | zoom the column |
 | `Esc` | close details / zoom, dismiss a failed action's error, clear the filter |
 | `/` | filter (Enter keeps, Esc clears) |
@@ -123,6 +126,7 @@ fetcher = "kubectl"           # the only fetcher so far
 context = "my-staging-context" # optional; kubectl's current context
 namespace = "api"             # optional; the context's namespace
 deployment = "api"
+# argocd_app = "api-staging"  # optional; the ArgoCD application `S` then `u` syncs when it is behind main
 ```
 
 ## FAQ

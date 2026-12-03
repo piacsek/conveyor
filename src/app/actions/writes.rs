@@ -17,6 +17,7 @@ pub enum WriteKind {
     Update(u64),
     Status(u64, StatusChange),
     Checkout(u64),
+    Sync(String),
     Rerun {
         run_ids: Vec<u64>,
         label: String,
@@ -34,6 +35,7 @@ impl Write {
             }
             WriteKind::Status(number, change) => progress(*number, change),
             WriteKind::Checkout(number) => format!("checking out #{number}…"),
+            WriteKind::Sync(app) => format!("syncing {app}…"),
             WriteKind::Rerun { label, .. } => format!("rerunning {label}…"),
         }
     }
@@ -55,6 +57,7 @@ impl Write {
                 StatusChange::Approve { .. } => "approve",
             },
             WriteKind::Checkout(_) => "check out",
+            WriteKind::Sync(_) => "sync",
             WriteKind::Rerun { .. } => "rerun",
         }
         .to_string()
@@ -77,6 +80,7 @@ impl Write {
                 StatusChange::Approve { .. } => "approving…",
             },
             WriteKind::Checkout(_) => "checking out…",
+            WriteKind::Sync(_) => "syncing…",
             WriteKind::Rerun { .. } => "rerunning…",
         }
         .to_string()

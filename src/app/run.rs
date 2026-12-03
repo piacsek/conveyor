@@ -79,6 +79,15 @@ where
                 }
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
+            Input::Synced(target, result) => {
+                if let Some((stage, tab)) = app.receive_sync(&target, &result) {
+                    if tab == app.stage(stage).active_tab() {
+                        request(Request::Refresh(stage, tab));
+                    } else {
+                        request(Request::RefreshOnce(stage, tab));
+                    }
+                }
+            }
             Input::Health(key, news) => {
                 if let Some(key) = app.receive_health(key, news) {
                     request(Request::Health(key));
@@ -128,6 +137,7 @@ where
                 Action::Rerun { repo, run_ids } => request(Request::Rerun { repo, run_ids }),
                 Action::ChangeStatus(target) => request(Request::ChangeStatus(target)),
                 Action::Checkout(target) => request(Request::Checkout(target)),
+                Action::Sync(target) => request(Request::Sync(target)),
                 Action::Health(key) => request(Request::Health(key)),
                 Action::Continue => {}
             },

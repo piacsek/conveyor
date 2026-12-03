@@ -6,6 +6,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 mod approve;
+mod argocd;
 mod background_tabs;
 mod demo;
 mod deployed_tabs;

@@ -103,8 +103,8 @@ fn failure_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let at = clock(failure.at, app.utc_offset_secs);
     let text = match failure.unanswered {
         Some(unanswered) => format!(
-            "{}: {}; gh did not answer within {}s (no answer by {at})",
-            failure.action, unanswered.aftermath, unanswered.secs
+            "{}: {}; {} did not answer within {}s (no answer by {at})",
+            failure.action, unanswered.aftermath, unanswered.program, unanswered.secs
         ),
         None => format!("{} failed at {at}: {}", failure.action, failure.message),
     };

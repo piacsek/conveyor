@@ -31,6 +31,10 @@ pub fn pull_key(repo: &str, number: u64) -> u64 {
     hashed(&(repo, number))
 }
 
+pub(crate) fn deployment_key(env: &str, target: &str) -> u64 {
+    hashed(&(env, target))
+}
+
 fn hashed(value: &impl std::hash::Hash) -> u64 {
     use std::hash::Hasher;
     let mut hasher = std::hash::DefaultHasher::new();
@@ -115,7 +119,7 @@ impl Row for Build {
 
 impl Row for Deployment {
     fn key(&self) -> u64 {
-        hashed(&self.env)
+        deployment_key(&self.env, &self.target)
     }
 
     fn matches(&self, query: &str) -> bool {

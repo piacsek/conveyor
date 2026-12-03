@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use crate::app::actions::offer;
+use crate::app::actions::{offer, sync_offer};
 use crate::app::{Choice, Column, K9sTarget, Listing, Menu, Row};
 use crate::model::deployed::Deployment;
 use crate::sources::failure::Failure;
@@ -129,7 +129,7 @@ impl StageView for DeployedStage {
         }
     }
 
-    fn menu(&self, _: &Context) -> Result<Menu, String> {
+    fn menu(&self, context: &Context) -> Result<Menu, String> {
         if self.column().error.is_some() {
             return Err("the last refresh failed; press r and try again".to_string());
         }
@@ -137,15 +137,22 @@ impl StageView for DeployedStage {
         Ok(Menu {
             subject: row.key(),
             title: format!("Manage {}", row.env),
-            offers: vec![offer(
-                'k',
-                "open in k9s",
-                Ok(Choice::K9s(K9sTarget {
-                    context: row.context.clone(),
-                    namespace: row.namespace.clone(),
-                })),
-            )],
+            offers: vec![
+                offer(
+                    'k',
+                    "open in k9s",
+                    Ok(Choice::K9s(K9sTarget {
+                        context: row.context.clone(),
+                        namespace: row.namespace.clone(),
+                    })),
+                ),
+                sync_offer(row, context),
+            ],
         })
+    }
+
+    fn changed(&self) -> String {
+        "the environment changed; press S again".to_string()
     }
 }
 

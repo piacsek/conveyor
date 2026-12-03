@@ -268,10 +268,10 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
 
 ## Behaviour that is easy to break
 
-- **Every `gh` and `kubectl` call is logged, nothing else from them.** `CliGh::exec` and
-  `CliKubectl::run` time the spawn and hand the raw `Output` to `Log::call`: argv (a
+- **Every `gh`, `kubectl` and `argocd` call is logged, nothing else from them.** `CliGh::exec`,
+  `CliKubectl::run` and `CliArgocd::sync` time the spawn and hand the raw `Output` to `Log::call`: argv (a
   `query=` argument becomes `query=<N chars>`), milliseconds, then `ok`, `exit N: <stderr lines
-  joined by |>`, `timed out[: <stderr lines>]` (`gh`, `git` or kubectl killed at its deadline) or `did not start: <err>`. Stdout is never written: it is megabytes of JSON and
+  joined by |>`, `timed out[: <stderr lines>]` (`gh`, `git`, kubectl or `argocd` killed at its deadline) or `did not start: <err>`. Stdout is never written: it is megabytes of JSON and
   the job logs. A new runner of an external program takes a `Log` the same way. The file is
   `<program>.log` after `argv[0]`, so `conveyor` and `conveyor-dev` keep separate files; only
   the TUI opens it (and rotates the old one to `.1`), so `conveyor config` and `conveyor log`
@@ -281,8 +281,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `CONVEYOR_LOG` counts as unset, a relative `XDG_STATE_HOME` is ignored (the XDG spec says so) and
   a non-absolute `HOME` gives up. A relative `CONVEYOR_LOG` is an explicit choice and is used as
   given.
-- **Every `gh` and `kubectl` is spawned under one lock.** `sources::spawning()` is held across
-  the `spawn()` call and nothing else, in `runner::run`, which both `CliGh` and `CliKubectl` call. On macOS
+- **Every `gh`, `kubectl` and `argocd` is spawned under one lock.** `sources::spawning()` is held across
+  the `spawn()` call and nothing else, in `runner::run`, which `CliGh`, `CliKubectl` and `CliArgocd` call. On macOS
   Rust creates a child's pipes with `pipe()` and marks them close-on-exec afterwards, so a
   thread that spawns at that instant hands its child the other child's pipe ends (Linux has
   `pipe2(O_CLOEXEC)` and is immune, so CI cannot see it). The pipe then stays open for as long
@@ -301,14 +301,15 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
 
   | Kind | Recognised by |
   | --- | --- |
-  | `ProgramMissing` | spawning `gh`, `git` or `kubectl` fails with `NotFound` (`From<io::Error>`) |
+  | `ProgramMissing` | spawning `gh`, `git`, `kubectl` or `argocd` fails with `NotFound` (`From<io::Error>`) |
   | `RateLimited` | `gh` failed and its stderr holds `rate limit`, in any case |
-  | `NotSignedIn` | `gh` failed and its stderr holds `gh auth login` or `HTTP 401` |
-  | `Offline` | `gh` failed and its stderr holds `error connecting to` or `dial tcp` |
-  | `TimedOut` | a `gh` or kubectl deadline killed the process (`Failure::timed_out`) |
+  | `NotSignedIn` | `gh` failed and its stderr holds `gh auth login` or `HTTP 401`; `argocd` failed with its not-logged-in forms (below) |
+  | `Offline` | `gh` failed and its stderr holds `error connecting to` or `dial tcp`; `argocd` failed with its network forms (below) |
+  | `TimedOut` | a `gh`, kubectl or `argocd` deadline killed the process (`Failure::timed_out`, `Failure::unanswered_by`) |
   | `Other` | anything else, and every `From<String>`: a parse error, a message conveyor wrote |
 
-  Only a failed `gh` is classified by its text (`Failure::said_by_gh`, through `Tool::said`);
+  Only a failed `gh` is classified by its text (`Failure::said_by_gh`, through `Tool::said`),
+  and `argocd` by its own table (below);
   `git` and `kubectl` exits read `Other`, kubectl's connection errors included (their wording
   is in `plans/phase-47-failure-kinds.md`). A helper that rewrites a message calls
   `Failure::reworded`, which keeps the kind. The status code is no key: a 403 is also a
@@ -344,4 +345,23 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   itself; a call that answers, or reaches its deadline before conveyor exits, does not. Known
   limit (`AGENTS.md`).
   Tests shorten the deadlines with `CliGh::with_deadlines(read, write)`.
+- **`argocd` syncs, and is spawned like kubectl** (`argocd.rs`, `CliArgocd`). `S` then `u`
+  runs `argocd app sync <app> --async` through `runner::run` with a null stdin and
+  `argocd::DEADLINE` (30 s: `--async` returns once the server took the sync, and a sync runs once,
+  by hand, unlike kubectl's refresh), logged as `argocd`. Its errors are reworded into what to do
+  next, tried in this order on stderr, any case: the network forms `dial tcp`, `no such host`,
+  `i/o timeout`, `context deadline exceeded`, `code = unavailable`, `connection refused` read
+  `can't reach ArgoCD: connect to the VPN and retry` (`Offline`; a bare `timeout` would match an
+  app named `timeout-svc`); `code = unauthenticated`, `token is expired`, `argocd login`, `server address
+  unspecified` read `not logged in to ArgoCD: run argocd login <server>` (`NotSignedIn`), the
+  first as `code = unauthenticated` so an app named `unauthenticated-*` does not match;
+  `code = permissiondenied` (ArgoCD's RBAC, not the OS's `permission denied` on a local file)
+  reads `ArgoCD refused the sync of <app>: check the app name or ask for sync access`, since
+  ArgoCD answers a missing app the same way; anything else is argocd's first
+  fatal line (`FATA[` or `level=fatal`), else its last line that is no warning (`WARN[`,
+  `level=warning`: the grpc-web hint comes first), else `argocd exited with <code>` or `argocd
+  stopped by a signal`. Not found on PATH reads `argocd not found on PATH; install the argocd
+  CLI`. The deadline is `Failure::unanswered_by` (`Unanswered::program` is `argocd`), worded
+  `can't reach ArgoCD: connect to the VPN and retry; the sync may have started`. The patterns are the issue's; no real
+  `argocd` was run. Tests use an `argocd` shim (`tests/argocd.rs`, `tests/e2e/argocd.rs`).
 - What each `S` action makes `CliGh` run (`merge`, `update_branch`, `change_status`, `checkout` and its remotes guard, `rerun_failed`, `log_failed`): see `src/app/AGENTS.md`.
