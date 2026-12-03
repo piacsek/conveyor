@@ -35,7 +35,7 @@ fn an_up_to_date_answer_waits_for_the_next_result() {
     assert_eq!(updates(&h).len(), 1);
     assert!(still_watching(&mut h));
 
-    h.run(vec![prs(vec![behind()])]).unwrap();
+    h.run(vec![tick_at(NOW + 10), prs(vec![behind()])]).unwrap();
 
     assert_eq!(updates(&h).len(), 2);
 }
@@ -50,6 +50,7 @@ fn each_update_spends_a_retry() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
         prs(vec![behind()]),
     ])
     .unwrap();
@@ -223,6 +224,38 @@ fn the_first_result_right_after_an_update_is_not_judged() {
 
     assert!(merges(&h).is_empty(), "{:?}", h.requests);
     assert!(still_watching(&mut h));
+}
+
+#[test]
+fn the_first_result_right_after_an_up_to_date_answer_sends_nothing_more() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 9),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+}
+
+#[test]
+fn the_first_result_right_after_an_update_timed_out_sends_nothing_more() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        tick_at(NOW + 9),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
 }
 
 fn merges(h: &crate::support::Harness) -> Vec<conveyor::app::MergeTarget> {

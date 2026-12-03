@@ -504,11 +504,9 @@ impl App {
             return;
         };
         watch.sent = None;
+        watch.quiet_until = Some(self.now + FOLLOW_UP);
         match result {
-            Ok(BranchUpdate::Updated) => {
-                watch.repin = true;
-                watch.quiet_until = Some(self.now + FOLLOW_UP);
-            }
+            Ok(BranchUpdate::Updated) => watch.repin = true,
             Ok(BranchUpdate::Conflicts) => {
                 self.end_watch(key, "has conflicts with its base", false);
             }
