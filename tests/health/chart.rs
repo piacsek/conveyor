@@ -7,16 +7,10 @@ use crate::support::{Harness, entry, key, queue_in, tick_at, tick_at_ms};
 
 #[test]
 fn the_y_axis_has_round_ticks_up_to_the_most_kicks_in_a_bar() {
-    let mut h = Harness::with_size(120, 30);
-    h.run(vec![
-        queue_in(0, "acme/webapp", vec![entry(1, 12, "alice", "Retry")]),
-        key(KeyCode::Char('l')),
-        key(KeyCode::Char('H')),
-        read(today()),
-    ])
-    .unwrap();
+    let h = read_today();
 
     let screen = h.screen();
+    assert!(screen.contains("Insights"), "{screen}");
     assert!(screen.contains("│ 2 ┤"), "{screen}");
     assert!(screen.contains("│ 1 ┤"), "{screen}");
     assert!(screen.contains("│ 0 ┼───"), "{screen}");

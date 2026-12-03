@@ -153,7 +153,10 @@ fn chart(
     let counts = &plot.counts;
     let top = round_top(counts.iter().copied().max().unwrap_or(0));
     let label_width = plot.label;
-    let rows = chart_room.saturating_sub(2).min(MAX_PLOT_ROWS);
+    let rows = match chart_room.saturating_sub(2).min(MAX_PLOT_ROWS) {
+        rows if rows > 2 => rows - rows % 2,
+        rows => rows,
+    };
     if counts.is_empty() || rows == 0 {
         let why = if counts.is_empty() {
             "too narrow for the chart"
