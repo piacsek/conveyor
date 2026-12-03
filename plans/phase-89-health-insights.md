@@ -85,6 +85,13 @@ tail leaves, so the insights cost it two to three rows and it gets them back wit
 demo's year already held such pull requests, so `docs/queue-health.png` shows the section with
 no change to the demo data; `docs/demo.gif` never opens the popup and was not rerecorded.
 
+Review took three rounds of `/code-review`. Round 1 found the insight cut mid-sentence in a
+short popup, round 2 the section taking the rows of a chart that fit without it; both were
+redesigned into the fit rule in Decided. Round 3 was clean, and its nits (the odd-rows test
+reaching its guard, a popup too narrow for the chart keeping room for the section, the README's
+Nerd Font wording) were fixed without a new round. The declined findings, percentages past 100%
+or `–` in any span and the section coming and going, are in `docs/known-limits.md`.
+
 ## Hurdles
 
 - `tooling` `share`, the first name for `Totals::percent`, collided with the toolchain's `Clone::share`, so the first red run was a compile error about the wrong method → none
