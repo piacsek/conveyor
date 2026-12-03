@@ -1,6 +1,8 @@
 use conveyor::app::{Input, Request, Stage, UpdateTarget};
 use conveyor::config::{Config, UpdateMethod};
-use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest, ReviewDecision};
+use conveyor::model::prs::{
+    BranchUpdate, Check, CheckConclusion, MergeState, PullRequest, ReviewDecision,
+};
 use conveyor::sources::failure::Failure;
 
 use crate::helpers::{footer, still_watching, tall, two_tabs, watchable, watched};
@@ -173,6 +175,7 @@ fn an_updated_branch_moves_the_watch_to_its_new_head() {
     let mut updated = behind();
     updated.head_oid = "5e9b0c3f4821".to_string();
     updated.merge_state = MergeState::Clean;
+    updated.checks_detail = vec![passed("test")];
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
@@ -312,6 +315,41 @@ fn a_watch_s_update_timing_out_on_a_hidden_tab_refreshes_that_tab_once() {
         "{:?}",
         h.requests
     );
+}
+
+#[test]
+fn a_new_head_with_no_check_reported_yet_is_not_merged() {
+    let mut updated = behind();
+    updated.head_oid = "5e9b0c3f4821".to_string();
+    updated.merge_state = MergeState::Clean;
+    let mut checked = updated.clone();
+    checked.checks_detail = vec![passed("test")];
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![updated]),
+    ])
+    .unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+
+    h.run(vec![prs(vec![checked])]).unwrap();
+
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+fn passed(name: &str) -> Check {
+    Check {
+        name: name.to_string(),
+        conclusion: CheckConclusion::Success,
+        ..Check::default()
+    }
 }
 
 fn merges(h: &crate::support::Harness) -> Vec<conveyor::app::MergeTarget> {

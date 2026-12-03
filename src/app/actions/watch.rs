@@ -42,6 +42,7 @@ pub struct Watch {
     behind: bool,
     repin: bool,
     left: bool,
+    unchecked: bool,
 }
 
 enum Verdict {
@@ -87,6 +88,7 @@ fn verdict(
         }
         PrState::Open
             if busy
+                || (watch.unchecked && checks.is_empty())
                 || pr.checks == CheckState::Pending
                 || has(CheckConclusion::Pending)
                 || checks.iter().any(|check| {
@@ -236,6 +238,7 @@ impl App {
             behind: false,
             repin: false,
             left: false,
+            unchecked: false,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -328,6 +331,16 @@ impl App {
         let Some(column) = self.prs.tab(tab) else {
             return;
         };
+        for watch in self.watches.iter_mut().filter(|watch| watch.tab == tab) {
+            let key = watch.target.key();
+            if column
+                .all()
+                .iter()
+                .any(|pr| pr.key() == key && !pr.checks_detail.is_empty())
+            {
+                watch.unchecked = false;
+            }
+        }
         for watch in self
             .watches
             .iter_mut()
@@ -339,6 +352,7 @@ impl App {
             }) {
                 watch.target.head_oid.clone_from(&pr.head_oid);
                 watch.repin = false;
+                watch.unchecked = true;
             }
         }
     }
