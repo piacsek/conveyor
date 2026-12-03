@@ -37,6 +37,7 @@ pub struct Build {
     pub title: String,
     pub actor: String,
     pub url: String,
+    pub created_at: Option<SystemTime>,
     pub started_at: Option<SystemTime>,
     pub finished_at: Option<SystemTime>,
     pub pr_number: Option<u64>,
@@ -106,6 +107,10 @@ pub fn parse_run(run: &serde_json::Value) -> Option<Build> {
             .unwrap_or_default()
             .to_string(),
         url: text(run, "html_url"),
+        created_at: run
+            .get("created_at")
+            .and_then(|v| v.as_str())
+            .and_then(parse_timestamp),
         started_at: run
             .get("run_started_at")
             .and_then(|v| v.as_str())

@@ -7,7 +7,6 @@ pub const FOLLOW_UP: Duration = Duration::from_secs(10);
 use ratatui::crossterm::event::KeyEvent;
 
 use crate::config::Config;
-use crate::model::deployed::Deployment;
 use crate::model::jobs::Job;
 use crate::model::prs::BranchUpdate;
 
@@ -209,10 +208,6 @@ impl App {
             pending_g: false,
             last_open: None,
         }
-    }
-
-    pub fn behind_main(&self, row: &Deployment) -> Option<usize> {
-        self.context().behind_main(row)
     }
 
     pub fn deploy_configured(&self) -> bool {

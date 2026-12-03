@@ -11,6 +11,7 @@
    "actor": {
     "login": "merge-bot"
    },
+   "created_at": "ago:95",
    "run_started_at": "ago:95",
    "updated_at": "ago:95"
   },
@@ -25,6 +26,7 @@
    "actor": {
     "login": "merge-bot"
    },
+   "created_at": "ago:3600",
    "run_started_at": "ago:3600",
    "updated_at": "ago:2503"
   },
@@ -39,6 +41,7 @@
    "actor": {
     "login": "merge-bot"
    },
+   "created_at": "ago:7200",
    "run_started_at": "ago:7200",
    "updated_at": "ago:6198"
   },
@@ -53,6 +56,7 @@
    "actor": {
     "login": "merge-bot"
    },
+   "created_at": "ago:90000",
    "run_started_at": "ago:90000",
    "updated_at": "ago:89070"
   }

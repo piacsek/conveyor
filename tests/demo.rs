@@ -217,6 +217,19 @@ fn the_demo_main_builds_are_four_runs_newest_first_with_their_pull_requests() {
 }
 
 #[test]
+fn every_demo_main_build_says_when_it_was_created() {
+    let config = demo::config(Config::default());
+    let mut source = BuildsSource::new(config.repo[0].clone());
+
+    let builds = source.fetch(&Demo, SystemTime::now()).unwrap();
+
+    assert!(builds[0].created_at.is_some());
+    assert!(builds[1].created_at.is_some());
+    assert!(builds[2].created_at.is_some());
+    assert!(builds[3].created_at.is_some());
+}
+
+#[test]
 fn the_demo_main_builds_of_acme_infra_name_their_own_pull_requests() {
     let config = demo::config(Config::default());
     let mut source = BuildsSource::new(config.repo[1].clone());
