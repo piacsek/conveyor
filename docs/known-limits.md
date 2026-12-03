@@ -93,3 +93,6 @@ still report one as must when it shows new impact.
   UTC offset last year still asks GitHub for the first hours of January until 2 February
   (`src/sources/AGENTS.md`, "Merge queue health keeps ended UTC months on disk";
   `plans/phase-94-health-cache.md`).
+- **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
+  leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
+  `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).

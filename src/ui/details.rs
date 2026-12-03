@@ -247,6 +247,9 @@ fn deployed_details(row: &Deployment, now: SystemTime) -> Vec<Line<'static>> {
             Style::default().fg(Color::Red),
         )));
     }
+    if let Some(login) = super::rows::login_again(row) {
+        lines.push(Line::from(login));
+    }
     if !row.target.is_empty() {
         lines.push(Line::from(Span::styled(row.target.clone(), dim())));
     }

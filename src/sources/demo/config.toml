@@ -33,7 +33,7 @@ deployment = "api"
 
 [[repo.deploy.env]]
 name = "uat"
-context = "ctx-uat"
+context = "teleport.acme.example-uat"
 namespace = "api"
 deployment = "api"
 

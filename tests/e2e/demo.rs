@@ -26,7 +26,10 @@ fn the_demo_fills_all_four_columns_with_no_gh_no_kubectl_and_no_config() {
     assert!(screen.contains("🔁 Retry webhook"), "{screen}");
     assert!(screen.contains("Speed up CI with a warm cache"), "{screen}");
     assert!(screen.contains("carol"), "{screen}");
-    assert!(screen.contains("Active profile expired"), "{screen}");
+    assert!(
+        screen.contains("logged out? tsh kube login uat"),
+        "{screen}"
+    );
 }
 
 #[test]

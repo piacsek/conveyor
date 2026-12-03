@@ -317,14 +317,15 @@ fn the_demo_prod_runs_an_older_build() {
 }
 
 #[test]
-fn the_demo_uat_cannot_be_read() {
+fn the_demo_uat_times_out_on_teleport_and_says_how_to_log_in_again() {
     let deployed = demo_deployed();
 
     assert_eq!(deployed.rows[3].env, "uat");
     assert_eq!(
         deployed.rows[3].error.as_ref().map(|err| err.message()),
-        Some("ERROR: Active profile expired.")
+        Some("kubectl did not answer within 15s")
     );
+    assert_eq!(deployed.rows[3].teleport_cluster.as_deref(), Some("uat"));
 }
 
 #[test]
