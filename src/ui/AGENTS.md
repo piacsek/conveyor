@@ -169,14 +169,21 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   periods before it dropped behind `… │ ` and the rest cut with `…` when the six do not fit),
   then the reading. Loading is harbour's patch
   (`█▓▒` in the accent over dim `░`, one cell per 250 ms tick) above `reading pull requests…
-  N/M` (`waiting for GitHub's rate limit… N/M` while a page waits out the limit); a failure is red `could not read: <reason>`, wrapped. A reading draws the y ticks (the
-  top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even), one red eighth-block bar per step
+  N/M` (`waiting for GitHub's rate limit… N/M` while a page waits out the limit); a failure is red `could not read: <reason>`, wrapped. A reading draws a title
+  (`kicked pull requests per <step>`, or `kick rate per <step> (%)` after `t`, the step in words
+  from `step_words`: `hour`, `3 hours`, `day`, `2 days`, `week`, cut with `…`; it takes a chart row
+  and is left out before the last one, #158), the y ticks (the
+  top a round 1, 2, 4, 6 or 8 × 10ⁿ, its half when even; in rate mode of whole percents), one
+  eighth-block bar per step in `KICKED` red, its kicks or, in rate mode, its kicked ÷ queued
+  (`Bar::value`; none for a bar that queued nothing)
   (a slot of `plot / bars` cells, one left blank between bars when a slot has two or more),
   the axis with an accent `▲` under the selected bar, the date labels (4 or 5 for today, the
   week and the month; each month's 1st for the quarter; `Jan` `Apr` `Jul` `Oct` for a year, each
   at the start of the bar holding it), a blank line, the
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
-  day, `Jan 15–Jan 21` for a bar over several days), and the totals as a tree: `queued`, then
+  day, `Jan 15–Jan 21` for a bar over several days, then its value in the mode shown, `· 2 kicked`
+  or `· 67% kicked`, `· – kicked` with none queued, from the same `totals` as the tree), and the
+  totals as a tree, the `kicked` row in `KICKED` red: `queued`, then
   `├ merged`, `├ kicked`, `removed otherwise` and, when not 0, `still queued`, the last drawn
   with `└`, counts and percentages of `queued`
   (`Totals::percent`, `–` with none queued) right-aligned in their columns, the labels cut with

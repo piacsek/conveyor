@@ -59,4 +59,21 @@ Decided by the builder:
 
 ## Outcome
 
+- The popup draws `kicked pull requests per <step>` above the chart; `t` switches to
+  `kick rate per <step> (%)`, whose bars and ticks are each bar's kicked over its queued
+  (`Bar::value`, `adds_at` and `kicks_at` bucketed per bar).
+- A selected bar's value follows the scope line (`· 19 kicked`, `· 67% kicked`, `· – kicked`),
+  from the same `totals` as the tree; the tree's `kicked` row is drawn in `KICKED` red.
+- The hint reads `t count/rate`; the popup's keys are not in `ui::help::KEYS`, so the README is
+  unchanged.
+- Tests: `tests/health/rate.rs`; two row counts in `tests/health/insights.rs` moved by the
+  title's line. `docs/queue-health.png` rerendered with a bar selected; `scripts/screenshots.sh`
+  learned a `pause` key so the selection lands after the demo's reading.
+
 ## Hurdles
+
+- `design` Read literally, "the title goes before a chart row does" showed the title only when
+  the room's parity left a spare line, so it came and went with the popup's height; the title now
+  takes a row and goes only before the last one → none
+- `tooling` `scripts/screenshots.sh` sends its keys at once, so `h` landed before the demo's
+  reading and selected nothing; a `pause` key waits a second → code
