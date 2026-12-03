@@ -2,6 +2,7 @@
 mod support;
 
 mod approve;
+mod copy;
 mod failures;
 mod helpers;
 mod jump;
