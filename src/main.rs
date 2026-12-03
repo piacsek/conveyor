@@ -200,6 +200,15 @@ where
         let result = checkouts_gh.checkout(&target.repo, target.number, dir.as_deref());
         Input::CheckedOut(target, result)
     });
+    let states_gh = gh();
+    let states = worker::spawn(tx.clone(), move |(repo, number): (String, u64)| {
+        let result = states_gh.pr_state(&repo, number);
+        Input::PrState {
+            repo,
+            number,
+            result,
+        }
+    });
     let syncs = worker::spawn(tx.clone(), move |target: SyncTarget| {
         let result = argocd.sync(&target.app);
         Input::Synced(target, result)
@@ -275,6 +284,9 @@ where
             }
             Request::Health(key) => {
                 let _ = health.send(key);
+            }
+            Request::PrState { repo, number } => {
+                let _ = states.send((repo, number));
             }
         },
     );

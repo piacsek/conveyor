@@ -1,0 +1,94 @@
+use conveyor::app::{Input, Request};
+use conveyor::model::prs::PrState;
+use conveyor::sources::failure::Failure;
+
+use crate::helpers::{footer, still_watching, tall, watchable, watched};
+use crate::support::prs;
+
+#[test]
+fn a_watched_pull_request_that_leaves_its_tab_has_its_state_read_once() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        prs(vec![watchable(4830, "Other")]),
+    ])
+    .unwrap();
+
+    let asked: Vec<&Request> = h
+        .requests
+        .iter()
+        .filter(|request| matches!(request, Request::PrState { .. }))
+        .collect();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0],
+        &Request::PrState {
+            repo: "acme/webapp".to_string(),
+            number: 4821,
+        }
+    );
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn a_watched_pull_request_that_left_its_tab_merged_ends_as_merged() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        state(Ok(PrState::Merged)),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+    assert!(!h.screen().contains("failed"), "{}", h.screen());
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn a_watched_pull_request_that_left_its_tab_closed_ends_as_left() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        state(Ok(PrState::Closed)),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it left My PRs"),
+        "{}",
+        footer(&h)
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn a_state_read_that_fails_ends_the_watch_as_left() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![watchable(4830, "Other")]),
+        state(Err("gh: HTTP 502".to_string().into())),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it left My PRs"),
+        "{}",
+        footer(&h)
+    );
+}
+
+fn state(result: Result<PrState, Failure>) -> std::io::Result<Input> {
+    Ok(Input::PrState {
+        repo: "acme/webapp".to_string(),
+        number: 4821,
+        result,
+    })
+}

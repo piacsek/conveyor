@@ -300,23 +300,6 @@ fn a_closed_pull_request_ends_the_watch() {
 }
 
 #[test]
-fn a_pull_request_that_leaves_my_prs_ends_the_watch() {
-    let mut h = tall();
-    watched(&mut h, watchable(4821, "Retry hooks"));
-
-    h.run(vec![prs(vec![watchable(4830, "Other")])]).unwrap();
-
-    assert!(
-        footer(&h).contains("stopped watching #4821: it left My PRs"),
-        "{}",
-        footer(&h)
-    );
-    h.run(vec![prs(vec![watchable(4821, "Retry hooks")])])
-        .unwrap();
-    assert!(!still_watching(&mut h));
-}
-
-#[test]
 fn a_failed_refresh_keeps_watching() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));

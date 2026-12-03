@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use conveyor::config::{MergeMethod, UpdateMethod};
 use conveyor::model::health::Pull;
-use conveyor::model::prs::{BranchUpdate, StatusChange};
+use conveyor::model::prs::{BranchUpdate, PrState, StatusChange};
 use conveyor::sources::failure::Failure;
 use conveyor::sources::github::{Github, Variable};
 use conveyor::sources::health::{HEALTH_QUERY, Pace, Progress, RateLimit, Search, fetch_health};
@@ -148,6 +148,10 @@ impl Github for Searches {
 
     fn checkout(&self, _: &str, _: u64, _: Option<&Path>) -> Result<(), Failure> {
         Err("no checkout".to_string().into())
+    }
+
+    fn pr_state(&self, _: &str, _: u64) -> Result<PrState, Failure> {
+        Err("no state".to_string().into())
     }
 }
 

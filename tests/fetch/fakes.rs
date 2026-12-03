@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::io;
 
 use conveyor::config::{MergeMethod, UpdateMethod};
-use conveyor::model::prs::{BranchUpdate, StatusChange};
+use conveyor::model::prs::{BranchUpdate, PrState, StatusChange};
 use conveyor::sources::failure::Failure;
 use conveyor::sources::github::{Github, Variable};
 
@@ -148,6 +148,10 @@ impl Github for FakeGithub {
             .borrow_mut()
             .push((format!("CHECKOUT {repo} {number}"), Vec::new()));
         Ok(())
+    }
+
+    fn pr_state(&self, _: &str, _: u64) -> Result<PrState, Failure> {
+        Err("no state".to_string().into())
     }
 }
 

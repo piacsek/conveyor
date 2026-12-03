@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::Value;
 
 use crate::config::{Config, DeployEnv, MergeMethod, UpdateMethod};
-use crate::model::prs::{BranchUpdate, StatusChange};
+use crate::model::prs::{BranchUpdate, PrState, StatusChange};
 use crate::sources::argocd::Argocd;
 use crate::sources::failure::Failure;
 use crate::sources::fetch::{PRS_QUERY, QUEUE_QUERY};
@@ -219,6 +219,10 @@ impl Github for Demo {
 
     fn checkout(&self, _: &str, _: u64, _: Option<&Path>) -> Result<(), Failure> {
         Err(nothing_changed())
+    }
+
+    fn pr_state(&self, _: &str, _: u64) -> Result<PrState, Failure> {
+        Ok(PrState::Open)
     }
 }
 

@@ -41,6 +41,7 @@ pub struct Watch {
     wrote: bool,
     behind: bool,
     repin: bool,
+    left: bool,
 }
 
 enum Verdict {
@@ -55,6 +56,7 @@ enum Verdict {
     End(String, bool),
     Merged,
     Update,
+    Left,
 }
 
 fn verdict(
@@ -65,7 +67,7 @@ fn verdict(
     update: UpdateMethod,
 ) -> Verdict {
     let Some(pr) = pr else {
-        return Verdict::End("it left My PRs".to_string(), false);
+        return Verdict::Left;
     };
     let checks = &pr.checks_detail;
     let has = |conclusion| checks.iter().any(|check| check.conclusion == conclusion);
@@ -233,6 +235,7 @@ impl App {
             wrote: false,
             behind: false,
             repin: false,
+            left: false,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -298,6 +301,12 @@ impl App {
             })
             .collect();
         for (key, verdict) in verdicts {
+            if !matches!(verdict, Verdict::Left) {
+                self.watches
+                    .iter_mut()
+                    .filter(|watch| watch.target.key() == key)
+                    .for_each(|watch| watch.left = false);
+            }
             match verdict {
                 Verdict::Wait => {}
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
@@ -310,6 +319,7 @@ impl App {
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
                 Verdict::Merged => self.watch_merged(key),
                 Verdict::Update => self.watch_update(key),
+                Verdict::Left => self.watch_left(key),
             }
         }
     }
@@ -427,6 +437,41 @@ impl App {
             head_oid: target.head_oid,
             method: UpdateMethod::Merge,
         }));
+    }
+
+    fn watch_left(&mut self, key: u64) {
+        if let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key && !watch.left)
+        {
+            watch.left = true;
+            self.outbox.push(Request::PrState {
+                repo: watch.target.repo.clone(),
+                number: watch.target.number,
+            });
+        }
+    }
+
+    pub(in crate::app) fn receive_pr_state(
+        &mut self,
+        repo: &str,
+        number: u64,
+        result: &Result<PrState, crate::sources::failure::Failure>,
+    ) {
+        let key = pull_key(repo, number);
+        if !self
+            .watches
+            .iter()
+            .any(|watch| watch.target.key() == key && watch.left)
+        {
+            return;
+        }
+        if matches!(result, Ok(PrState::Merged)) {
+            self.watch_merged(key);
+        } else {
+            self.end_watch(key, "it left My PRs", false);
+        }
     }
 
     fn watch_merged(&mut self, key: u64) {
