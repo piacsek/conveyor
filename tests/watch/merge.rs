@@ -58,13 +58,18 @@ fn the_watch_confirm_says_it_merges_once_the_checks_pass() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("It merges once its checks pass, and reruns failing"),
+        screen.contains("It merges once its checks pass and reruns failing checks"),
         "{screen}"
     );
     assert!(
-        screen.contains("│ checks or updates a behind branch up to 5 times."),
+        screen.contains("│ up to 5 times. On a base without a merge queue it also"),
         "{screen}"
     );
+    assert!(
+        screen.contains("│ updates a behind branch, which spends a retry."),
+        "{screen}"
+    );
+    assert!(screen.contains("without a merge queue"), "{screen}");
 }
 
 #[test]
@@ -83,6 +88,7 @@ fn with_rebase_updates_the_watch_confirm_says_it_stops_on_a_behind_branch() {
     let screen = h.screen();
     assert!(!screen.contains("updates a behind"), "{screen}");
     assert!(screen.contains("stops"), "{screen}");
+    assert!(screen.contains("without a merge queue"), "{screen}");
 }
 
 #[test]
@@ -100,13 +106,14 @@ fn with_no_retries_the_watch_confirm_says_nothing_is_rerun() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("It merges once its checks pass; it neither reruns"),
+        screen.contains("It merges once its checks pass; failing checks are not"),
         "{screen}"
     );
     assert!(
-        screen.contains("│ failing checks nor updates a behind branch."),
+        screen.contains("│ rerun. On a base without a merge queue it stops if its"),
         "{screen}"
     );
+    assert!(screen.contains("without a merge queue"), "{screen}");
 }
 
 #[test]
@@ -343,13 +350,14 @@ fn with_one_retry_the_watch_confirm_says_once() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("It merges once its checks pass, and reruns failing"),
+        screen.contains("It merges once its checks pass and reruns failing checks"),
         "{screen}"
     );
     assert!(
-        screen.contains("│ checks or updates a behind branch once."),
+        screen.contains("│ once. On a base without a merge queue it also updates a"),
         "{screen}"
     );
+    assert!(screen.contains("without a merge queue"), "{screen}");
 }
 
 #[test]

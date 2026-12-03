@@ -54,22 +54,21 @@ fn warning(pending: &Pending, retries: u32, update: UpdateMethod) -> Option<Stri
         {
             Some("The merge groups behind it are rebuilt and their checks restart.".to_string())
         }
-        Pending::Watch(_) if update == UpdateMethod::Rebase => Some(match retries {
-            0 => "It merges once its checks pass; failing checks are not rerun, and it stops if its branch falls behind.".to_string(),
-            1 => "It merges once its checks pass and reruns failing checks once; it stops if its branch falls behind.".to_string(),
-            _ => format!("It merges once its checks pass and reruns failing checks up to {retries} times; it stops if its branch falls behind."),
-        }),
-        Pending::Watch(_) if retries == 0 => Some(
-            "It merges once its checks pass; it neither reruns failing checks nor updates a behind branch."
-                .to_string(),
-        ),
-        Pending::Watch(_) if retries == 1 => Some(
-            "It merges once its checks pass, and reruns failing checks or updates a behind branch once."
-                .to_string(),
-        ),
-        Pending::Watch(_) => Some(format!(
-            "It merges once its checks pass, and reruns failing checks or updates a behind branch up to {retries} times."
-        )),
+        Pending::Watch(_) => {
+            let reruns = match retries {
+                0 => "It merges once its checks pass; failing checks are not rerun.".to_string(),
+                1 => "It merges once its checks pass and reruns failing checks once.".to_string(),
+                _ => format!(
+                    "It merges once its checks pass and reruns failing checks up to {retries} times."
+                ),
+            };
+            let behind = if update == UpdateMethod::Rebase || retries == 0 {
+                "On a base without a merge queue it stops if its branch falls behind."
+            } else {
+                "On a base without a merge queue it also updates a behind branch, which spends a retry."
+            };
+            Some(format!("{reruns} {behind}"))
+        }
         _ => None,
     }
 }
