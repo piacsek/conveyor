@@ -92,7 +92,30 @@ fn an_environment_older_than_the_loaded_builds_has_nothing_to_copy() {
 }
 
 #[test]
-fn a_build_that_names_its_pull_request_only_in_its_title_links_it_with_its_actor() {
+fn before_main_builds_has_loaded_the_offer_says_it_is_still_loading() {
+    let mut h = tall();
+
+    h.run(vec![
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+        deployed(vec![deployment("uat", 28, None)]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('c')),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen()
+            .contains("c  copy missing · Main builds is still loading"),
+        "{}",
+        h.screen()
+    );
+    assert!(h.opener.copied().is_empty(), "{:?}", h.opener.copied());
+}
+
+#[test]
+fn a_build_that_names_its_pull_request_only_in_its_title_links_it_once_with_its_actor() {
     let mut h = tall();
     let mut squashed = build(29, BuildStatus::Success, None);
     squashed.title = "Fix the date picker on Safari (#409)".to_string();
@@ -108,7 +131,7 @@ fn a_build_that_names_its_pull_request_only_in_its_title_links_it_with_its_actor
         h.opener.copied(),
         vec![
             "uat is 1 merge behind main (2h):\n\
-             - [#409 Fix the date picker on Safari (#409)](https://github.com/acme/webapp/pull/409) (bot)\n"
+             - [#409 Fix the date picker on Safari](https://github.com/acme/webapp/pull/409) (bot)\n"
                 .to_string()
         ]
     );

@@ -344,7 +344,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   sha (`Context::behind_main`), one line per sha, newest first, as Markdown through
   `Opener::copy`; the header's age is `Context::missing_since`, left out when unknown, so the
   age has one source. Authors are bare names, so a paste never pings. Dim with `<env> is at
-  main, nothing to copy` or `<env>'s build is not in Main builds`.
+  main, nothing to copy`, `<env>'s build is not in Main builds`, or `Main builds is still
+  loading` while that column holds no build.
 - **`f` reruns failed jobs.** It reruns failed jobs with
   `gh run rerun <run> --failed -R <repo>`: in Main builds the selected run, only when it is the
   newest main build (highest `run_number`) and has settled as a failure or a cancellation.

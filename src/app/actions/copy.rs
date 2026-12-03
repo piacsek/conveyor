@@ -45,6 +45,9 @@ impl Missing {
 pub(in crate::app) fn copy_offer(row: &Deployment, context: &Context) -> Offer {
     let env = &row.env;
     let choice = match context.behind_main(row) {
+        None if context.deploy_builds().column.all().is_empty() => {
+            Err("Main builds is still loading".to_string())
+        }
         None => Err(format!("{env}'s build is not in Main builds")),
         Some(0) => Err(format!("{env} is at main, nothing to copy")),
         Some(behind) => {
@@ -70,7 +73,9 @@ fn line(build: &Build, repo: Option<&str>) -> String {
             format!("- [#{number} {}]({url}) ({})", pull.title, pull.author)
         }
         (Some((number, url)), None) => {
-            format!("- [#{number} {}]({url}) ({})", build.title, build.actor)
+            let suffix = format!(" (#{number})");
+            let title = build.title.strip_suffix(&suffix).unwrap_or(&build.title);
+            format!("- [#{number} {title}]({url}) ({})", build.actor)
         }
         (None, _) => format!(
             "- {} ({})",
