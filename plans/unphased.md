@@ -129,3 +129,23 @@ from their fragment.
 
   Why: GitHub asks a client to keep waiting longer after a limit, and a new reading that started
   over at four calls and a one-minute wait sent four limited calls per period switch.
+
+- A Deployed card says how to log back in when a cluster's Teleport connection drops (#203,
+  fragment `fix-203-teleport-login-hint.md`, `kind: fix`): a row whose Deployment call timed
+  out, on a context whose kubeconfig user runs `tsh kube credentials --kube-cluster=<name>`,
+  adds `log in again: tsh kube login <name>` to its card and the details pane. The kubeconfig
+  is read with one `kubectl config view -o json` per fetch of a deploy, and only when one of its
+  Deployment calls timed out, so a healthy refresh costs no extra call. The states:
+
+  | Deployment call | The context's kubeconfig user | Card and details | Test in `tests/fetch/teleport.rs` |
+  | --- | --- | --- | --- |
+  | timed out | `exec.command` named `tsh`, args `kube credentials … --kube-cluster=<name>` | the timeout, then `log in again: tsh kube login <name>` | `a_timed_out_row_on_a_tsh_context_says_how_to_log_in_again` |
+  | timed out | another exec (`aws`, `gke-gcloud-auth-plugin`), or `tsh` without `kube credentials` or `--kube-cluster=` | the timeout only, as today | `a_timed_out_row_on_another_exec_reads_as_today` |
+  | timed out | no exec (a token or a client certificate), or no such context or user | the timeout only, as today | `a_timed_out_row_without_an_exec_reads_as_today` |
+  | timed out | the kubeconfig unreadable (`config view` fails, times out or is not JSON) | the timeout only, as today | `a_timed_out_row_with_an_unreadable_kubeconfig_reads_as_today` |
+  | another failure (an exit, a missing kubectl) | any | as today; the kubeconfig is not read | `another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig` |
+  | answered | any | as today; the kubeconfig is not read | `a_deploy_with_no_timeout_reads_no_kubeconfig` |
+
+  The card and the details pane are drawn in `tests/deployed.rs`, `kubectl config view` through a
+  shim in `tests/kube.rs`. The demo's `uat` now times out on a `tsh` context, and
+  `docs/details.png` is shot 35 rows tall instead of 26 so the Deployed column reaches it.

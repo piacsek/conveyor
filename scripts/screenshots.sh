@@ -65,7 +65,7 @@ shoot() {
 
 mkdir -p "$home/.config/conveyor"
 printf '[ui]\nicons = "nerd"\n' >"$home/.config/conveyor/config.toml"
-shoot details 160 26 "j S w y d"
+shoot details 160 35 "j S w y d"
 echo "wrote $out/details.png"
 shoot help 160 26 "?"
 echo "wrote $out/help.png"

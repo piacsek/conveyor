@@ -469,6 +469,54 @@ fn d_paints_a_lost_available_condition_red_only_when_nothing_serves() {
 }
 
 #[test]
+fn a_timed_out_card_on_a_teleport_context_says_how_to_log_in_again() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![timed_out_on("qa")]),
+    ])
+    .unwrap();
+
+    let col = column(&h.screen(), 3);
+    assert!(col[1].contains("✗ uat"), "{}", h.screen());
+    assert!(
+        col[2].contains("kubectl did not answer within 15s"),
+        "{}",
+        h.screen()
+    );
+    assert!(
+        col[3].contains("log in again: tsh kube login qa"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn d_says_how_to_log_in_again_under_a_timeout_on_a_teleport_context() {
+    let mut h = Harness::with_size(160, 30);
+
+    h.run(vec![
+        deployed(vec![timed_out_on("qa")]),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("│kubectl did not answer within 15s"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("│log in again: tsh kube login qa"),
+        "{screen}"
+    );
+}
+
+#[test]
 fn d_says_why_the_pods_were_not_read() {
     let mut h = Harness::with_size(160, 30);
     let mut staging = deployment("staging", 26, Some((4840, "bob", "Speed up CI")));
@@ -592,4 +640,15 @@ fn condition_row(screen: &str, text: &str) -> u16 {
             .position(|line| line.starts_with(&format!("│{text}")))
             .unwrap_or_else(|| panic!("no `{text}` line: {screen}")),
     )
+}
+
+fn timed_out_on(cluster: &str) -> conveyor::model::deployed::Deployment {
+    let mut row = deployment("uat", 0, None);
+    row.sha = None;
+    row.image = None;
+    row.error = Some(conveyor::sources::failure::Failure::timed_out(
+        "kubectl did not answer within 15s".to_string(),
+    ));
+    row.teleport_cluster = Some(cluster.to_string());
+    row
 }

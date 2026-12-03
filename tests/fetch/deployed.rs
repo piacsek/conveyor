@@ -313,6 +313,10 @@ impl conveyor::sources::kube::Kube for OverlappingKube {
     ) -> Result<String, conveyor::sources::failure::Failure> {
         Ok(r#"{"items":[]}"#.to_string())
     }
+
+    fn kubeconfig(&self) -> Result<String, conveyor::sources::failure::Failure> {
+        Err("no kubeconfig".to_string().into())
+    }
 }
 
 struct PanickingKube;
@@ -334,5 +338,9 @@ impl conveyor::sources::kube::Kube for PanickingKube {
         _selector: &str,
     ) -> Result<String, conveyor::sources::failure::Failure> {
         Ok(r#"{"items":[]}"#.to_string())
+    }
+
+    fn kubeconfig(&self) -> Result<String, conveyor::sources::failure::Failure> {
+        Err("no kubeconfig".to_string().into())
     }
 }

@@ -20,6 +20,7 @@ pub struct Deployment {
     pub pods: Vec<Pod>,
     pub pods_error: Option<Failure>,
     pub argocd_app: Option<String>,
+    pub teleport_cluster: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

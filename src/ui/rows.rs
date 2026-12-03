@@ -337,6 +337,12 @@ pub(crate) fn deployed_row(
             dim().fg(Color::Red),
         )]);
     }
+    if let Some(login) = login_again(row) {
+        below.push(vec![Span::raw(truncate(
+            &login,
+            width.saturating_sub(INDENT),
+        ))]);
+    }
     if let Some((reason, color)) = health_reason(&row.health) {
         below.push(vec![Span::styled(
             truncate(reason, width.saturating_sub(INDENT)),
@@ -367,6 +373,12 @@ pub(crate) fn deployed_row(
         below.push(meta(&["unknown".to_string()], width));
     }
     card(selected, glyph, icons, row.env.clone(), right, below, width)
+}
+
+pub(crate) fn login_again(row: &Deployment) -> Option<String> {
+    row.teleport_cluster
+        .as_ref()
+        .map(|cluster| format!("log in again: tsh kube login {cluster}"))
 }
 
 fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> String {
