@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::{
-    App, CheckoutTarget, HealthKey, Input, K9sTarget, MergeTarget, Request, Rows, Stage,
-    StatusTarget, SyncTarget, UpdateTarget, run,
+    App, CheckoutTarget, CompareAsk, HealthKey, Input, K9sTarget, MergeTarget, Request, Rows,
+    Stage, StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::config::{Config, MergeMethod, UpdateMethod};
 use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
-use conveyor::model::deployed::{Condition, Deployed, Deployment, Waiting};
+use conveyor::model::deployed::{Comparison, Condition, Deployed, Deployment, Waiting};
 use conveyor::model::health::{Event, EventKind, Period};
 use conveyor::model::jobs::Job;
 use conveyor::model::prs::{CheckState, PullRequest, StatusChange};
@@ -454,6 +454,33 @@ pub fn sync_target(env: &str, app: &str, behind: usize) -> SyncTarget {
         target: String::new(),
         app: app.to_string(),
         behind,
+    }
+}
+
+pub fn compare_ask(base_seed: u64, oldest_seed: u64) -> CompareAsk {
+    CompareAsk {
+        tab: 0,
+        repo: "acme/webapp".to_string(),
+        base: format!("{base_seed:040x}"),
+        oldest: format!("{oldest_seed:040x}"),
+    }
+}
+
+pub fn compared(
+    base_seed: u64,
+    oldest_seed: u64,
+    result: Result<Comparison, &str>,
+) -> io::Result<Input> {
+    Ok(Input::Compared(
+        compare_ask(base_seed, oldest_seed),
+        result.map_err(|err| err.to_string().into()),
+    ))
+}
+
+pub fn behind_by(by: usize, secs_ago: u64) -> Comparison {
+    Comparison::Behind {
+        by,
+        since: Some(UNIX_EPOCH + Duration::from_secs(NOW - secs_ago)),
     }
 }
 

@@ -1,13 +1,14 @@
+use std::collections::HashMap;
 use std::time::SystemTime;
 
 use crate::config::{Config, Repo};
 use crate::model::builds::{Build, Builds};
-use crate::model::deployed::{Deployed, Deployment};
+use crate::model::deployed::{Comparison, Deployed, Deployment};
 use crate::model::prs::PullRequest;
 use crate::model::queue::Queue;
 use crate::sources::failure::Failure;
 
-use super::{App, Listing, Menu, Watch};
+use super::{App, CompareKey, Compared, Listing, Menu, Watch};
 
 mod builds;
 mod deployed;
@@ -88,20 +89,23 @@ pub struct Context<'a> {
     pub merge_landing: &'a [(u64, usize, bool)],
     pub watches: &'a [Watch],
     pub deploy: Option<&'a Repo>,
+    pub compares: &'a HashMap<CompareKey, Compared>,
 }
 
 impl<'a> Context<'a> {
-    pub fn deploy_builds(&self) -> &'a BuildsTab {
-        let tab = self
-            .deploy
+    pub fn builds_tab(&self) -> usize {
+        self.deploy
             .and_then(|deploy| {
                 self.config
                     .repo
                     .iter()
                     .position(|repo| std::ptr::eq(repo, deploy))
             })
-            .unwrap_or(0);
-        self.builds.tab(tab)
+            .unwrap_or(0)
+    }
+
+    pub fn deploy_builds(&self) -> &'a BuildsTab {
+        self.builds.tab(self.builds_tab())
     }
 
     pub fn main_build(&self, sha: &str) -> Option<&Build> {
@@ -122,21 +126,53 @@ impl<'a> Context<'a> {
             .any(|(landing, _, _)| *landing == key)
     }
 
-    pub fn behind_main(&self, row: &Deployment) -> Option<usize> {
-        let sha = row.sha.as_ref()?;
+    pub fn position(&self, sha: &str) -> Option<usize> {
         self.deploy_builds()
             .column
             .all()
             .iter()
-            .position(|build| &build.sha == sha)
+            .position(|build| build.sha == sha)
     }
 
-    pub fn missing_since(&self, behind: usize) -> Option<SystemTime> {
-        self.deploy_builds()
-            .column
-            .all()
-            .get(behind.checked_sub(1)?)?
-            .created_at
+    pub fn listed_behind(&self, row: &Deployment) -> Option<usize> {
+        self.position(row.sha.as_ref()?)
+    }
+
+    pub fn behind_main(&self, row: &Deployment) -> Option<usize> {
+        self.listed_behind(row)
+            .or_else(|| self.compared(row).map(|(behind, _)| behind))
+    }
+
+    pub fn missing_since(&self, row: &Deployment) -> Option<SystemTime> {
+        match self.listed_behind(row) {
+            Some(behind) => {
+                self.deploy_builds()
+                    .column
+                    .all()
+                    .get(behind.checked_sub(1)?)?
+                    .created_at
+            }
+            None => self.compared(row)?.1,
+        }
+    }
+
+    fn compared(&self, row: &Deployment) -> Option<(usize, Option<SystemTime>)> {
+        let answer = self
+            .compares
+            .get(&self.compare_key(row)?)?
+            .answer
+            .as_ref()?;
+        match answer.comparison {
+            Comparison::Behind { by, since } => Some((self.position(&answer.anchor)? + by, since)),
+            Comparison::Newer | Comparison::OffBranch => None,
+        }
+    }
+
+    pub fn compare_key(&self, row: &Deployment) -> Option<CompareKey> {
+        if self.listed_behind(row).is_some() || self.deploy_builds().column.all().is_empty() {
+            return None;
+        }
+        Some((self.builds_tab(), row.sha.clone()?))
     }
 
     pub fn deploy_repo(&self) -> Option<String> {
@@ -226,16 +262,17 @@ impl App {
     }
 
     pub fn context(&self) -> Context<'_> {
+        self.context_in(self.deployed.active_tab())
+    }
+
+    pub(super) fn context_in(&self, tab: usize) -> Context<'_> {
         Context {
             config: &self.config,
             builds: &self.builds,
             merge_landing: &self.merge_landing,
             watches: &self.watches,
-            deploy: self
-                .config
-                .deploys()
-                .nth(self.deployed.active_tab())
-                .map(|(repo, _)| repo),
+            deploy: self.config.deploys().nth(tab).map(|(repo, _)| repo),
+            compares: &self.compares,
         }
     }
 
@@ -265,6 +302,10 @@ impl App {
                 if stage == Stage::Prs {
                     self.judge_watches(tab);
                 }
+                if stage == Stage::Deployed {
+                    self.forget_failed_compares(tab);
+                }
+                self.ask_compares();
             }
             Ok(_) => {}
             Err(failure) => {

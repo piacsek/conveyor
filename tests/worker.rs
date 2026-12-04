@@ -11,7 +11,9 @@ use conveyor::worker;
 mod support;
 
 use ratatui::crossterm::event::KeyCode;
-use support::{Harness, checkout_target, key, merge_target, pr, prs, status_target, update_target};
+use support::{
+    Harness, checkout_target, compare_ask, key, merge_target, pr, prs, status_target, update_target,
+};
 
 #[test]
 fn a_request_comes_back_as_the_input_the_work_built() {
@@ -133,6 +135,32 @@ fn a_crashed_state_read_fails_that_pull_request_and_the_next_read_runs() {
             number: 2,
             result: Ok(PrState::Open),
         }
+    );
+}
+
+#[test]
+fn a_crashed_compare_fails_that_environment_and_the_next_compare_runs() {
+    let (inputs_tx, inputs) = mpsc::channel();
+    let requests = worker::spawn(inputs_tx, |ask: conveyor::app::CompareAsk| {
+        if ask.base == compare_ask(7, 30).base {
+            panic!("boom");
+        }
+        Input::Compared(ask, Ok(conveyor::model::deployed::Comparison::OffBranch))
+    });
+
+    requests.send(compare_ask(7, 30)).unwrap();
+    requests.send(compare_ask(8, 30)).unwrap();
+
+    assert_eq!(
+        next(&inputs),
+        Input::Compared(compare_ask(7, 30), Err(crashed("boom")))
+    );
+    assert_eq!(
+        next(&inputs),
+        Input::Compared(
+            compare_ask(8, 30),
+            Ok(conveyor::model::deployed::Comparison::OffBranch)
+        )
     );
 }
 

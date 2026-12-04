@@ -1,11 +1,69 @@
 mod support;
 
-use conveyor::model::deployed::{Health, Pod, Rollout, health, parse_deployment, parse_pods};
+use conveyor::model::deployed::{
+    Comparison, Health, Pod, Rollout, health, parse_compare, parse_deployment, parse_pods,
+};
 use conveyor::model::prs::parse_timestamp;
 use support::condition;
 
 const DEPLOYMENT: &str = include_str!("fixtures/deployment.json");
 const PODS: &str = include_str!("fixtures/pods.json");
+const COMPARE: &str = include_str!("fixtures/compare.json");
+const COMPARE_DIVERGED: &str = include_str!("fixtures/compare-diverged.json");
+
+#[test]
+fn a_sha_on_the_branch_is_behind_by_what_github_counts_since_the_oldest_commit_it_lacks() {
+    let comparison = parse_compare(&serde_json::from_str(COMPARE).unwrap());
+
+    assert_eq!(
+        comparison,
+        Ok(Comparison::Behind {
+            by: 40,
+            since: parse_timestamp("2026-11-17T16:56:52Z"),
+        })
+    );
+}
+
+#[test]
+fn a_sha_that_diverged_from_the_branch_is_off_it() {
+    let comparison = parse_compare(&serde_json::from_str(COMPARE_DIVERGED).unwrap());
+
+    assert_eq!(comparison, Ok(Comparison::OffBranch));
+}
+
+#[test]
+fn a_sha_newer_than_the_build_it_is_compared_with_is_newer_not_off_the_branch() {
+    let comparison = parse_compare(&serde_json::json!({
+        "status": "behind",
+        "ahead_by": 0,
+        "behind_by": 2,
+        "commits": [],
+    }));
+
+    assert_eq!(comparison, Ok(Comparison::Newer));
+}
+
+#[test]
+fn the_sha_at_the_head_of_the_branch_is_behind_by_nothing() {
+    let comparison = parse_compare(&serde_json::json!({
+        "status": "identical",
+        "ahead_by": 0,
+        "behind_by": 0,
+        "commits": [],
+    }));
+
+    assert_eq!(comparison, Ok(Comparison::Behind { by: 0, since: None }));
+}
+
+#[test]
+fn a_comparison_without_a_status_is_an_error() {
+    let comparison = parse_compare(&serde_json::json!({"message": "Not Found"}));
+
+    assert_eq!(
+        comparison,
+        Err("unexpected comparison from GitHub: no status".to_string())
+    );
+}
 
 #[test]
 fn a_deployment_gives_its_image_selector_replica_counts_and_conditions() {
