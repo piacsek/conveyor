@@ -23,6 +23,39 @@ pub struct Deployment {
     pub teleport_cluster: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Comparison {
+    Behind {
+        by: usize,
+        since: Option<SystemTime>,
+    },
+    OffBranch,
+}
+
+pub fn parse_compare(value: &serde_json::Value) -> Result<Comparison, String> {
+    let status = value
+        .get("status")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("unexpected comparison from GitHub: no status")?;
+    match status {
+        "ahead" | "identical" => Ok(Comparison::Behind {
+            by: value
+                .get("ahead_by")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|by| usize::try_from(by).ok())
+                .ok_or("unexpected comparison from GitHub: no ahead_by")?,
+            since: value
+                .pointer("/commits/0/commit/committer/date")
+                .and_then(serde_json::Value::as_str)
+                .and_then(parse_timestamp),
+        }),
+        "behind" | "diverged" => Ok(Comparison::OffBranch),
+        other => Err(format!(
+            "unexpected comparison from GitHub: status `{other}`"
+        )),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Deployed {
     pub system: String,

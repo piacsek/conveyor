@@ -150,7 +150,7 @@
      "spec": {
       "containers": [
        {
-        "image": "ghcr.io/acme/worker:d94a7c31e5f2b8069c4d1ea7f3b5c082d6e9a1b4"
+        "image": "ghcr.io/acme/worker:4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82"
        }
       ]
      }

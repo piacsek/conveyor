@@ -1,13 +1,14 @@
+use std::collections::HashMap;
 use std::time::SystemTime;
 
 use crate::config::{Config, Repo};
 use crate::model::builds::{Build, Builds};
-use crate::model::deployed::{Deployed, Deployment};
+use crate::model::deployed::{Comparison, Deployed, Deployment};
 use crate::model::prs::PullRequest;
 use crate::model::queue::Queue;
 use crate::sources::failure::Failure;
 
-use super::{App, Listing, Menu, Watch};
+use super::{App, CompareAsk, Compared, Listing, Menu, Watch};
 
 mod builds;
 mod deployed;
@@ -88,6 +89,7 @@ pub struct Context<'a> {
     pub merge_landing: &'a [(u64, usize, bool)],
     pub watches: &'a [Watch],
     pub deploy: Option<&'a Repo>,
+    pub compares: &'a HashMap<CompareAsk, Compared>,
 }
 
 impl<'a> Context<'a> {
@@ -122,7 +124,7 @@ impl<'a> Context<'a> {
             .any(|(landing, _, _)| *landing == key)
     }
 
-    pub fn behind_main(&self, row: &Deployment) -> Option<usize> {
+    pub fn listed_behind(&self, row: &Deployment) -> Option<usize> {
         let sha = row.sha.as_ref()?;
         self.deploy_builds()
             .column
@@ -131,12 +133,46 @@ impl<'a> Context<'a> {
             .position(|build| &build.sha == sha)
     }
 
-    pub fn missing_since(&self, behind: usize) -> Option<SystemTime> {
-        self.deploy_builds()
-            .column
-            .all()
-            .get(behind.checked_sub(1)?)?
-            .created_at
+    pub fn behind_main(&self, row: &Deployment) -> Option<usize> {
+        self.listed_behind(row)
+            .or_else(|| match self.compared(row)? {
+                Comparison::Behind { by, .. } => Some(*by),
+                Comparison::OffBranch => None,
+            })
+    }
+
+    pub fn missing_since(&self, row: &Deployment) -> Option<SystemTime> {
+        match self.listed_behind(row) {
+            Some(behind) => {
+                self.deploy_builds()
+                    .column
+                    .all()
+                    .get(behind.checked_sub(1)?)?
+                    .created_at
+            }
+            None => match self.compared(row)? {
+                Comparison::Behind { since, .. } => *since,
+                Comparison::OffBranch => None,
+            },
+        }
+    }
+
+    pub fn compared(&self, row: &Deployment) -> Option<&'a Comparison> {
+        match self.compares.get(&self.compare_ask(row)?)? {
+            Compared::Answered(comparison) => Some(comparison),
+            Compared::Asked | Compared::Failed => None,
+        }
+    }
+
+    pub fn compare_ask(&self, row: &Deployment) -> Option<CompareAsk> {
+        if row.error.is_some() || self.listed_behind(row).is_some() {
+            return None;
+        }
+        Some(CompareAsk {
+            repo: self.deploy_repo()?,
+            base: row.sha.clone()?,
+            head: self.deploy_builds().column.all().first()?.sha.clone(),
+        })
     }
 
     pub fn deploy_repo(&self) -> Option<String> {
@@ -226,16 +262,17 @@ impl App {
     }
 
     pub fn context(&self) -> Context<'_> {
+        self.context_in(self.deployed.active_tab())
+    }
+
+    pub(super) fn context_in(&self, tab: usize) -> Context<'_> {
         Context {
             config: &self.config,
             builds: &self.builds,
             merge_landing: &self.merge_landing,
             watches: &self.watches,
-            deploy: self
-                .config
-                .deploys()
-                .nth(self.deployed.active_tab())
-                .map(|(repo, _)| repo),
+            deploy: self.config.deploys().nth(tab).map(|(repo, _)| repo),
+            compares: &self.compares,
         }
     }
 
@@ -265,6 +302,10 @@ impl App {
                 if stage == Stage::Prs {
                     self.judge_watches(tab);
                 }
+                if stage == Stage::Deployed {
+                    self.forget_failed_compares(tab);
+                }
+                self.ask_compares();
             }
             Ok(_) => {}
             Err(failure) => {

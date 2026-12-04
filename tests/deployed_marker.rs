@@ -2,11 +2,16 @@ mod support;
 
 use std::time::{Duration, UNIX_EPOCH};
 
+use conveyor::app::Request;
 use conveyor::config::Config;
 use conveyor::model::builds::{Build, BuildStatus, parse_run};
+use conveyor::model::deployed::Comparison;
 use conveyor::model::deployed::{Deployment, Rollout};
 use ratatui::crossterm::event::KeyCode;
-use support::{Harness, NOW, build, builds, condition, deployed, deployment, key};
+use support::{
+    Harness, NOW, behind_by, build, builds, compare_ask, compared, condition, deployed, deployment,
+    key,
+};
 
 #[test]
 fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_was_created() {
@@ -17,6 +22,139 @@ fn a_card_behind_main_says_how_long_ago_the_oldest_merge_it_lacks_was_created() 
 
     let staging = card_line(&h.screen(), "staging");
     assert!(staging.ends_with("↓1 · 45m"), "{staging}");
+}
+
+#[test]
+fn a_card_older_than_the_loaded_builds_asks_github_how_far_behind_main_it_is() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+    ])
+    .unwrap();
+
+    assert_eq!(compares(&h), vec![compare_ask(7, 30)]);
+}
+
+#[test]
+fn a_card_github_counts_behind_main_shows_the_count_and_its_age() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        compared(7, 30, Ok(behind_by(50, 3 * 86_400))),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.contains("◐ prod"), "{prod}");
+    assert!(prod.ends_with("↓50 · 3d"), "{prod}");
+}
+
+#[test]
+fn a_card_github_counts_names_its_gap_to_a_listed_card_before_it() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![
+            deployment("staging", 29, None),
+            deployment("prod", 7, None),
+        ]),
+        compared(7, 30, Ok(behind_by(50, 3 * 86_400))),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.ends_with("↓49 staging · ↓50 · 3d"), "{prod}");
+}
+
+#[test]
+fn a_card_on_a_sha_off_main_keeps_the_grey_circle() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("preview", 7, None)]),
+        compared(7, 30, Ok(Comparison::OffBranch)),
+    ])
+    .unwrap();
+
+    let preview = card_line(&h.screen(), "preview");
+    assert!(preview.contains("○ preview"), "{preview}");
+    assert!(!preview.contains('↓'), "{preview}");
+}
+
+#[test]
+fn a_failed_compare_keeps_the_grey_circle_and_is_asked_again_on_the_next_refresh() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        compared(7, 30, Err("HTTP 502")),
+        builds(main_builds()),
+    ])
+    .unwrap();
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.contains("○ prod"), "{prod}");
+    assert_eq!(compares(&h).len(), 1);
+
+    h.run(vec![deployed(vec![deployment("prod", 7, None)])])
+        .unwrap();
+
+    assert_eq!(compares(&h).len(), 2);
+}
+
+#[test]
+fn an_unchanged_environment_is_not_compared_again() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        deployed(vec![deployment("prod", 7, None)]),
+        compared(7, 30, Ok(behind_by(50, 3 * 86_400))),
+        deployed(vec![deployment("prod", 7, None)]),
+        builds(main_builds()),
+    ])
+    .unwrap();
+
+    assert_eq!(compares(&h), vec![compare_ask(7, 30)]);
+}
+
+#[test]
+fn a_new_main_build_compares_the_environment_again() {
+    let mut h = Harness::with_size(160, 20);
+    let mut newer = main_builds();
+    newer.insert(0, build(31, BuildStatus::Success, None));
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        compared(7, 30, Ok(behind_by(50, 3 * 86_400))),
+        builds(newer),
+    ])
+    .unwrap();
+
+    assert_eq!(compares(&h), vec![compare_ask(7, 30), compare_ask(7, 31)]);
+}
+
+#[test]
+fn an_environment_in_the_loaded_builds_or_in_error_is_not_compared() {
+    let mut unreadable = deployment("prod", 7, None);
+    unreadable.error = Some("kubectl did not answer within 15s".to_string().into());
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("staging", 28, None), unreadable]),
+    ])
+    .unwrap();
+
+    assert_eq!(compares(&h), vec![]);
 }
 
 #[test]
@@ -285,6 +423,16 @@ fn main_builds() -> Vec<Build> {
                 _ => UNIX_EPOCH + Duration::from_secs(NOW - 2 * 86_400),
             });
             build
+        })
+        .collect()
+}
+
+fn compares(h: &Harness) -> Vec<conveyor::app::CompareAsk> {
+    h.requests
+        .iter()
+        .filter_map(|request| match request {
+            Request::Compare(ask) => Some(ask.clone()),
+            _ => None,
         })
         .collect()
 }

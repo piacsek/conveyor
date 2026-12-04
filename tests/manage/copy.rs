@@ -5,7 +5,7 @@ use conveyor::model::builds::{Build, BuildStatus};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::tall;
-use crate::support::{build, builds, deployed, deployment, key};
+use crate::support::{behind_by, build, builds, compared, deployed, deployment, key};
 
 #[test]
 fn c_copies_the_merges_the_environment_is_missing_as_markdown() {
@@ -85,6 +85,27 @@ fn an_environment_older_than_the_loaded_builds_has_nothing_to_copy() {
     assert!(
         h.screen()
             .contains("c  copy missing · uat's build is not in Main builds"),
+        "{}",
+        h.screen()
+    );
+    assert!(h.opener.copied().is_empty(), "{:?}", h.opener.copied());
+}
+
+#[test]
+fn an_environment_github_counts_behind_main_says_its_build_is_older_than_the_loaded_ones() {
+    let mut h = tall();
+    let mut inputs = on_main(main_builds(), seed(7));
+    inputs.insert(
+        inputs.len() - 1,
+        compared(7, 31, Ok(behind_by(50, 3 * 86_400))),
+    );
+    inputs.push(key(KeyCode::Char('c')));
+
+    h.run(inputs).unwrap();
+
+    assert!(
+        h.screen()
+            .contains("c  copy missing · uat is older than the last 5 builds"),
         "{}",
         h.screen()
     );

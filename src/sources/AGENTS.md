@@ -79,10 +79,17 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   marks that env `✗`, keeps its last known sha/PR (`keep_last_known`) and shows the
   message in the footer when the row is selected. The row glyph is `✓` at main, a yellow `◐`
   when behind or rolling out (deliberately not the `●` that means "running" in Main builds),
-  `○` for a sha that is not in the
-  builds list and `✗` on error. `behind_main` is the sha's index in the
-  deploy repository's Main builds tab (0 = `at <branch>`, the branch that tab read), so it needs that column loaded and only sees the last
-  `builds` runs. kubectl may itself start a teleport browser login when the session is
+  `○` for a sha that is neither in the
+  builds list nor on the branch, and `✗` on error. `behind_main` is the sha's index in the
+  deploy repository's Main builds tab (0 = `at <branch>`, the branch that tab read), so it needs that column loaded.
+  **A sha older than the loaded builds is compared** (#221): `gh api
+  repos/{r}/compare/<sha>...<newest build's sha>?per_page=1` (`fetch::fetch_compare`, the
+  `compare` worker), so the count starts where the list's index 0 does; `ahead_by` is `↓N` and
+  the first commit's committer date the age. `status` `ahead` or `identical` means the sha is on
+  the branch; `behind` and `diverged` (a preview built on top of it) keep `○`, and so does a
+  failed compare. `App::ask_compares` asks once per `(repo, sha, head)` for a row neither listed
+  nor in error, after any column lands; the answer is kept for the session and dropped once no
+  row asks for it, and a failed one is asked again when that Deployed tab next lands. kubectl may itself start a teleport browser login when the session is
   expired; `DEADLINE` (below) returns the row to an error instead of hanging, and it kills that
   login with kubectl, so a login cannot be finished through conveyor: log in from a shell.
   **A timed-out row on a Teleport context says how** (#203): when a fetch has a Deployment call

@@ -1,0 +1,23 @@
+{
+  "url": "https://api.github.com/repos/piacsek/conveyor/compare/9af80ef0751deee9a5373abf6166fa43fcdcd654...main",
+  "status": "ahead",
+  "ahead_by": 40,
+  "behind_by": 0,
+  "total_commits": 40,
+  "base_commit": {
+    "sha": "9af80ef0751deee9a5373abf6166fa43fcdcd654"
+  },
+  "commits": [
+    {
+      "sha": "5dd801fc26728379ce0224fe42747580c267f012",
+      "commit": {
+        "message": "A column no longer hangs on fetching… when GitHub stops answering (#132)",
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-11-17T16:56:52Z"
+        }
+      }
+    }
+  ]
+}

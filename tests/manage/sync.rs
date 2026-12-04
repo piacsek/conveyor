@@ -8,7 +8,10 @@ use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{line_after, tall};
-use crate::support::{Harness, build, builds, deployed, deployed_in, deployment, key, sync_target};
+use crate::support::{
+    Harness, behind_by, build, builds, compared, deployed, deployed_in, deployment, key,
+    sync_target,
+};
 
 #[test]
 fn s_on_an_environment_behind_main_with_an_argocd_app_offers_to_sync_it() {
@@ -75,6 +78,26 @@ fn an_environment_older_than_the_loaded_builds_cannot_say_how_far_behind_it_is()
     assert!(
         h.screen()
             .contains("u  sync · can't tell how far uat is behind main"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn an_environment_github_counts_behind_main_is_offered_with_that_count() {
+    let mut h = tall();
+
+    h.run(focused(vec![
+        builds(main_builds()),
+        deployed(vec![with_app(deployment("uat", 7, None), "acme-uat")]),
+        compared(7, 30, Ok(behind_by(50, 3 * 86_400))),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+    ]))
+    .unwrap();
+
+    assert!(
+        h.screen().contains("sync acme-uat (uat, ↓50 behind main)?"),
         "{}",
         h.screen()
     );

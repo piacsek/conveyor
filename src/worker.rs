@@ -5,8 +5,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use crate::app::{
-    CheckoutTarget, HealthAsked, HealthKey, Input, MergeTarget, News, StatusTarget, SyncTarget,
-    UpdateTarget,
+    CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MergeTarget, News, StatusTarget,
+    SyncTarget, UpdateTarget,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
@@ -86,6 +86,14 @@ impl Task for SyncTarget {
 
     fn crashed(self, failure: Failure) -> Input {
         Input::Synced(self, Err(failure))
+    }
+}
+
+impl Task for CompareAsk {
+    const WORKER: &'static str = "compare";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::Compared(self, Err(failure))
     }
 }
 

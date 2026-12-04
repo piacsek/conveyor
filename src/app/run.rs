@@ -79,6 +79,7 @@ where
                 }
             }
             Input::CheckedOut(target, result) => app.receive_checkout(&target, &result),
+            Input::Compared(ask, result) => app.receive_compare(ask, result),
             Input::PrState {
                 repo,
                 number,

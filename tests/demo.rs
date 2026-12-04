@@ -2,11 +2,11 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use conveyor::config::{Config, MergeMethod, Prs, Repo, Ui, UpdateMethod};
-use conveyor::model::deployed::Health;
+use conveyor::model::deployed::{Comparison, Health};
 use conveyor::model::prs::StatusChange;
 use conveyor::sources::demo::{self, Demo};
 use conveyor::sources::fetch::{
-    BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
+    BuildsSource, DeploySource, fetch_compare, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
 };
 use conveyor::sources::github::Github;
 use conveyor::sources::health::{Pace, Search, fetch_health};
@@ -355,9 +355,28 @@ fn the_demo_worker_runs_in_staging_and_prod() {
     assert_eq!(worker.rows[1].env, "prod");
     assert_eq!(
         worker.rows[1].pull.as_ref().map(|pull| pull.number),
-        Some(4808)
+        Some(4766)
     );
     assert_eq!(worker.rows[1].health, Health::Healthy);
+}
+
+#[test]
+fn the_demo_worker_prod_runs_a_build_older_than_main_builds_that_github_counts() {
+    let config = demo::config(Config::default());
+    let mut source = BuildsSource::new(config.repo[0].clone());
+    let builds = source.fetch(&Demo, SystemTime::now()).unwrap();
+    let prod = demo_deployed_in(1).rows[1].sha.clone().unwrap();
+
+    let comparison = fetch_compare(&Demo, "acme/webapp", &prod, &builds[0].sha).unwrap();
+
+    assert!(builds.iter().all(|build| build.sha != prod));
+    assert!(matches!(
+        comparison,
+        Comparison::Behind {
+            by: 14,
+            since: Some(_)
+        }
+    ));
 }
 
 #[test]

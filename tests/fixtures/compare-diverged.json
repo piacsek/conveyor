@@ -1,0 +1,23 @@
+{
+  "url": "https://api.github.com/repos/piacsek/conveyor/compare/7d41ef0803137d1e7c102c821091b621398b75ab...main",
+  "status": "diverged",
+  "ahead_by": 5,
+  "behind_by": 2,
+  "total_commits": 5,
+  "base_commit": {
+    "sha": "7d41ef0803137d1e7c102c821091b621398b75ab"
+  },
+  "commits": [
+    {
+      "sha": "398acb52ba5f77a0b6ee9112543a0e336fb0e3fd",
+      "commit": {
+        "message": "A Deployed card says how to log back in when a cluster's Teleport connection drops (#205)",
+        "committer": {
+          "name": "GitHub",
+          "email": "noreply@github.com",
+          "date": "2026-12-03T17:56:53Z"
+        }
+      }
+    }
+  ]
+}

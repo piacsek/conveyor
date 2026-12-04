@@ -44,9 +44,11 @@ impl Missing {
 
 pub(in crate::app) fn copy_offer(row: &Deployment, context: &Context) -> Offer {
     let env = &row.env;
-    let choice = match context.behind_main(row) {
-        None if context.deploy_builds().column.all().is_empty() => {
-            Err("Main builds is still loading".to_string())
+    let loaded = context.deploy_builds().column.all().len();
+    let choice = match context.listed_behind(row) {
+        None if loaded == 0 => Err("Main builds is still loading".to_string()),
+        None if context.behind_main(row).is_some() => {
+            Err(format!("{env} is older than the last {loaded} builds"))
         }
         None => Err(format!("{env}'s build is not in Main builds")),
         Some(0) => Err(format!("{env} is at main, nothing to copy")),
@@ -60,7 +62,7 @@ pub(in crate::app) fn copy_offer(row: &Deployment, context: &Context) -> Offer {
                     .filter(|build| seen.insert(build.sha.as_str()))
                     .map(|build| line(build, repo.as_deref()))
                     .collect(),
-                since: context.missing_since(behind),
+                since: context.missing_since(row),
             }))
         }
     };
