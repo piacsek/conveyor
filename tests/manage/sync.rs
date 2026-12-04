@@ -90,14 +90,14 @@ fn an_environment_github_counts_behind_main_is_offered_with_that_count() {
     h.run(focused(vec![
         builds(main_builds()),
         deployed(vec![with_app(deployment("uat", 7, None), "acme-uat")]),
-        compared(7, 30, Ok(behind_by(50, 3 * 86_400))),
+        compared(7, 28, Ok(behind_by(50, 3 * 86_400))),
         key(KeyCode::Char('S')),
         key(KeyCode::Char('u')),
     ]))
     .unwrap();
 
     assert!(
-        h.screen().contains("sync acme-uat (uat, ↓50 behind main)?"),
+        h.screen().contains("sync acme-uat (uat, ↓52 behind main)?"),
         "{}",
         h.screen()
     );

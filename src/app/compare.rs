@@ -1,63 +1,154 @@
+use std::time::Duration;
+
 use crate::model::deployed::Comparison;
-use crate::sources::failure::Failure;
+use crate::sources::failure::{Failure, FailureKind};
 
 use super::{App, Request};
+
+const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(60);
+
+pub type CompareKey = (String, String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CompareAsk {
     pub repo: String,
     pub base: String,
-    pub head: String,
+    pub oldest: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Compared {
+    pub(in crate::app) answer: Option<Answered>,
+    asking: Option<CompareAsk>,
+    failed: Option<Retry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Compared {
-    Asked,
-    Answered(Comparison),
-    Failed,
+pub struct Answered {
+    pub(in crate::app) anchor: String,
+    oldest: String,
+    pub(in crate::app) comparison: Comparison,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Retry {
+    NextRefresh,
+    Never,
 }
 
 impl App {
     pub(super) fn ask_compares(&mut self) {
-        let wanted: Vec<CompareAsk> = (0..self.deployed.tabs().len())
-            .flat_map(|tab| self.compare_asks(tab))
+        let needs: Vec<(CompareKey, Option<CompareAsk>)> = (0..self.deployed.tabs().len())
+            .flat_map(|tab| self.compare_needs(tab))
             .collect();
-        self.compares.retain(|ask, _| wanted.contains(ask));
-        for ask in wanted {
-            if !self.compares.contains_key(&ask) {
-                self.compares.insert(ask.clone(), Compared::Asked);
+        self.compares
+            .retain(|key, _| needs.iter().any(|(needed, _)| needed == key));
+        if self
+            .compares_paused_until
+            .is_some_and(|until| self.now < until)
+        {
+            return;
+        }
+        for (key, ask) in needs {
+            let Some(ask) = ask else { continue };
+            let compared = self.compares.entry(key).or_default();
+            if compared.asking.is_none() && compared.failed.is_none() {
+                compared.asking = Some(ask.clone());
                 self.outbox.push(Request::Compare(ask));
             }
         }
     }
 
     pub(super) fn forget_failed_compares(&mut self, tab: usize) {
-        let asks = self.compare_asks(tab);
-        self.compares
-            .retain(|ask, compared| *compared != Compared::Failed || !asks.contains(ask));
-    }
-
-    pub(super) fn receive_compare(&mut self, ask: CompareAsk, result: Result<Comparison, Failure>) {
-        if let Some(compared) = self.compares.get_mut(&ask) {
-            *compared = match result {
-                Ok(comparison) => Compared::Answered(comparison),
-                Err(_) => Compared::Failed,
-            };
+        for (key, _) in self.compare_needs(tab) {
+            if let Some(compared) = self.compares.get_mut(&key)
+                && compared.failed == Some(Retry::NextRefresh)
+            {
+                compared.failed = None;
+            }
         }
     }
 
-    fn compare_asks(&self, tab: usize) -> Vec<CompareAsk> {
-        let context = self.context_in(tab);
-        self.deployed
-            .tabs()
-            .get(tab)
-            .map(|tab| {
-                tab.column
-                    .all()
+    pub(super) fn receive_compare(&mut self, ask: CompareAsk, result: Result<Comparison, Failure>) {
+        let anchored = self.anchor_for(&ask);
+        let Some(compared) = self
+            .compares
+            .get_mut(&(ask.repo.clone(), ask.base.clone()))
+            .filter(|compared| compared.asking.as_ref() == Some(&ask))
+        else {
+            return;
+        };
+        compared.asking = None;
+        match result {
+            Ok(comparison) => {
+                if let Some((anchor, offset)) = anchored {
+                    compared.answer = Some(Answered {
+                        anchor,
+                        oldest: ask.oldest,
+                        comparison: match comparison {
+                            Comparison::Behind { by, since } => Comparison::Behind {
+                                by: offset + by,
+                                since,
+                            },
+                            other => other,
+                        },
+                    });
+                }
+            }
+            Err(failure) => {
+                let unknown = ["HTTP 404", "HTTP 422"]
                     .iter()
-                    .filter_map(|row| context.compare_ask(row))
-                    .collect()
+                    .any(|status| failure.message().contains(status));
+                compared.failed = Some(if unknown {
+                    Retry::Never
+                } else {
+                    Retry::NextRefresh
+                });
+                if failure.kind() == FailureKind::RateLimited {
+                    self.compares_paused_until = Some(self.now + RATE_LIMIT_PAUSE);
+                }
+            }
+        }
+    }
+
+    fn compare_needs(&self, tab: usize) -> Vec<(CompareKey, Option<CompareAsk>)> {
+        let context = self.context_in(tab);
+        let Some(rows) = self.deployed.tabs().get(tab) else {
+            return Vec::new();
+        };
+        rows.column
+            .all()
+            .iter()
+            .filter_map(|row| {
+                let key = context.compare_key(row)?;
+                let stale = self
+                    .compares
+                    .get(&key)
+                    .and_then(|compared| compared.answer.as_ref())
+                    .is_none_or(|answer| context.position(&answer.oldest).is_none());
+                let ask = (row.error.is_none() && stale)
+                    .then(|| {
+                        Some(CompareAsk {
+                            repo: key.0.clone(),
+                            base: key.1.clone(),
+                            oldest: context.deploy_builds().column.all().last()?.sha.clone(),
+                        })
+                    })
+                    .flatten();
+                Some((key, ask))
             })
-            .unwrap_or_default()
+            .collect()
+    }
+
+    fn anchor_for(&self, ask: &CompareAsk) -> Option<(String, usize)> {
+        (0..self.deployed.tabs().len())
+            .map(|tab| self.context_in(tab))
+            .find(|context| context.deploy_repo().as_deref() == Some(ask.repo.as_str()))
+            .and_then(|context| {
+                Some((
+                    context.deploy_builds().column.all().first()?.sha.clone(),
+                    context.position(&ask.oldest)?,
+                ))
+            })
     }
 }

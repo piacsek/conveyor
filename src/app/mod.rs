@@ -27,7 +27,7 @@ pub use actions::{
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
-pub use compare::{CompareAsk, Compared};
+pub use compare::{CompareAsk, CompareKey, Compared};
 pub use health::{HealthAsked, HealthKey, HealthView, News, Reading};
 pub use jobs::{JobsState, LogState};
 pub use run::run;
@@ -173,7 +173,8 @@ pub struct App {
     pub health_asked: Arc<HealthAsked>,
     writes: Vec<Write>,
     watches: Vec<Watch>,
-    compares: HashMap<CompareAsk, Compared>,
+    compares: HashMap<CompareKey, Compared>,
+    compares_paused_until: Option<SystemTime>,
     outbox: Vec<Request>,
     failures: Vec<Failure>,
     pending_g: bool,
@@ -225,6 +226,7 @@ impl App {
             writes: Vec::new(),
             watches: Vec::new(),
             compares: HashMap::new(),
+            compares_paused_until: None,
             outbox: Vec::new(),
             failures: Vec::new(),
             pending_g: false,

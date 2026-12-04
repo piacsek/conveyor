@@ -8,7 +8,7 @@ use crate::model::prs::PullRequest;
 use crate::model::queue::Queue;
 use crate::sources::failure::Failure;
 
-use super::{App, CompareAsk, Compared, Listing, Menu, Watch};
+use super::{App, CompareKey, Compared, Listing, Menu, Watch};
 
 mod builds;
 mod deployed;
@@ -89,7 +89,7 @@ pub struct Context<'a> {
     pub merge_landing: &'a [(u64, usize, bool)],
     pub watches: &'a [Watch],
     pub deploy: Option<&'a Repo>,
-    pub compares: &'a HashMap<CompareAsk, Compared>,
+    pub compares: &'a HashMap<CompareKey, Compared>,
 }
 
 impl<'a> Context<'a> {
@@ -124,21 +124,21 @@ impl<'a> Context<'a> {
             .any(|(landing, _, _)| *landing == key)
     }
 
-    pub fn listed_behind(&self, row: &Deployment) -> Option<usize> {
-        let sha = row.sha.as_ref()?;
+    pub fn position(&self, sha: &str) -> Option<usize> {
         self.deploy_builds()
             .column
             .all()
             .iter()
-            .position(|build| &build.sha == sha)
+            .position(|build| build.sha == sha)
+    }
+
+    pub fn listed_behind(&self, row: &Deployment) -> Option<usize> {
+        self.position(row.sha.as_ref()?)
     }
 
     pub fn behind_main(&self, row: &Deployment) -> Option<usize> {
         self.listed_behind(row)
-            .or_else(|| match self.compared(row)? {
-                Comparison::Behind { by, .. } => Some(*by),
-                Comparison::OffBranch => None,
-            })
+            .or_else(|| self.compared(row).map(|(behind, _)| behind))
     }
 
     pub fn missing_since(&self, row: &Deployment) -> Option<SystemTime> {
@@ -150,29 +150,27 @@ impl<'a> Context<'a> {
                     .get(behind.checked_sub(1)?)?
                     .created_at
             }
-            None => match self.compared(row)? {
-                Comparison::Behind { since, .. } => *since,
-                Comparison::OffBranch => None,
-            },
+            None => self.compared(row)?.1,
         }
     }
 
-    pub fn compared(&self, row: &Deployment) -> Option<&'a Comparison> {
-        match self.compares.get(&self.compare_ask(row)?)? {
-            Compared::Answered(comparison) => Some(comparison),
-            Compared::Asked | Compared::Failed => None,
+    fn compared(&self, row: &Deployment) -> Option<(usize, Option<SystemTime>)> {
+        let answer = self
+            .compares
+            .get(&self.compare_key(row)?)?
+            .answer
+            .as_ref()?;
+        match answer.comparison {
+            Comparison::Behind { by, since } => Some((self.position(&answer.anchor)? + by, since)),
+            Comparison::Newer | Comparison::OffBranch => None,
         }
     }
 
-    pub fn compare_ask(&self, row: &Deployment) -> Option<CompareAsk> {
-        if row.error.is_some() || self.listed_behind(row).is_some() {
+    pub fn compare_key(&self, row: &Deployment) -> Option<CompareKey> {
+        if self.listed_behind(row).is_some() || self.deploy_builds().column.all().is_empty() {
             return None;
         }
-        Some(CompareAsk {
-            repo: self.deploy_repo()?,
-            base: row.sha.clone()?,
-            head: self.deploy_builds().column.all().first()?.sha.clone(),
-        })
+        Some((self.deploy_repo()?, row.sha.clone()?))
     }
 
     pub fn deploy_repo(&self) -> Option<String> {

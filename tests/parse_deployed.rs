@@ -32,7 +32,7 @@ fn a_sha_that_diverged_from_the_branch_is_off_it() {
 }
 
 #[test]
-fn a_sha_ahead_of_the_branch_is_off_it() {
+fn a_sha_newer_than_the_build_it_is_compared_with_is_newer_not_off_the_branch() {
     let comparison = parse_compare(&serde_json::json!({
         "status": "behind",
         "ahead_by": 0,
@@ -40,7 +40,7 @@ fn a_sha_ahead_of_the_branch_is_off_it() {
         "commits": [],
     }));
 
-    assert_eq!(comparison, Ok(Comparison::OffBranch));
+    assert_eq!(comparison, Ok(Comparison::Newer));
 }
 
 #[test]

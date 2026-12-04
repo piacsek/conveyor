@@ -91,9 +91,11 @@ pub fn fetch_compare(
     gh: &impl Github,
     repo: &str,
     base: &str,
-    head: &str,
+    oldest: &str,
 ) -> Result<crate::model::deployed::Comparison, Failure> {
-    let value = gh.rest(&format!("repos/{repo}/compare/{base}...{head}?per_page=1"))?;
+    let value = gh.rest(&format!(
+        "repos/{repo}/compare/{base}...{oldest}?per_page=1"
+    ))?;
     crate::model::deployed::parse_compare(&value).map_err(Failure::from)
 }
 

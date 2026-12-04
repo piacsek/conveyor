@@ -82,7 +82,7 @@
  "4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82": [
   {
    "number": 4766,
-   "title": "Retry failed webhooks with backoff",
+   "title": "Retry failed webhooks",
    "html_url": "https://github.com/acme/webapp/pull/4766",
    "user": {
     "login": "carol"

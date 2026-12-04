@@ -249,7 +249,7 @@ where
     });
     let compares_gh = gh();
     let compares = worker::spawn(tx.clone(), move |ask: CompareAsk| {
-        let result = fetch_compare(&compares_gh, &ask.repo, &ask.base, &ask.head);
+        let result = fetch_compare(&compares_gh, &ask.repo, &ask.base, &ask.oldest);
         Input::Compared(ask, result)
     });
     let syncs = worker::spawn(tx.clone(), move |target: SyncTarget| {

@@ -29,6 +29,7 @@ pub enum Comparison {
         by: usize,
         since: Option<SystemTime>,
     },
+    Newer,
     OffBranch,
 }
 
@@ -49,7 +50,8 @@ pub fn parse_compare(value: &serde_json::Value) -> Result<Comparison, String> {
                 .and_then(serde_json::Value::as_str)
                 .and_then(parse_timestamp),
         }),
-        "behind" | "diverged" => Ok(Comparison::OffBranch),
+        "behind" => Ok(Comparison::Newer),
+        "diverged" => Ok(Comparison::OffBranch),
         other => Err(format!(
             "unexpected comparison from GitHub: status `{other}`"
         )),

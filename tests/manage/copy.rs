@@ -97,7 +97,7 @@ fn an_environment_github_counts_behind_main_says_its_build_is_older_than_the_loa
     let mut inputs = on_main(main_builds(), seed(7));
     inputs.insert(
         inputs.len() - 1,
-        compared(7, 31, Ok(behind_by(50, 3 * 86_400))),
+        compared(7, 28, Ok(behind_by(50, 3 * 86_400))),
     );
     inputs.push(key(KeyCode::Char('c')));
 
