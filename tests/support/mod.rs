@@ -459,6 +459,7 @@ pub fn sync_target(env: &str, app: &str, behind: usize) -> SyncTarget {
 
 pub fn compare_ask(base_seed: u64, oldest_seed: u64) -> CompareAsk {
     CompareAsk {
+        tab: 0,
         repo: "acme/webapp".to_string(),
         base: format!("{base_seed:040x}"),
         oldest: format!("{oldest_seed:040x}"),

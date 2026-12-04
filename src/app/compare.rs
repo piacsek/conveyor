@@ -7,10 +7,11 @@ use super::{App, Request};
 
 const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(60);
 
-pub type CompareKey = (String, String);
+pub type CompareKey = (usize, String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CompareAsk {
+    pub tab: usize,
     pub repo: String,
     pub base: String,
     pub oldest: String,
@@ -46,15 +47,20 @@ impl App {
         if self
             .compares_paused_until
             .is_some_and(|until| self.now < until)
+            || self
+                .compares
+                .values()
+                .any(|compared| compared.asking.is_some())
         {
             return;
         }
         for (key, ask) in needs {
             let Some(ask) = ask else { continue };
             let compared = self.compares.entry(key).or_default();
-            if compared.asking.is_none() && compared.failed.is_none() {
+            if compared.failed.is_none() {
                 compared.asking = Some(ask.clone());
                 self.outbox.push(Request::Compare(ask));
+                return;
             }
         }
     }
@@ -70,10 +76,15 @@ impl App {
     }
 
     pub(super) fn receive_compare(&mut self, ask: CompareAsk, result: Result<Comparison, Failure>) {
+        self.land_compare(ask, result);
+        self.ask_compares();
+    }
+
+    fn land_compare(&mut self, ask: CompareAsk, result: Result<Comparison, Failure>) {
         let anchored = self.anchor_for(&ask);
         let Some(compared) = self
             .compares
-            .get_mut(&(ask.repo.clone(), ask.base.clone()))
+            .get_mut(&(ask.tab, ask.base.clone()))
             .filter(|compared| compared.asking.as_ref() == Some(&ask))
         else {
             return;
@@ -129,7 +140,8 @@ impl App {
                 let ask = (row.error.is_none() && stale)
                     .then(|| {
                         Some(CompareAsk {
-                            repo: key.0.clone(),
+                            tab: key.0,
+                            repo: context.deploy_repo()?,
                             base: key.1.clone(),
                             oldest: context.deploy_builds().column.all().last()?.sha.clone(),
                         })
@@ -141,14 +153,10 @@ impl App {
     }
 
     fn anchor_for(&self, ask: &CompareAsk) -> Option<(String, usize)> {
-        (0..self.deployed.tabs().len())
-            .map(|tab| self.context_in(tab))
-            .find(|context| context.deploy_repo().as_deref() == Some(ask.repo.as_str()))
-            .and_then(|context| {
-                Some((
-                    context.deploy_builds().column.all().first()?.sha.clone(),
-                    context.position(&ask.oldest)?,
-                ))
-            })
+        let all = self.builds.tab(ask.tab).column.all();
+        Some((
+            all.first()?.sha.clone(),
+            all.iter().position(|build| build.sha == ask.oldest)?,
+        ))
     }
 }

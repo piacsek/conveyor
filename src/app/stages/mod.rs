@@ -93,17 +93,19 @@ pub struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    pub fn deploy_builds(&self) -> &'a BuildsTab {
-        let tab = self
-            .deploy
+    pub fn builds_tab(&self) -> usize {
+        self.deploy
             .and_then(|deploy| {
                 self.config
                     .repo
                     .iter()
                     .position(|repo| std::ptr::eq(repo, deploy))
             })
-            .unwrap_or(0);
-        self.builds.tab(tab)
+            .unwrap_or(0)
+    }
+
+    pub fn deploy_builds(&self) -> &'a BuildsTab {
+        self.builds.tab(self.builds_tab())
     }
 
     pub fn main_build(&self, sha: &str) -> Option<&Build> {
@@ -170,7 +172,7 @@ impl<'a> Context<'a> {
         if self.listed_behind(row).is_some() || self.deploy_builds().column.all().is_empty() {
             return None;
         }
-        Some((self.deploy_repo()?, row.sha.clone()?))
+        Some((self.builds_tab(), row.sha.clone()?))
     }
 
     pub fn deploy_repo(&self) -> Option<String> {

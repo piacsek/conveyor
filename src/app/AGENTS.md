@@ -366,7 +366,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   rows: a sync on one leaves the other free. `u` is not a Normal-mode key.
 - **`c` in Deployed copies the merges an environment lacks** (#183,
   `plans/phase-93-copy-missing.md`). It acts on the letter: the Main builds above the deployed
-  sha (`Context::behind_main`), one line per sha, newest first, as Markdown through
+  sha (`Context::listed_behind`), one line per sha, newest first, as Markdown through
   `Opener::copy`; the header's age is `Context::missing_since`, left out when unknown, so the
   age has one source. Authors are bare names, so a paste never pings. Dim with `<env> is at
   main, nothing to copy`, `<env> is older than the last <N> builds` when a compare counted it

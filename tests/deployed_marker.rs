@@ -165,6 +165,47 @@ fn a_rate_limited_compare_waits_before_it_is_asked_again() {
 }
 
 #[test]
+fn environments_are_compared_one_at_a_time_so_a_rate_limit_stops_the_rest() {
+    let mut h = Harness::with_size(160, 20);
+    let limited = Failure::said_by_gh("gh: API rate limit exceeded (HTTP 403)".to_string());
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![
+            deployment("prod", 7, None),
+            deployment("uat", 8, None),
+        ]),
+    ])
+    .unwrap();
+    assert_eq!(compares(&h).len(), 1);
+
+    h.run(vec![Ok(Input::Compared(compare_ask(7, 26), Err(limited)))])
+        .unwrap();
+
+    assert_eq!(compares(&h).len(), 1);
+}
+
+#[test]
+fn an_answer_for_a_build_that_left_the_list_is_asked_again_at_once() {
+    let mut h = Harness::with_size(160, 20);
+    let mut shifted = main_builds();
+    shifted.insert(0, build(31, BuildStatus::Success, None));
+    shifted.pop();
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        builds(shifted),
+        compared(7, 26, Ok(behind_by(50, 3 * 86_400))),
+    ])
+    .unwrap();
+
+    let asks = compares(&h);
+    assert_eq!(asks.len(), 2);
+    assert_eq!(asks[1], compare_ask(7, 27));
+}
+
+#[test]
 fn an_unchanged_environment_is_not_compared_again() {
     let mut h = Harness::with_size(160, 20);
 

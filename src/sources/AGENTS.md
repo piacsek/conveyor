@@ -87,10 +87,13 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   the `compare` worker); `↓N` is that build's index plus `ahead_by`, so it continues the
   list's count (GitHub counts commits, the list counts runs: one run can cover several
   commits, so only the part past the list is in commits), and the first commit's committer
-  date is the age. The answer is kept per `(repo, sha)` with the head it was read under, and
+  date is the age. The answer is kept per Main builds tab and sha (two `[[repo]]` of one name on
+  two branches are two tabs) with the head it was read under, and
   `↓N` is that head's index plus the count then, so a new build adds one without a call; it is
   asked again only when the build it was compared with leaves the list, and the old answer
-  shows until the new one lands. A row in error keeps its answer and is never asked for.
+  shows until the new one lands; an answer that lands after that build left is asked again at
+  once. One compare is in flight at a time, so a rate limit stops the rest. A row in error keeps
+  its answer and is never asked for.
   `status` `ahead` or `identical` is on the branch. `○` stays for `diverged` (off the branch,
   e.g. a preview), for `behind` (newer than the oldest loaded build but without a build of its
   own, so not countable in runs) and for a failed compare. A failed compare is asked again
