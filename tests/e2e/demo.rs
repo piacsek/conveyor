@@ -54,7 +54,7 @@ fn the_demo_says_so_under_the_help_pane() {
 
     server.send_keys(&["?"]);
 
-    let screen = server.wait_for_screen("any other key returns");
+    let screen = server.wait_for_screen("any key returns");
     assert!(screen.contains("demo"), "{screen}");
 }
 

@@ -212,11 +212,12 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   box is as wide as its content (never the full width), centred over the body, and ends with a
   legend of the focused column's card glyphs, wrapped by item: My PRs from `glyph`, `pr_glyph`
   and `eye`, the queue and Main builds from `build_glyph`, so they follow those functions;
-  Deployed's four are written out in `help::legend` because `deployed_row` picks them inline,
-  so a change to one must change the other. `keys_for` rewrites `p`, `b` and the tab keys per column and
+  Deployed's four row glyphs are written out in `help::legend` because `deployed_row` picks them
+  inline, so a change to one must change the other; its health icons come from `health_icon`. `keys_for` rewrites `p`, `b` and the tab keys per column and
   `[ui.keys]`. A box taller than the body scrolls with `j`/`k` and the arrows
-  (`App::help_scroll`, clamped by `draw_help` like the changelog's), and every other key
-  closes it, so `q` and `Esc` work from any scroll position. `S`'s actions are not listed: the
+  (`App::help_scroll`, clamped by `draw_help` like the changelog's, which also sets
+  `App::help_overflows`), and every other key closes it, so `q` and `Esc` work from any scroll
+  position; a box that fits closes on any key and its footer says so. `S`'s actions are not listed: the
   popup shows them and no layout had room for them on one line.
 - **`c` shows the changelog, and every release writes one.** `CHANGELOG.md` is
   `include_str!`ed, so the pane always matches the binary and needs no network. In the pane

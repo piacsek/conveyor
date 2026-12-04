@@ -7,10 +7,11 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 use crate::app::{App, Stage};
 use crate::config::{Icons, Key, Keys, Titles};
 use crate::model::builds::BuildStatus;
+use crate::model::deployed::Health;
 use crate::model::prs::CheckState;
 use crate::text::{cells, display_width, pad_right};
 use crate::ui::details::scrolled;
-use crate::ui::style::{ACCENT, build_glyph, dim, eye, glyph, pr_glyph};
+use crate::ui::style::{ACCENT, build_glyph, dim, eye, glyph, health_icon, pr_glyph};
 
 const MOVE: &str = "MOVE";
 const VIEW: &str = "VIEW";
@@ -29,7 +30,7 @@ pub const KEYS: [(&str, &str, &str); 21] = [
     (VIEW, "L", "log of failed step"),
     (VIEW, "H", "merge queue health"),
     (VIEW, "/", "filter"),
-    (VIEW, "Esc", "close / clear"),
+    (VIEW, "Esc", "close / clear / dismiss"),
     (OPEN, "p", "the pull request"),
     (OPEN, "b", "the build"),
     (OPEN, "y", "copy pull request URL"),
@@ -113,6 +114,7 @@ fn legend(stage: Stage, icons: Icons) -> Vec<Item> {
             (build_glyph(BuildStatus::Running), " ", "running"),
             (build_glyph(BuildStatus::Queued), " ", queued),
             (build_glyph(BuildStatus::Cancelled), " ", "cancelled"),
+            (build_glyph(BuildStatus::Unknown), " ", "unknown"),
         ]
     };
     match stage {
@@ -121,19 +123,35 @@ fn legend(stage: Stage, icons: Icons) -> Vec<Item> {
             (glyph(CheckState::Failure), " ", "failed"),
             (glyph(CheckState::Pending), " ", "running"),
             (glyph(CheckState::None), " ", "no checks"),
+            (glyph(CheckState::Unknown), " ", "unknown"),
             (pr_glyph(icons, false, false), icon_gap, "open"),
             (pr_glyph(icons, false, true), icon_gap, "queued"),
             (pr_glyph(icons, true, false), icon_gap, "draft"),
             (eye(icons), icon_gap, "watched"),
         ],
-        Stage::Queue => runs("waiting"),
+        Stage::Queue => {
+            let mut items = runs("waiting");
+            items.insert(4, (glyph(CheckState::None), " ", "no checks"));
+            items
+        }
         Stage::Builds => runs("queued"),
         Stage::Deployed => vec![
             (('✓', Color::Green), " ", "at main"),
             (('◐', Color::Yellow), " ", "behind or rolling out"),
             (('○', Color::DarkGray), " ", "not in Main builds"),
             (('✗', Color::Red), " ", "error"),
-        ],
+        ]
+        .into_iter()
+        .chain(
+            [
+                (Health::Warning(String::new()), "warning"),
+                (Health::Alert(String::new()), "alert"),
+                (Health::Unread, "pods not read"),
+            ]
+            .iter()
+            .filter_map(|(health, what)| health_icon(health).map(|icon| (icon, " ", *what))),
+        )
+        .collect(),
     }
 }
 
@@ -250,6 +268,7 @@ pub(crate) fn draw_help(frame: &mut Frame, app: &mut App, area: Rect) {
     );
     let (_, (scroll, arrows)) = scrolled(dialog, lines.len(), app.help_scroll);
     app.help_scroll = scroll;
+    app.help_overflows = !arrows.is_empty();
     let title = format!(
         "Keys · {}{arrows}",
         column_name(stage, &app.config.ui.titles)

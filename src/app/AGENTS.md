@@ -502,7 +502,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   selection move, focus change, `d`, and on a refresh that lands a different row under the
   selection (`App::receive` compares `selected_key` across the update).
   The keys are handled next to `Ctrl-C` but **after** the `Mode::Help` arm, so in the help pane
-  they close it like every key but `j`/`k` and the arrows, which scroll it; in Filter mode they scroll instead of typing `d`/`u`
+  they close it like every key but `j`/`k` and the arrows, which scroll it while it overflows; in Filter mode they scroll instead of typing `d`/`u`
   into the query. Because the pane scrolls, the job list is no longer truncated to what fits:
   `job_lines` renders every job.
 - **`q` is the only quit key** (besides `Ctrl-C`). `Esc` closes one thing per press (see the

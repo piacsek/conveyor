@@ -28,13 +28,20 @@ Given by the issue and the orchestrator:
 
 Decided by the builder:
 
-- Only `j`/`k` and the arrows scroll; every other key still closes, `Ctrl-d` included, so the
-  "any other key returns" contract of the changelog holds and the footer says so.
+- Only `j`/`k` and the arrows scroll, and only while the box overflows; every other key closes,
+  `Ctrl-d` included. The footer reads `j/k scroll · any other key returns` while it overflows,
+  else `any key returns`, and a box that fits closes on `j`/`k` too, so the hint stays true.
 - `?` keeps a line (`help`) under `OTHER`, so the README table still lists every key.
 - Each column pads its keys to its own widest, so My PRs' two columns fit in 80 cells.
-- `Esc` reads `close / clear` and `/` reads `filter`, as in the mock: the box stays two columns wide at 80 cells.
-- The legend words: My PRs `passed`, `failed`, `running`, `no checks`, `open`, `queued`,
-  `draft`, `watched`; the queue's `○` is `waiting`, Main builds' `queued`; Deployed as the mock.
+- `Esc` reads `close / clear / dismiss` (round 1) and `/` reads `filter`: `close / clear / dismiss
+  error` would make My PRs one column at 80 cells (86 wide), so the shorter words stay.
+- The legend words: My PRs `passed`, `failed`, `running`, `no checks`, `unknown`, `open`,
+  `queued`, `draft`, `watched`; the queue's yellow `○` is `waiting` and its grey one (an entry
+  with no run and no checks) `no checks`, Main builds' `○` is `queued`, both add `? unknown`;
+  Deployed as the mock plus its health icons `⚠ warning`, `‼ alert`, `? pods not read` (round 1).
+- The box width follows the key rows only, not the widest legend item (a round 1 nit): the
+  widest item, `◐ behind or rolling out`, is 23 cells and the key rows are never narrower than
+  34 (`Esc`'s 23-cell description after the 9-cell key column), so no legend item is clipped.
 - The title reads `Keys · <column>` (it was an em dash) with the changelog's `↑`/`↓`; the
   bottom border reads `? or Esc close` as in the mock.
 - The README key table gains a Group column, the group named on its first row.
@@ -48,6 +55,9 @@ Decided by the builder:
   `tests/changelog.rs`, `tests/builds/details_scroll.rs`, `tests/e2e/demo.rs`; the
   `help_layout` snapshot grew to 160x24 so it shows the legend; `tests/readme.rs` pins the
   grouped table. `docs/help.png` rerendered.
+- Round 1 was clean; its nits were fixed in one commit without a new round: `? unknown` in
+  every legend, the queue's grey `○`, Deployed's health icons, `Esc`'s `dismiss`, the footer
+  hint only while the box overflows, and the tests' one assertion per line.
 
 ## Hurdles
 

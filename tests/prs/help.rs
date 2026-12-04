@@ -1,6 +1,5 @@
-use conveyor::app::{Mode, Stage};
+use conveyor::app::Mode;
 use conveyor::config::{Config, Icons, Key};
-use conveyor::ui::help::keys_for;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
 
@@ -113,6 +112,7 @@ fn the_help_of_my_prs_says_what_p_and_b_open_there_and_explains_its_glyphs() {
     );
     assert!(screen.contains("○ no checks"), "{screen}");
     assert!(screen.contains("≈ draft"), "{screen}");
+    assert!(screen.contains("? unknown"), "{screen}");
 }
 
 #[test]
@@ -139,6 +139,8 @@ fn the_help_of_the_merge_queue_says_what_b_opens_there_and_explains_its_glyphs()
     assert!(screen.contains("Keys · Merge queue"), "{screen}");
     assert!(screen.contains("the merge-group run"), "{screen}");
     assert!(screen.contains("○ waiting"), "{screen}");
+    assert!(screen.contains("○ no checks"), "{screen}");
+    assert!(screen.contains("? unknown"), "{screen}");
 }
 
 #[test]
@@ -157,6 +159,7 @@ fn the_help_of_main_builds_says_what_p_and_b_open_there_and_explains_its_glyphs(
     assert!(screen.contains("the merged pull request"), "{screen}");
     assert!(screen.contains("the run"), "{screen}");
     assert!(screen.contains("⊘ cancelled"), "{screen}");
+    assert!(screen.contains("? unknown"), "{screen}");
     assert!(!screen.contains("no checks"), "{screen}");
 }
 
@@ -174,11 +177,15 @@ fn the_help_of_deployed_says_what_p_and_b_open_there_and_explains_its_glyphs() {
 
     let screen = h.screen();
     assert!(screen.contains("Keys · Deployed"), "{screen}");
+    assert!(screen.contains("the merged pull request"), "{screen}");
     assert!(screen.contains("the main build for this sha"), "{screen}");
     assert!(screen.contains("✓ at main"), "{screen}");
     assert!(screen.contains("◐ behind or rolling out"), "{screen}");
     assert!(screen.contains("○ not in Main builds"), "{screen}");
     assert!(screen.contains("✗ error"), "{screen}");
+    assert!(screen.contains("⚠ warning"), "{screen}");
+    assert!(screen.contains("‼ alert"), "{screen}");
+    assert!(screen.contains("? pods not read"), "{screen}");
 }
 
 #[test]
@@ -193,13 +200,36 @@ fn on_a_short_terminal_j_scrolls_the_help_until_every_key_was_shown() {
         seen.push_str(&h.screen());
     }
 
-    let keys = keys_for(Stage::Prs, &Config::default().ui.keys);
-    let missing: Vec<&str> = keys
-        .iter()
-        .map(|(_, _, what)| *what)
-        .filter(|what| !seen.contains(what))
-        .collect();
-    assert!(missing.is_empty(), "{missing:?}");
+    assert!(seen.contains("select down / up"), "select down / up");
+    assert!(seen.contains("focus column"), "focus column");
+    assert!(seen.contains("next / previous tab"), "next / previous tab");
+    assert!(seen.contains("nth tab"), "nth tab");
+    assert!(seen.contains("zoom the column"), "zoom the column");
+    assert!(seen.contains("details"), "details");
+    assert!(seen.contains("scroll details"), "scroll details");
+    assert!(seen.contains("log of failed step"), "log of failed step");
+    assert!(seen.contains("merge queue health"), "merge queue health");
+    assert!(seen.contains("filter"), "filter");
+    assert!(
+        seen.contains("close / clear / dismiss"),
+        "close / clear / dismiss"
+    );
+    assert!(seen.contains("the pull request"), "the pull request");
+    assert!(
+        seen.contains("the failing check, else the first"),
+        "the failing check, else the first"
+    );
+    assert!(
+        seen.contains("copy pull request URL"),
+        "copy pull request URL"
+    );
+    assert!(seen.contains("copy build URL"), "copy build URL");
+    assert!(seen.contains("manage the row"), "manage the row");
+    assert!(seen.contains("refresh focused"), "refresh focused");
+    assert!(seen.contains("refresh all"), "refresh all");
+    assert!(seen.contains("changelog"), "changelog");
+    assert!(seen.contains("help"), "help");
+    assert!(seen.contains("quit"), "quit");
     assert!(line_with(&h.screen(), "Keys · My PRs").contains('↑'));
     assert_eq!(h.app.mode, Mode::Help);
 }
@@ -262,14 +292,50 @@ fn the_help_says_how_to_scroll_and_close_it() {
 
     let screen = h.screen();
     let last = screen.lines().last().unwrap_or_default();
-    assert!(
-        last.starts_with("j/k scroll · any other key returns"),
-        "{last}"
-    );
+    assert!(last.starts_with("any key returns"), "{last}");
     assert!(
         line_with(&screen, "└").contains("? or Esc close"),
         "{screen}"
     );
+}
+
+#[test]
+fn a_help_taller_than_the_body_says_j_and_k_scroll_it() {
+    let mut h = Harness::with_size(80, 18);
+
+    h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
+
+    let screen = h.screen();
+    let last = screen.lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with("j/k scroll · any other key returns"),
+        "{last}"
+    );
+}
+
+#[test]
+fn j_closes_a_help_that_fits_like_any_other_key() {
+    let mut h = Harness::with_size(160, 40);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('?')),
+        key(KeyCode::Char('j')),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.mode, Mode::Normal);
+}
+
+#[test]
+fn my_prs_keeps_two_columns_at_80_cells_with_esc_naming_the_dismissed_error() {
+    let mut h = Harness::with_size(80, 40);
+
+    h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(line_with(&screen, "MOVE").contains("OPEN"), "{screen}");
+    assert!(screen.contains("close / clear / dismiss"), "{screen}");
 }
 
 #[test]

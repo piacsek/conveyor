@@ -64,7 +64,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | | `L` | log of failed step |
 | | `H` | merge queue health |
 | | `/` | filter |
-| | `Esc` | close / clear |
+| | `Esc` | close / clear / dismiss |
 | OPEN | `p` | the pull request |
 | | `b` | the build |
 | | `y` | copy pull request URL |

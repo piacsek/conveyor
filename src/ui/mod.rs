@@ -46,7 +46,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     }
     if app.mode == Mode::Help {
         draw_help(frame, app, body);
-        draw_overlay_footer(frame, app, "j/k scroll · any other key returns", footer);
+        let hint = if app.help_overflows {
+            "j/k scroll · any other key returns"
+        } else {
+            "any key returns"
+        };
+        draw_overlay_footer(frame, app, hint, footer);
         return;
     }
     let whole = body;

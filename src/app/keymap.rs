@@ -14,8 +14,10 @@ impl App {
         match self.mode {
             Mode::Help => {
                 match key.code {
-                    KeyCode::Char('j') | KeyCode::Down => self.scroll_help(1),
-                    KeyCode::Char('k') | KeyCode::Up => self.scroll_help(-1),
+                    KeyCode::Char('j') | KeyCode::Down if self.help_overflows => {
+                        self.scroll_help(1)
+                    }
+                    KeyCode::Char('k') | KeyCode::Up if self.help_overflows => self.scroll_help(-1),
                     _ => self.mode = Mode::Normal,
                 }
                 Action::Continue
