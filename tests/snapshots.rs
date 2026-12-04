@@ -237,7 +237,7 @@ fn tabs_layout() {
 
 #[test]
 fn help_layout() {
-    let mut h = Harness::with_size(160, 18);
+    let mut h = Harness::with_size(160, 24);
     h.run(vec![prs(sample()), key(KeyCode::Char('?'))]).unwrap();
     insta::assert_snapshot!(versionless(h.screen()));
 }

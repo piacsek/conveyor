@@ -82,6 +82,11 @@ impl App {
         self.changelog_scroll = text::scroll(next);
     }
 
+    pub(super) fn scroll_help(&mut self, lines: i32) {
+        let next = i32::from(self.help_scroll) + lines;
+        self.help_scroll = text::scroll(next);
+    }
+
     pub(super) fn with_focused(&mut self, act: impl Fn(&mut dyn Listing)) {
         self.reset_scroll();
         act(self.stage_mut(self.focus).listing_mut());

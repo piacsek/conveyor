@@ -160,15 +160,24 @@ fn the_recording_comes_from_the_committed_tape() {
 fn the_readme_key_table_mirrors_the_in_app_help() {
     let rows: Vec<&str> = README
         .lines()
-        .filter(|line| line.starts_with("| `"))
+        .filter(|line| line.starts_with("| ") && line.contains(" | `"))
         .collect();
     let expected: Vec<String> = KEYS
         .iter()
-        .map(|(key, what)| format!("| `{key}` | {what} |"))
+        .enumerate()
+        .map(|(i, (group, key, what))| {
+            let first = i == 0 || KEYS[i - 1].0 != *group;
+            let cell = if first {
+                format!(" {group} ")
+            } else {
+                " ".to_string()
+            };
+            format!("|{cell}| `{key}` | {what} |")
+        })
         .collect();
     assert_eq!(
         rows, expected,
-        "one row per KEYS entry, same order, same words"
+        "one row per KEYS entry, its group on the first row of each, same order, same words"
     );
 }
 

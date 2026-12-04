@@ -68,7 +68,7 @@ fn the_help_header_names_the_column_by_its_custom_title() {
     h.run(vec![key(KeyCode::Char('l')), key(KeyCode::Char('?'))])
         .unwrap();
 
-    assert!(h.screen().contains("Keys — Line"), "{}", h.screen());
+    assert!(h.screen().contains("Keys · Line"), "{}", h.screen());
 }
 
 fn titled() -> Config {

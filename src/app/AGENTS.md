@@ -503,8 +503,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   so a pane that shows nothing never advertises more. The scroll returns to the top on every
   selection move, focus change, `d`, and on a refresh that lands a different row under the
   selection (`App::receive` compares `selected_key` across the update).
-  The keys are handled next to `Ctrl-C` but **after** the `Mode::Help` arm, so the help pane
-  keeps its "any key returns" contract; in Filter mode they scroll instead of typing `d`/`u`
+  The keys are handled next to `Ctrl-C` but **after** the `Mode::Help` arm, so in the help pane
+  they close it like every key but `j`/`k` and the arrows, which scroll it while it overflows; in Filter mode they scroll instead of typing `d`/`u`
   into the query. Because the pane scrolls, the job list is no longer truncated to what fits:
   `job_lines` renders every job.
 - **`q` is the only quit key** (besides `Ctrl-C`). `Esc` closes one thing per press (see the
@@ -577,9 +577,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   loop from before the sweep.
 - Refresh feedback (the footer spinner and the `refreshed` wording): see `src/ui/AGENTS.md`.
 - **The keymap pairs the pull request and the build.** `p`/`b` open them, `y`/`Y` copy them,
-  `d` is the details pane, `Ctrl-d`/`Ctrl-u` scroll it. `y/Y`, `r/R`, `?/c` and
-  `C-d/C-u` each share one line of `KEYS`, `L/H` too (the log and the queue's health, so the help
-  did not grow); `S` has one, and the tab keys one more, so the help needs 18 rows.
+  `d` is the details pane, `Ctrl-d`/`Ctrl-u` scroll it. Each key has its own
+  line of `KEYS` under a group (#222), and the help scrolls when it does not fit.
 - The help pane, the changelog pane and the cards: see `src/ui/AGENTS.md`.
 - The spawn lock, call logging and `gh` never inheriting the terminal: see `src/sources/AGENTS.md`.
 - Deployed rows keeping their last known sha (`keep_last_known`) and `behind_main`: see `src/sources/AGENTS.md`.

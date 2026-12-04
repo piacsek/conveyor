@@ -1,4 +1,4 @@
-<img width="2172" height="724" alt="Conveyor Flow Banner" src="https://github.com/user-attachments/assets/d100b416-6519-4e1b-978f-7598b247d839" />
+<img width="2172" height="724" alt="Conveyor Visibility from PR to Production" src="https://github.com/user-attachments/assets/9f011a6e-00c1-4065-b32c-e56228bccec9" />
 
 A terminal view of where your changes are: open pull requests, the merge queue, the last
 main builds, and what each environment runs. One column per stage, one repo, one screen.
@@ -52,23 +52,29 @@ conveyor log       # print the path of the log file
 conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothing is changed
 ```
 
-| Key | Action |
-|---|---|
-| `q` | quit |
-| `j/k ↓/↑` | move |
-| `h/l` | focus column |
-| `Tab S-Tab 1-9` | next / previous / nth tab |
-| `p` | open pull request |
-| `b` | open build |
-| `y/Y` | copy pull request / build URL |
-| `d C-d/C-u` | details / scroll them |
-| `L/H` | log of the failed step / merge queue health |
-| `S` | manage: merge, update, rerun, status, approve, checkout, k9s, sync, copy, watch |
-| `z` | zoom the column |
-| `Esc` | close details / zoom, dismiss a failed action's error, clear the filter |
-| `/` | filter (Enter keeps, Esc clears) |
-| `r/R` | refresh focused / all |
-| `?/c` | help / changelog |
+| Group | Key | Action |
+|---|---|---|
+| MOVE | `j k ↓ ↑` | select down / up |
+| | `h l` | focus column |
+| | `Tab S-Tab` | next / previous tab |
+| | `1-9` | nth tab |
+| | `z` | zoom the column |
+| VIEW | `d` | details |
+| | `C-d C-u` | scroll details |
+| | `L` | log of failed step |
+| | `H` | merge queue health |
+| | `/` | filter |
+| | `Esc` | close / clear / dismiss |
+| OPEN | `p` | the pull request |
+| | `b` | the build |
+| | `y` | copy pull request URL |
+| | `Y` | copy build URL |
+| ACT | `S` | manage the row |
+| | `r` | refresh focused |
+| | `R` | refresh all |
+| OTHER | `c` | changelog |
+| | `?` | help |
+| | `q` | quit |
 
 Keys act on the focused column; `?` shows what `p` and `b` open there. Narrow terminals
 show one column at a time, named in a bar on top.

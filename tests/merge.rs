@@ -311,18 +311,14 @@ fn a_refused_merge_shows_what_gh_said_and_s_m_asks_again() {
 }
 
 #[test]
-fn the_help_lists_shift_s_and_still_fits_eighteen_rows() {
+fn the_help_lists_shift_s() {
     let mut h = Harness::with_size(160, 18);
 
     h.run(vec![prs(vec![mergeable(1, "a")]), key(KeyCode::Char('?'))])
         .unwrap();
 
     let screen = h.screen();
-    assert!(
-        screen.contains("manage: merge, update, rerun, status"),
-        "{screen}"
-    );
-    assert!(screen.contains("help"), "{screen}");
+    assert!(screen.contains("S  manage the row"), "{screen}");
 }
 
 fn dialog_borders(row: &str, question: &str) -> (usize, usize) {
