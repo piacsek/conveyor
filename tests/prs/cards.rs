@@ -1,10 +1,9 @@
 use conveyor::app::Input;
-use conveyor::config::{Config, Icons};
 use conveyor::model::prs::{Check, CheckConclusion, StatusChange};
 use conveyor::text::cells;
 use ratatui::crossterm::event::KeyCode;
 
-use crate::helpers::three;
+use crate::helpers::{nerd, three};
 use crate::support::{Harness, entry, key, pr, prs, queue, status_target};
 
 #[test]
@@ -416,10 +415,4 @@ fn card(screen: &str, title: &str) -> (String, String) {
         .position(|line| line.contains(title))
         .expect("a card with that title");
     (lines[at].to_string(), lines[at + 1].to_string())
-}
-
-fn nerd() -> Config {
-    let mut config = Config::default();
-    config.ui.icons = Icons::Nerd;
-    config
 }

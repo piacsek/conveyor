@@ -40,7 +40,7 @@ nix --extra-experimental-features 'nix-command flakes' profile install github:pi
   logged in, for `S` then `u` on a Deployed environment that names its `argocd_app`, which syncs
   it when it is behind main.
 - Optional: a [Nerd Font](https://www.nerdfonts.com) as the terminal font, for GitHub's pull
-  request icons on the My PRs cards and the merge queue health lightbulb with `icons = "nerd"`. Without it, conveyor draws plain
+  request icons on the My PRs cards, the merge queue health lightbulb and the footer's cube with `icons = "nerd"`. Without it, conveyor draws plain
   Unicode only.
 
 ## Usage
@@ -101,7 +101,7 @@ watch_retries = 5             # how often a watched pull request's failed checks
 [ui]
 min_column_width = 36         # 0 to 16383
 details_percent = 40          # 1 to 99
-icons = "plain"               # or "nerd": pull request icons and a lightbulb, needs a Nerd Font
+icons = "plain"               # or "nerd": pull request icons, a lightbulb and a cube, needs a Nerd Font
 
 [ui.keys]
 next_tab = "tab"              # one character, "tab", "shift-tab" or "ctrl-a" to "ctrl-z"
@@ -137,12 +137,13 @@ deployment = "api"
 
 ## FAQ
 
-**A card shows a box, a `?` in a box, or a blank square before its `#number`, or before
-`Insights` in merge queue health.** That is the pull request icon or the lightbulb of
+**A box, a `?` in a box, or a blank square shows on a card before its `#number`, before
+`Insights` in merge queue health, or before `conveyor` in the footer.** That is the pull
+request icon, the lightbulb or the cube of
 `icons = "nerd"`, a Nerd Font glyph, drawn by a terminal font that lacks
-it. Set the terminal's font to a Nerd Font (for example
+it; the footer's cube needs Nerd Fonts v3 or later. Set the terminal's font to a Nerd Font (for example
 `brew install --cask font-fira-code-nerd-font`, then pick "FiraCode Nerd Font"), or set
-`icons = "plain"` under `[ui]` (the default) to draw plain arrows and `*` instead.
+`icons = "plain"` under `[ui]` (the default) to draw plain arrows, `*` and `▪─▪─▪▸` instead.
 
 **conveyor ignores my config and the footer names the config file.** The config does not load,
 so conveyor started on the defaults; the footer names the key or value that is wrong and, for a

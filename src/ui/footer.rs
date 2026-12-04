@@ -5,8 +5,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use crate::app::App;
+use crate::config::Icons;
 use crate::text::{cells, refreshed};
-use crate::ui::style::dim;
+use crate::ui::style::{ACCENT, dim};
 
 pub(crate) fn footer_text(app: &App) -> String {
     if let Some(notice) = &app.notice {
@@ -28,11 +29,15 @@ pub(crate) fn footer_text(app: &App) -> String {
 
 const DEMO: &str = "demo";
 
-pub fn logo() -> String {
-    format!(
-        "\u{25aa}\u{2500}\u{25aa}\u{2500}\u{25aa}\u{25b8} conveyor v{}",
-        env!("CARGO_PKG_VERSION")
-    )
+pub fn logo(icons: Icons) -> Line<'static> {
+    let mark = match icons {
+        Icons::Plain => Span::styled("\u{25aa}\u{2500}\u{25aa}\u{2500}\u{25aa}\u{25b8}", dim()),
+        Icons::Nerd => Span::styled("\u{f01a8}", Style::new().fg(ACCENT)),
+    };
+    Line::from(vec![
+        mark,
+        Span::styled(format!(" conveyor v{}", env!("CARGO_PKG_VERSION")), dim()),
+    ])
 }
 
 pub(crate) fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
@@ -41,7 +46,7 @@ pub(crate) fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     } else {
         footer_text(app)
     };
-    let left = draw_right(frame, app, Some(Span::styled(logo(), dim())), area);
+    let left = draw_right(frame, app, Some(logo(app.config.ui.icons)), area);
     frame.render_widget(Paragraph::new(text), left);
 }
 
@@ -51,7 +56,7 @@ pub(crate) fn draw_overlay_footer(frame: &mut Frame, app: &App, hint: &str, area
     frame.render_widget(Paragraph::new(text.to_string()), left);
 }
 
-fn draw_right(frame: &mut Frame, app: &App, logo: Option<Span<'static>>, area: Rect) -> Rect {
+fn draw_right(frame: &mut Frame, app: &App, logo: Option<Line<'static>>, area: Rect) -> Rect {
     let mut spans = Vec::new();
     if app.demo {
         spans.push(Span::styled(
@@ -63,7 +68,7 @@ fn draw_right(frame: &mut Frame, app: &App, logo: Option<Span<'static>>, area: R
         if app.demo {
             spans.push(Span::raw(" "));
         }
-        spans.push(logo);
+        spans.extend(logo.spans);
     }
     let line = Line::from(spans);
     let width = cells(line.width());
