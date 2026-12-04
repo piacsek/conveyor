@@ -45,8 +45,8 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         return;
     }
     if app.mode == Mode::Help {
-        draw_help(frame, body, app.focus, &app.config.ui);
-        draw_overlay_footer(frame, app, "any key returns", footer);
+        draw_help(frame, app, body);
+        draw_overlay_footer(frame, app, "j/k scroll · any other key returns", footer);
         return;
     }
     let whole = body;

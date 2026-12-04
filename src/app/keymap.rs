@@ -13,7 +13,11 @@ impl App {
         }
         match self.mode {
             Mode::Help => {
-                self.mode = Mode::Normal;
+                match key.code {
+                    KeyCode::Char('j') | KeyCode::Down => self.scroll_help(1),
+                    KeyCode::Char('k') | KeyCode::Up => self.scroll_help(-1),
+                    _ => self.mode = Mode::Normal,
+                }
                 Action::Continue
             }
             Mode::Changelog => {
@@ -116,7 +120,10 @@ impl App {
                 self.mode = Mode::Filter(current);
                 self.sync_filter();
             }
-            KeyCode::Char('?') => self.mode = Mode::Help,
+            KeyCode::Char('?') => {
+                self.help_scroll = 0;
+                self.mode = Mode::Help;
+            }
             KeyCode::Char('c') => {
                 self.changelog_scroll = 0;
                 self.mode = Mode::Changelog;

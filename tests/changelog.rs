@@ -170,8 +170,7 @@ fn the_help_names_the_changelog_key() {
 
     h.run(vec![prs(vec![]), key(KeyCode::Char('?'))]).unwrap();
 
-    assert!(h.screen().contains("?/c"), "{}", h.screen());
-    assert!(h.screen().contains("help / changelog"), "{}", h.screen());
+    assert!(h.screen().contains("c  changelog"), "{}", h.screen());
 }
 
 #[test]

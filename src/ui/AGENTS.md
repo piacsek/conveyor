@@ -205,12 +205,19 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.
-- **The help pane does not scroll.** `draw_help` renders `KEYS` through a `Paragraph`, so a
-  list longer than the pane is silently clipped from the bottom: 15 lines plus two borders and
-  the footer exactly fill an 18-row terminal. The tab row shows the keys configured in
-  `[ui.keys]` (`] [ 1-9`, `C-n`), not the defaults (`help::keys_for`). `("q", "quit")` is therefore first in `KEYS`, so the one
-  key that gets you out is never the line that disappears. Adding a key means checking the
-  smallest terminal you care about, or paginating the pane.
+- **The help is a centred box of grouped keys** (#222). `KEYS` holds `(group, key, what)`, one
+  key per entry, grouped `MOVE`, `VIEW`, `OPEN`, `ACT`, `OTHER`; `draw_help` draws `MOVE` and
+  `VIEW` left of the other three when both columns fit the body, else one column, each column's
+  keys padded to its own widest, keys bold, descriptions dim, headings in `style::ACCENT`. The
+  box is as wide as its content (never the full width), centred over the body, and ends with a
+  legend of the focused column's card glyphs, wrapped by item: My PRs from `glyph`, `pr_glyph`
+  and `eye`, the queue and Main builds from `build_glyph`, so they follow those functions;
+  Deployed's four are written out in `help::legend` because `deployed_row` picks them inline,
+  so a change to one must change the other. `keys_for` rewrites `p`, `b` and the tab keys per column and
+  `[ui.keys]`. A box taller than the body scrolls with `j`/`k` and the arrows
+  (`App::help_scroll`, clamped by `draw_help` like the changelog's), and every other key
+  closes it, so `q` and `Esc` work from any scroll position. `S`'s actions are not listed: the
+  popup shows them and no layout had room for them on one line.
 - **`c` shows the changelog, and every release writes one.** `CHANGELOG.md` is
   `include_str!`ed, so the pane always matches the binary and needs no network. In the pane
   `j/k`/arrows move a line, `Ctrl-d`/`Ctrl-u` half a page, any other key returns (like the

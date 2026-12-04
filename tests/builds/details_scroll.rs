@@ -115,12 +115,16 @@ fn the_scroll_keys_close_the_help_pane_like_any_other_key() {
     let mut inputs = long_details();
     inputs.push(key(KeyCode::Char('?')));
     h.run(inputs).unwrap();
-    assert!(h.screen().contains("any key returns"), "{}", h.screen());
+    assert!(
+        h.screen().contains("any other key returns"),
+        "{}",
+        h.screen()
+    );
 
     h.run(vec![ctrl('d')]).unwrap();
 
     let screen = h.screen();
-    assert!(!screen.contains("any key returns"), "{screen}");
+    assert!(!screen.contains("any other key returns"), "{screen}");
     assert_eq!(h.app.details_scroll, 0, "the help key did not scroll");
 }
 
