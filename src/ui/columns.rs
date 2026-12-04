@@ -276,7 +276,7 @@ pub(crate) fn draw_column(
                     });
                     Position {
                         behind,
-                        since: behind.and_then(|behind| context.missing_since(behind)),
+                        since: context.missing_since(row),
                         gap,
                     }
                 })

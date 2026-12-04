@@ -13,6 +13,7 @@ use crate::model::prs::{BranchUpdate, PrState};
 mod actions;
 mod browser;
 mod column;
+mod compare;
 mod health;
 mod jobs;
 mod keymap;
@@ -26,6 +27,7 @@ pub use actions::{
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
+pub use compare::{CompareAsk, CompareKey, Compared};
 pub use health::{HealthAsked, HealthKey, HealthView, News, Reading};
 pub use jobs::{JobsState, LogState};
 pub use run::run;
@@ -50,6 +52,10 @@ pub enum Input {
     StatusChanged(StatusTarget, Result<(), crate::sources::failure::Failure>),
     CheckedOut(CheckoutTarget, Result<(), crate::sources::failure::Failure>),
     Synced(SyncTarget, Result<(), crate::sources::failure::Failure>),
+    Compared(
+        CompareAsk,
+        Result<crate::model::deployed::Comparison, crate::sources::failure::Failure>,
+    ),
     PrState {
         repo: String,
         number: u64,
@@ -110,6 +116,7 @@ pub enum Request {
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
     Sync(SyncTarget),
+    Compare(CompareAsk),
     PrState {
         repo: String,
         number: u64,
@@ -168,6 +175,8 @@ pub struct App {
     pub health_asked: Arc<HealthAsked>,
     writes: Vec<Write>,
     watches: Vec<Watch>,
+    compares: HashMap<CompareKey, Compared>,
+    compares_paused_until: Option<SystemTime>,
     outbox: Vec<Request>,
     failures: Vec<Failure>,
     pending_g: bool,
@@ -220,6 +229,8 @@ impl App {
             health_asked: Arc::default(),
             writes: Vec::new(),
             watches: Vec::new(),
+            compares: HashMap::new(),
+            compares_paused_until: None,
             outbox: Vec::new(),
             failures: Vec::new(),
             pending_g: false,

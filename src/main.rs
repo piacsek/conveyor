@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use conveyor::app::{
-    App, CheckoutTarget, HealthAsked, HealthKey, Input, MergeTarget, Request, Rows, Stage,
-    StatusTarget, SyncTarget, UpdateTarget, run,
+    App, CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MergeTarget, Request, Rows,
+    Stage, StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::cli::{self, Command};
 use conveyor::config::{self, Config, Deploy, Repo, expand_home};
@@ -22,7 +22,8 @@ use conveyor::refresh;
 use conveyor::sources::argocd::{Argocd, CliArgocd};
 use conveyor::sources::demo::{self, Demo};
 use conveyor::sources::fetch::{
-    BuildsSource, DeploySource, fetch_jobs, fetch_log, fetch_prs, fetch_queue, repos, rerun_failed,
+    BuildsSource, DeploySource, fetch_compare, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
+    repos, rerun_failed,
 };
 use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::health::RateLimit;
@@ -246,6 +247,11 @@ where
             result,
         }
     });
+    let compares_gh = gh();
+    let compares = worker::spawn(tx.clone(), move |ask: CompareAsk| {
+        let result = fetch_compare(&compares_gh, &ask.repo, &ask.base, &ask.oldest);
+        Input::Compared(ask, result)
+    });
     let syncs = worker::spawn(tx.clone(), move |target: SyncTarget| {
         let result = argocd.sync(&target.app);
         Input::Synced(target, result)
@@ -340,6 +346,9 @@ where
             }
             Request::RereadHealth(key) => {
                 let _ = health.send(worker::HealthAsk { key, fresh: true });
+            }
+            Request::Compare(ask) => {
+                let _ = compares.send(ask);
             }
             Request::PrState { repo, number } => {
                 let _ = states.send(worker::PrStateAsk { repo, number });

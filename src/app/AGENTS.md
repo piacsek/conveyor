@@ -349,8 +349,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`
   while the row's last read failed, `<env> is up to date with main`, or `can't tell how far <env>
-  is behind main` when its sha is not among the loaded main builds, since the confirm needs `N`
-  and an unknown distance is no reason to deploy. It asks `sync <app> (<env>, ↓N behind main)?`,
+  is behind main` when its sha is neither among the loaded main builds nor counted by a compare
+  (`src/sources/AGENTS.md`), since the confirm needs `N` and an unknown distance is no reason to
+  deploy. It asks `sync <app> (<env>, ↓N behind main)?`,
   `y` only, re-derived through `App::reconfirm`, which compares the row key
   (`Pending::subject`), not a pull request; a `↓N` that changed under the dialog reads `main
   moved; press S again`. `y` starts
@@ -365,11 +366,12 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   rows: a sync on one leaves the other free. `u` is not a Normal-mode key.
 - **`c` in Deployed copies the merges an environment lacks** (#183,
   `plans/phase-93-copy-missing.md`). It acts on the letter: the Main builds above the deployed
-  sha (`Context::behind_main`), one line per sha, newest first, as Markdown through
+  sha (`Context::listed_behind`), one line per sha, newest first, as Markdown through
   `Opener::copy`; the header's age is `Context::missing_since`, left out when unknown, so the
   age has one source. Authors are bare names, so a paste never pings. Dim with `<env> is at
-  main, nothing to copy`, `<env>'s build is not in Main builds`, or `Main builds is still
-  loading` while that column holds no build.
+  main, nothing to copy`, `<env> is older than the last <N> builds` when a compare counted it
+  (the merges it lacks are not loaded), `<env>'s build is not in Main builds`, or `Main builds is
+  still loading` while that column holds no build.
 - **`f` reruns failed jobs.** It reruns failed jobs with
   `gh run rerun <run> --failed -R <repo>`: in Main builds the selected run, only when it is the
   newest main build (highest `run_number`) and has settled as a failure or a cancellation.

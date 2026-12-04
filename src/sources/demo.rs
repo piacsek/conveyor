@@ -27,6 +27,7 @@ const KUBECONFIG: &str = include_str!("demo/kubeconfig.json");
 const JOBS: &str = include_str!("demo/jobs.json");
 const DEPLOYMENTS: &str = include_str!("demo/deployments.json");
 const PODS: &str = include_str!("demo/pods.json");
+const COMPARE: &str = include_str!("demo/compare.json");
 const FAILED_LOG: &str = include_str!("demo/failed.log");
 const SESSIONS_LOG: &str = include_str!("demo/sessions.log");
 const CONFIG: &str = include_str!("demo/config.toml");
@@ -182,6 +183,7 @@ impl Github for Demo {
                 self.answer(MERGE_GROUP_RUNS)
             }
             [_, _, _, "actions", "runs", run, "jobs"] => self.answer(&jobs(run)),
+            [_, _, _, "compare", _] => self.answer(COMPARE),
             [_, _, _, "commits", sha, "pulls"] => {
                 let pulls = self.answer(PULLS)?;
                 Ok(pulls.get(*sha).cloned().unwrap_or(Value::Array(vec![])))

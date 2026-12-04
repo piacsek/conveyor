@@ -4,6 +4,55 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::fakes::{FakeGithub, FakeKube, NOW, SHA, deploy_source_for, deployment_json};
 
 #[test]
+fn fetch_compare_asks_github_how_far_the_deployed_sha_is_behind_the_head() {
+    use conveyor::model::deployed::Comparison;
+    use conveyor::sources::fetch::fetch_compare;
+    let mut gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    gh.rest_routes = vec![(
+        "repos/acme/webapp/compare/".to_string(),
+        serde_json::from_str(include_str!("../fixtures/compare.json")).unwrap(),
+    )];
+
+    let comparison = fetch_compare(&gh, "acme/webapp", "7d41ef08", "398acb52").unwrap();
+
+    assert!(matches!(comparison, Comparison::Behind { by: 40, .. }));
+    let calls = gh.calls.borrow().clone();
+    assert_eq!(
+        calls.first().map(|(q, _)| q.as_str()),
+        Some("GET repos/acme/webapp/compare/7d41ef08...398acb52?per_page=1")
+    );
+}
+
+#[test]
+fn fetch_compare_turns_a_gh_error_into_a_message() {
+    let gh = FakeGithub {
+        rest_response: Err(io::Error::other("gh: HTTP 404")),
+        ..FakeGithub::with_response(Ok(serde_json::Value::Null))
+    };
+
+    let error = conveyor::sources::fetch::fetch_compare(&gh, "acme/webapp", "7d41ef08", "398acb52")
+        .unwrap_err();
+
+    assert_eq!(error.to_string(), "gh: HTTP 404");
+}
+
+#[test]
+fn fetch_compare_turns_an_unexpected_answer_into_a_message() {
+    let gh = FakeGithub {
+        rest_response: Ok(serde_json::json!({"default_branch": "main"})),
+        ..FakeGithub::with_response(Ok(serde_json::Value::Null))
+    };
+
+    let error = conveyor::sources::fetch::fetch_compare(&gh, "acme/webapp", "7d41ef08", "398acb52")
+        .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "unexpected comparison from GitHub: no status"
+    );
+}
+
+#[test]
 fn deploy_source_reads_its_environments_at_the_same_time() {
     use conveyor::config::{Deploy, DeployEnv};
     use conveyor::sources::fetch::DeploySource;

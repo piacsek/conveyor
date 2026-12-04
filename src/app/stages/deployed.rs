@@ -29,6 +29,10 @@ impl DeployedStage {
         }
     }
 
+    pub fn tabs(&self) -> &[DeployedTab] {
+        &self.tabs
+    }
+
     pub fn active(&self) -> &DeployedTab {
         &self.tabs[self.active]
     }

@@ -80,7 +80,7 @@
      "spec": {
       "containers": [
        {
-        "image": "ghcr.io/acme/api:5e2c8b9f1a47d3e06b8f4c2d9a1e7f35c0b6d8a2"
+        "image": "ghcr.io/acme/api:4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82"
        }
       ]
      }
