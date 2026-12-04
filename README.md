@@ -137,11 +137,11 @@ deployment = "api"
 
 ## FAQ
 
-**A card shows a box, a `?` in a box, or a blank square before its `#number`, or before
+**A box, a `?` in a box, or a blank square shows on a card before its `#number`, before
 `Insights` in merge queue health, or before `conveyor` in the footer.** That is the pull
 request icon, the lightbulb or the cube of
 `icons = "nerd"`, a Nerd Font glyph, drawn by a terminal font that lacks
-it. Set the terminal's font to a Nerd Font (for example
+it; the footer's cube needs Nerd Fonts v3 or later. Set the terminal's font to a Nerd Font (for example
 `brew install --cask font-fira-code-nerd-font`, then pick "FiraCode Nerd Font"), or set
 `icons = "plain"` under `[ui]` (the default) to draw plain arrows, `*` and `▪─▪─▪▸` instead.
 

@@ -61,7 +61,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   Cascadia Mono and FiraCode (checked in the font files, phase 50), and unlike any check,
   deploy or selection glyph. `nerd` draws GitHub's octicons U+F407, U+F4DB (git-merge-queue)
   and U+F4DD, the watch's eye U+F441, the merge queue health lightbulb U+F0EB and the footer's
-  cube U+F01A8 (`md-cube_send`), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  cube U+F01A8 (`md-cube_send`, which needs Nerd Fonts v3: v2 lacks the supplementary-plane
+  Material Design range), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan

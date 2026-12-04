@@ -1,7 +1,6 @@
-use conveyor::config::{Config, Icons};
 use conveyor::text::cells;
 
-use crate::helpers::three;
+use crate::helpers::{nerd, three};
 use crate::support::{self, Harness, NOW, prs, tick_at};
 
 #[test]
@@ -148,10 +147,4 @@ const BRAILLE: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '�
 
 fn spinner_in(text: &str) -> Option<char> {
     text.chars().find(|c| BRAILLE.contains(c))
-}
-
-fn nerd() -> Config {
-    let mut config = Config::default();
-    config.ui.icons = Icons::Nerd;
-    config
 }

@@ -1,3 +1,5 @@
+use conveyor::config::{Config, Icons};
+
 use crate::support::pr;
 
 pub fn three() -> Vec<conveyor::model::prs::PullRequest> {
@@ -9,4 +11,10 @@ pub fn highlighted_row(screen: &str) -> usize {
         .lines()
         .position(|line| line.starts_with("│▌"))
         .expect("a highlighted row")
+}
+
+pub fn nerd() -> Config {
+    let mut config = Config::default();
+    config.ui.icons = Icons::Nerd;
+    config
 }
