@@ -296,7 +296,7 @@ fn no_snapshot_carries_the_crate_version() {
 }
 
 fn versionless(screen: String) -> String {
-    let logo = conveyor::ui::logo();
+    let logo = conveyor::ui::logo(conveyor::config::Icons::Plain).to_string();
     let placeholder = logo.replace(env!("CARGO_PKG_VERSION"), "X.Y.Z");
     screen
         .lines()

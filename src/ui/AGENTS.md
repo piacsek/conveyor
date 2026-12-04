@@ -60,7 +60,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   default `plain` draws `↑`, `→` and `≈`: one cell wide in Menlo, SF Mono, DejaVu Sans Mono,
   Cascadia Mono and FiraCode (checked in the font files, phase 50), and unlike any check,
   deploy or selection glyph. `nerd` draws GitHub's octicons U+F407, U+F4DB (git-merge-queue)
-  and U+F4DD, the watch's eye U+F441 and the merge queue health lightbulb U+F0EB, the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  and U+F4DD, the watch's eye U+F441, the merge queue health lightbulb U+F0EB and the footer's
+  cube U+F01A8 (`md-cube_send`), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
@@ -241,7 +242,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   carry no spinner. The footer says
   `refreshed just now` for 3 s, then `refreshed at HH:MM:SS` local time
   (`utc_offset_secs` from `chrono::Local` in `main`, 0 in tests). The bottom right holds the
-  static `ui::logo()` with the crate version; nothing there changes between ticks. Under
+  static `ui::logo(icons)`: the dim rail `▪─▪─▪▸`, or under `nerd` the cube U+F01A8 in
+  `style::ACCENT` (one cell, like every Nerd Font icon), then a dim `conveyor v` and the crate
+  version; nothing there changes between ticks. Under
   `--demo` (`App::demo`) a bold magenta `demo` sits in front of it, always, and alone at the
   right of the help and changelog footers: magenta is used nowhere else, so it never reads as
   a status.

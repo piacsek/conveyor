@@ -1,3 +1,6 @@
+use conveyor::config::{Config, Icons};
+use conveyor::text::cells;
+
 use crate::helpers::three;
 use crate::support::{self, Harness, NOW, prs, tick_at};
 
@@ -110,8 +113,45 @@ fn a_static_dim_logo_with_the_version_sits_at_the_bottom_right() {
     );
 }
 
+#[test]
+fn with_nerd_icons_the_logo_is_a_cube_in_the_accent_colour_before_the_dim_version() {
+    use ratatui::style::{Color, Modifier};
+    use support::tick_at_ms;
+    let mut h = Harness::with_config(160, 12, nerd());
+
+    h.run(vec![prs(three()), tick_at_ms(NOW * 1000)]).unwrap();
+    let footer = h.screen().lines().last().unwrap().to_string();
+    let expected = format!("\u{f01a8} conveyor v{}", env!("CARGO_PKG_VERSION"));
+    let icon = 160 - cells(expected.chars().count());
+    assert!(footer.ends_with(&expected), "{footer:?}");
+    assert!(!footer.contains('\u{25aa}'), "{footer:?}");
+    assert_eq!(h.cell(icon, 11).fg, Color::Cyan);
+    assert!(!h.cell(icon, 11).modifier.contains(Modifier::DIM));
+    assert!(h.cell(159, 11).modifier.contains(Modifier::DIM));
+}
+
+#[test]
+fn with_nerd_icons_the_demo_marker_still_sits_in_front_of_the_logo() {
+    use ratatui::style::Color;
+    let mut h = Harness::with_config(160, 12, nerd());
+    h.app.demo = true;
+
+    h.run(vec![prs(three())]).unwrap();
+    let footer = h.screen().lines().last().unwrap().to_string();
+    let expected = format!("demo \u{f01a8} conveyor v{}", env!("CARGO_PKG_VERSION"));
+    let marker = 160 - cells(expected.chars().count());
+    assert!(footer.ends_with(&expected), "{footer:?}");
+    assert_eq!(h.cell(marker, 11).fg, Color::Magenta);
+}
+
 const BRAILLE: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
 fn spinner_in(text: &str) -> Option<char> {
     text.chars().find(|c| BRAILLE.contains(c))
+}
+
+fn nerd() -> Config {
+    let mut config = Config::default();
+    config.ui.icons = Icons::Nerd;
+    config
 }
