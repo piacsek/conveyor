@@ -98,6 +98,7 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 93 | [copy the changes an environment is missing, ready to paste in Slack (#183)](plans/phase-93-copy-missing.md) | v0.49.0 |
 | 94 | [merge queue health remembers months that have ended (#207)](plans/phase-94-health-cache.md) | |
 | 96 | [the merge queue health chart says what its bars count, and switches to a rate (#158)](plans/phase-96-health-chart-rate.md) | |
+| 97 | [the help is a centred box of grouped keys that explains the card glyphs (#222)](plans/phase-97-grouped-help.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

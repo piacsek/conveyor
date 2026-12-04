@@ -451,7 +451,13 @@ fn the_help_shows_the_configured_tab_keys() {
 
     h.run(vec![key(KeyCode::Char('?'))]).unwrap();
 
-    assert!(h.screen().contains("] [ 1-9"), "{}", h.screen());
+    assert!(
+        h.screen()
+            .lines()
+            .any(|line| line.contains("] [ ") && line.contains("next / previous tab")),
+        "{}",
+        h.screen()
+    );
 }
 
 #[test]
@@ -460,7 +466,13 @@ fn the_help_shows_the_default_tab_keys() {
 
     h.run(vec![key(KeyCode::Char('?'))]).unwrap();
 
-    assert!(h.screen().contains("Tab S-Tab 1-9"), "{}", h.screen());
+    assert!(
+        h.screen()
+            .lines()
+            .any(|line| line.contains("Tab S-Tab ") && line.contains("next / previous tab")),
+        "{}",
+        h.screen()
+    );
 }
 
 fn three_tabs() -> Config {

@@ -1,22 +1,29 @@
 ---
 source: tests/snapshots.rs
+assertion_line: 242
 expression: versionless(h.screen())
 ---
-┌Keys — My PRs─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│q              quit                                                                                                                                           │
-│j/k ↓/↑        move                                                                                                                                           │
-│h/l            focus column                                                                                                                                   │
-│Tab S-Tab 1-9  next / previous / nth tab                                                                                                                      │
-│p              open pull request                                                                                                                              │
-│b              open the failing check, else the first                                                                                                         │
-│y/Y            copy pull request / build URL                                                                                                                  │
-│d C-d/C-u      details / scroll them                                                                                                                          │
-│L/H            log of the failed step / merge queue health                                                                                                    │
-│S              manage: merge, update, rerun, status, approve, checkout, k9s, sync, copy, watch                                                                │
-│z              zoom the column                                                                                                                                │
-│Esc            close details / zoom, dismiss a failed action's error, clear the filter                                                                        │
-│/              filter (Enter keeps, Esc clears)                                                                                                               │
-│r/R            refresh focused / all                                                                                                                          │
-│?/c            help / changelog                                                                                                                               │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                                                                                                                                                                
+                                         ┌Keys · My PRs────────────────────────────────────────────────────────────────┐                                        
+                                         │                                                                             │                                        
+                                         │  MOVE                                 OPEN                                  │                                        
+                                         │  j k ↓ ↑    select down / up          p  the pull request                   │                                        
+                                         │  h l        focus column              b  the failing check, else the first  │                                        
+                                         │  Tab S-Tab  next / previous tab       y  copy pull request URL              │                                        
+                                         │  1-9        nth tab                   Y  copy build URL                     │                                        
+                                         │  z          zoom the column                                                 │                                        
+                                         │                                       ACT                                   │                                        
+                                         │  VIEW                                 S  manage the row                     │                                        
+                                         │  d          details                   r  refresh focused                    │                                        
+                                         │  C-d C-u    scroll details            R  refresh all                        │                                        
+                                         │  L          log of failed step                                              │                                        
+                                         │  H          merge queue health        OTHER                                 │                                        
+                                         │  /          filter                    c  changelog                          │                                        
+                                         │  Esc        close / clear / dismiss   ?  help                               │                                        
+                                         │                                       q  quit                               │                                        
+                                         │                                                                             │                                        
+                                         │  ✓ passed   ✗ failed   ● running   ○ no checks   ? unknown   ↑ open         │                                        
+                                         │  → queued   ≈ draft   ◉ watched                                             │                                        
+                                         └───────────────────────────────────────────────────────────────? or Esc close┘                                        
+                                                                                                                                                                
 any key returns
