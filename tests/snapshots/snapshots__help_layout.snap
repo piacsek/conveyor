@@ -20,7 +20,7 @@ expression: versionless(h.screen())
                                          │  H          merge queue health        OTHER                                 │                                        
                                          │  /          filter                    c  changelog                          │                                        
                                          │  Esc        close / clear / dismiss   ?  help                               │                                        
-                                         │                                       q  quit                               │                                        
+                                         │  Z          zen: titles, failures     q  quit                               │                                        
                                          │                                                                             │                                        
                                          │  ✓ passed   ✗ failed   ● running   ○ no checks   ? unknown   ↑ open         │                                        
                                          │  → queued   ≈ draft   ◉ watched                                             │                                        

@@ -87,4 +87,17 @@ Decided by the builder (the smallest option each time):
 
 ## Outcome
 
+- `Z` toggles `App::zen`. `draw_column` passes every card through `card::quiet` while it holds;
+  `build_row` puts the title after the number; `App::spinner` stays on its first frame; the
+  footer draws `☯`, then a notice, error or filter, and on the right only `demo`.
+- `Z` is in `ui::help::KEYS` (`VIEW`, `zen: titles, failures`, 21 cells so the 80-cell help
+  keeps two columns), the README key table and `config::IN_USE`.
+- Tests: `tests/prs/zen.rs` (each card kind, the mixed checks line, the still spinner, the
+  footer with a filter, a notice, nerd icons and the demo marker), `tests/prs/help.rs`,
+  `tests/config.rs`; the `help_layout` snapshot gained the `Z` line. `docs/zen.png` is new and
+  `docs/help.png` rerendered; `docs/details.png` is unchanged.
+
 ## Hurdles
+
+- `process` the hand-off named phase 94, which #207 already holds; built as phase 98 on the branch `phase-94-zen` → none
+- `tooling` `scripts/screenshots.sh` rewrote five images the change does not touch (pixels that follow the clock); only `help.png` and the new `zen.png` were kept → none

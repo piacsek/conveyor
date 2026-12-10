@@ -228,6 +228,7 @@ const IN_USE: &[(&str, &str)] = &[
     ("H", "merge queue health"),
     ("S", "manage"),
     ("z", "zoom the column"),
+    ("Z", "zen mode"),
     ("/", "filter"),
     ("rR", "refresh"),
     ("?", "help"),

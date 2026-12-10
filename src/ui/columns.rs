@@ -222,7 +222,10 @@ pub(crate) fn draw_column(
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let failure = failures.get(i).and_then(Option::as_ref);
                     let pull = linked.then(|| (entry.number, entry.url.clone()));
-                    (queue_row(entry, jobs, busy, failure, now, on, w), pull)
+                    (
+                        look(queue_row(entry, jobs, busy, failure, now, on, w)),
+                        pull,
+                    )
                 },
             )
         }
@@ -239,7 +242,14 @@ pub(crate) fn draw_column(
                     let failure = failures.get(i).and_then(Option::as_ref);
                     let pull = build.pull_request(repo.as_deref()).filter(|_| linked);
                     (
-                        build_row(build, jobs.get(&build.id), failure, now, on, w),
+                        look(build_row(
+                            build,
+                            jobs.get(&build.id),
+                            failure,
+                            now,
+                            (on, zen),
+                            w,
+                        )),
                         pull,
                     )
                 },
@@ -312,14 +322,14 @@ pub(crate) fn draw_column(
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let failure = failures.get(i).and_then(Option::as_ref);
                     (
-                        deployed_row(
+                        look(deployed_row(
                             row,
                             (&position, &deploy_branch),
                             (busy, failure),
                             now,
                             on,
                             w,
-                        ),
+                        )),
                         pull,
                     )
                 },

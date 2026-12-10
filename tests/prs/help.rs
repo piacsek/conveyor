@@ -84,6 +84,19 @@ fn every_key_has_a_line_of_its_own() {
 }
 
 #[test]
+fn shift_z_is_listed_for_zen() {
+    let mut h = Harness::with_size(160, 40);
+
+    h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(
+        line_with(&screen, "zen: titles, failures").contains("Z  "),
+        "{screen}"
+    );
+}
+
+#[test]
 fn keys_are_bold_descriptions_dim_and_headings_in_the_accent_colour() {
     let mut h = Harness::with_size(160, 40);
 

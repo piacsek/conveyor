@@ -194,7 +194,7 @@ pub(crate) fn build_row(
     jobs: Option<&JobsState>,
     failure: Option<&Failure>,
     now: SystemTime,
-    selected: bool,
+    (selected, zen): (bool, bool),
     width: usize,
 ) -> Vec<Line<'static>> {
     let (label, who) = build_label(build);
@@ -203,6 +203,10 @@ pub(crate) fn build_row(
         .as_ref()
         .map(|p| p.title.clone())
         .unwrap_or_else(|| build.title.clone());
+    let label = match zen && !title.trim().is_empty() {
+        true => format!("{label} {title}"),
+        false => label,
+    };
     let took = build
         .duration()
         .or_else(|| build.elapsed(now))
