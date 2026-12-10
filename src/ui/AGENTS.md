@@ -68,6 +68,16 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
   (`style::ACCENT`) eye after its icon (`style::eye`): `◉`, or the octicon U+F441 under `nerd`,
   never the emoji, whose width differs between terminals.
+- **`Z` quiets every card to its title line and its failures (zen, #230).** While `App::zen`
+  holds, `draw_column` passes each card through `card::quiet`: the title line stays and, of the
+  lines under it, only a line holding a red span, cut after its last red span, so the failed
+  job and step, failing checks (sorted first, so the pending ones fall off), the failed-write
+  mark and a Deployed error or alert stay. A Main builds card puts its title after its number
+  (`build_row` with `zen`). `App::spinner` returns its first frame, so nothing turns. The footer
+  draws `☯` (U+262F, one cell, under both icon sets, never followed by U+FE0F, which makes it an
+  emoji of varying width), then the notice, error or filter, and on the right only `demo`. Zen
+  is off at launch, only `Z` leaves it, and it changes no tab, zoom, filter, details, log or
+  help, which still show everything.
 - **A card's `#N` is a terminal hyperlink (OSC 8).** After the list is drawn, `draw_list` asks
   `ui::link::link` to find the card's `#N` in the frame buffer, inside that card's own lines,
   and rewrites each of its cells as `ESC ] 8 ; id=<x>-<y> ; <url> ESC \ <char> ESC ] 8 ; ; ESC \`
@@ -239,7 +249,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **Refresh feedback.** Fetchers send `Input::Fetching(stage)` before each fetch and set the
   column's `refreshing` flag; `Data` clears it. One braille spinner (frame from `app.now`, 100
   ms per frame, so the 250 ms tick advances it) is drawn at the very start of the footer while
-  `App::any_refreshing()` holds, whichever column is focused; column titles and loading bodies
+  `App::any_refreshing()` holds and zen is off, whichever column is focused; column titles and loading bodies
   carry no spinner. The footer says
   `refreshed just now` for 3 s, then `refreshed at HH:MM:SS` local time
   (`utc_offset_secs` from `chrono::Local` in `main`, 0 in tests). The bottom right holds the

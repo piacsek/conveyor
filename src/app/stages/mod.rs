@@ -335,6 +335,9 @@ impl App {
 
     pub fn spinner(&self) -> char {
         const FRAMES: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+        if self.zen {
+            return FRAMES[0];
+        }
         let millis = self
             .now
             .duration_since(std::time::UNIX_EPOCH)

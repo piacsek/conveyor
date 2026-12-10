@@ -6,6 +6,7 @@ use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 
 use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
 use crate::text::{cells, display_width, short_repo, take_width};
+use crate::ui::card::quiet;
 use crate::ui::help::{column_name, custom_title};
 use crate::ui::link::link;
 use crate::ui::rows::{Position, PrIcons, build_row, deployed_row, pr_row, queue_row};
@@ -154,6 +155,8 @@ pub(crate) fn draw_column(
     let no_builds = format!("no builds on {}", app.builds.active().branch);
     let linked = !app.demo;
     let icons = app.config.ui.icons;
+    let zen = app.zen;
+    let look = |card: Vec<Line<'static>>| if zen { quiet(card) } else { card };
     match stage {
         Stage::Prs => {
             let spinner = app.spinner();
@@ -188,7 +191,7 @@ pub(crate) fn draw_column(
                         set: icons,
                         watched: watched.get(i).copied().unwrap_or(false),
                     };
-                    (pr_row(pr, icons, busy, failure, now, on, w), pull)
+                    (look(pr_row(pr, icons, busy, failure, now, on, w)), pull)
                 },
             )
         }
@@ -219,7 +222,10 @@ pub(crate) fn draw_column(
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let failure = failures.get(i).and_then(Option::as_ref);
                     let pull = linked.then(|| (entry.number, entry.url.clone()));
-                    (queue_row(entry, jobs, busy, failure, now, on, w), pull)
+                    (
+                        look(queue_row(entry, jobs, busy, failure, now, on, w)),
+                        pull,
+                    )
                 },
             )
         }
@@ -236,7 +242,14 @@ pub(crate) fn draw_column(
                     let failure = failures.get(i).and_then(Option::as_ref);
                     let pull = build.pull_request(repo.as_deref()).filter(|_| linked);
                     (
-                        build_row(build, jobs.get(&build.id), failure, now, on, w),
+                        look(build_row(
+                            build,
+                            jobs.get(&build.id),
+                            failure,
+                            now,
+                            (on, zen),
+                            w,
+                        )),
                         pull,
                     )
                 },
@@ -309,14 +322,14 @@ pub(crate) fn draw_column(
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let failure = failures.get(i).and_then(Option::as_ref);
                     (
-                        deployed_row(
+                        look(deployed_row(
                             row,
                             (&position, &deploy_branch),
                             (busy, failure),
                             now,
                             on,
                             w,
-                        ),
+                        )),
                         pull,
                     )
                 },

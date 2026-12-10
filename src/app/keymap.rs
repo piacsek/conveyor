@@ -162,6 +162,7 @@ impl App {
             KeyCode::Char('S') => self.ask_to_manage(),
             KeyCode::Char('H') => return self.open_health(),
             KeyCode::Char('z') => self.zoom = !self.zoom,
+            KeyCode::Char('Z') => self.zen = !self.zen,
             KeyCode::Char('l') if self.focus != Stage::Deployed => self.refocus(Stage::next),
             KeyCode::Char('h') if self.focus != Stage::Prs => self.refocus(Stage::previous),
             KeyCode::Char('j') | KeyCode::Down => self.with_focused(|c| c.next()),

@@ -317,6 +317,13 @@ fn capital_h_is_refused_since_it_opens_the_merge_queue_health() {
 }
 
 #[test]
+fn capital_z_is_refused_since_it_toggles_zen() {
+    let err = Key::parse("Z").unwrap_err();
+
+    assert_eq!(err, "\"Z\" is already the key for zen mode");
+}
+
+#[test]
 fn a_digit_is_refused_since_it_picks_a_tab() {
     let err = Key::parse("3").unwrap_err();
 
