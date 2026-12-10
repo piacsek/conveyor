@@ -160,6 +160,7 @@ pub struct App {
     pub help_scroll: u16,
     pub help_overflows: bool,
     pub zoom: bool,
+    pub zen: bool,
     pub jobs: HashMap<u64, JobsState>,
     /// Failed-step log tails by job id, and whether the pane shows one for the selected run.
     pub logs: HashMap<u64, LogState>,
@@ -217,6 +218,7 @@ impl App {
             help_scroll: 0,
             help_overflows: false,
             zoom: false,
+            zen: false,
             jobs: HashMap::new(),
             logs: HashMap::new(),
             log_open: false,

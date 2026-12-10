@@ -62,3 +62,21 @@ pub(crate) fn meta(parts: &[String], width: usize) -> Vec<Span<'static>> {
         dim(),
     )]
 }
+
+pub(crate) fn quiet(card: Vec<Line<'static>>) -> Vec<Line<'static>> {
+    let mut lines = card.into_iter();
+    lines
+        .next()
+        .into_iter()
+        .chain(lines.filter_map(red_part))
+        .collect()
+}
+
+fn red_part(mut line: Line<'static>) -> Option<Line<'static>> {
+    let last = line
+        .spans
+        .iter()
+        .rposition(|span| span.style.fg == Some(Color::Red))?;
+    line.spans.truncate(last + 1);
+    Some(line)
+}
