@@ -96,8 +96,11 @@ Decided by the builder (the smallest option each time):
   footer with a filter, a notice, nerd icons and the demo marker), `tests/prs/help.rs`,
   `tests/config.rs`; the `help_layout` snapshot gained the `Z` line. `docs/zen.png` is new and
   `docs/help.png` rerendered; `docs/details.png` is unchanged.
+- `serde_json` is bumped from 1.0.151 to 1.0.157 in `Cargo.lock`: the required `audit` check
+  failed on this pull request with three advisories published since `main` last ran it.
 
 ## Hurdles
 
 - `process` the hand-off named phase 94, which #207 already holds; built as phase 98 on the branch `phase-94-zen` → none
 - `tooling` `scripts/screenshots.sh` rewrote five images the change does not touch (pixels that follow the clock); only `help.png` and the new `zen.png` were kept → none
+- `ci` the required `audit` check failed on three `serde_json` advisories (RUSTSEC-2026-0649, 0650, 0659) published after `main`'s last run; `Cargo.lock` takes 1.0.157 → code
