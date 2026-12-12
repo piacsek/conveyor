@@ -141,10 +141,17 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   `available < updated`. The last is excused by a live pod whose sha is the template's (`None`
   never matches) that `health` flags as stuck (the shared `failing`), and none counts once the
   Deployment is done: generation observed, `Progressing` reason `NewReplicaSetAvailable`,
-  `replicas == updated` and `available > 0`. A stalled or paused Deployment is not rolling out.
+  `replicas == updated`, and a live pod owned by the ReplicaSet that reason's message names
+  (a stale reason survives a Recreate rollback and names the old one), or, when no live pod
+  names a ReplicaSet, `available > 0`. A stalled or paused Deployment is not rolling out.
   Crash loops, scale-ups and unready pods are health, not progress. The states, what the card
   shows and why: the #188 entry of `plans/unphased.md` and Decided in
   `plans/phase-92-rollout-progress.md`.
+- **The kubeconfig names a context's Teleport cluster** (#203): `kubeconfig::teleport_clusters`
+  maps each context whose user's `exec.command` is named `tsh` with args `kube credentials …
+  --kube-cluster=<name>` (or `--kube-cluster <name>`) to `<name>`, and an empty `context` to the
+  `current-context`'s cluster, as kubectl does. Another exec, no exec, a missing context or user,
+  or output that is not JSON maps nothing. When it is read: `src/sources/AGENTS.md`, Deployed.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.

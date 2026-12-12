@@ -76,10 +76,11 @@ still report one as must when it shows new impact.
   purpose (`plans/phase-92-rollout-progress.md`). A rollout of a broken image reads
   `rolling out 1/2` while its first new pod crash-loops, until `progressDeadlineSeconds` passes
   and it reads stalled (#188).
-- **A done reason can be wrong in both directions**: a steady Deployment with every pod unready
-  reads `rolling out D/D` beside its red health, and a rollback or a scale-up from zero can be
-  misread while Kubernetes keeps a stale `NewReplicaSetAvailable` (#192), since conveyor trusts
-  that reason only with the counts it can read (the #188 entry of `plans/unphased.md`).
+- **A done reason can be wrong in both directions**: with its pods not read, a steady
+  Deployment with every pod unready reads `rolling out D/D` beside its red health; a scale-up
+  from zero reads `rolling out 0/D` until its first pod is listed; and after a Recreate rollback
+  Kubernetes keeps a `NewReplicaSetAvailable` naming the ReplicaSet it left, so an unready pod
+  reads `rolling out` until the next rollout (the #188 entry of `plans/unphased.md`).
 - **On a terminal that does not answer the cursor query, keys typed while k9s starts land on the
   shell screen**: they are echoed there and stay in its scrollback, since conveyor leaves the
   alternate screen before k9s so that k9s's switch saves the shell's cursor (`src/app/AGENTS.md`,
@@ -99,6 +100,14 @@ still report one as must when it shows new impact.
   request leaving an older window while it is paged can make the next page skip one that did not
   move, and its month is written without it until `R`; catching it needs re-reading every window
   (`plans/phase-94-health-cache.md`, review round 2).
+- **A Deployed build too far behind reads `○`**: the walk that counts it stops after 10 pages,
+  1,000 commits of every branch since the oldest loaded build, and a first-parent commit
+  committed before the deployed one ends it as off the branch (`src/sources/AGENTS.md`,
+  Deployed; #229).
+- **A Deployed build that main reached outside its first-parent line reads `○`**: a foxtrot merge
+  (a direct push making the deployed commit a second parent) or committer clocks out of step
+  ends the first-parent walk as off the branch; a pull request landed through GitHub reaches
+  neither (`src/sources/AGENTS.md`, Deployed; #229).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
   leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
   `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).

@@ -10,6 +10,8 @@ const PR_CHECKS_QUERY: &str = include_str!("queries/pr_checks.graphql");
 const MAX_CHECK_PAGES: usize = 10;
 pub const QUEUE_QUERY: &str = include_str!("queries/queue.graphql");
 const QUEUE_LIMIT: usize = 20;
+pub const HISTORY_QUERY: &str = include_str!("queries/history.graphql");
+const HISTORY_PAGES: usize = 10;
 
 pub fn fetch_prs(
     gh: &impl Github,
@@ -93,10 +95,46 @@ pub fn fetch_compare(
     base: &str,
     oldest: &str,
 ) -> Result<crate::model::deployed::Comparison, Failure> {
-    let value = gh.rest(&format!(
-        "repos/{repo}/compare/{base}...{oldest}?per_page=1"
-    ))?;
-    crate::model::deployed::parse_compare(&value).map_err(Failure::from)
+    let (owner, name) = repo
+        .split_once('/')
+        .ok_or_else(|| format!("repository `{repo}` is not <owner>/<name>"))?;
+    let mut walk = crate::model::history::FirstParents::new(base, oldest);
+    for _ in 0..HISTORY_PAGES {
+        let mut vars = vec![
+            ("owner", owner.into()),
+            ("name", name.into()),
+            ("base", base.into()),
+            ("oldest", oldest.into()),
+        ];
+        if let Some(after) = walk.after() {
+            vars.push(("after", after.into()));
+        }
+        let page = gh
+            .graphql(HISTORY_QUERY, &vars)
+            .map_err(|failure| with_reset(gh, failure))?;
+        walk.read(&page)?;
+        if let Some(comparison) = walk.comparison() {
+            return Ok(comparison);
+        }
+    }
+    Ok(crate::model::deployed::Comparison::TooFar)
+}
+
+fn with_reset(gh: &impl Github, failure: Failure) -> Failure {
+    if failure.kind() != crate::sources::failure::FailureKind::RateLimited {
+        return failure;
+    }
+    let reset = gh.rest("rate_limit").ok().and_then(|limits| {
+        let graphql = limits.pointer("/resources/graphql")?;
+        (graphql.get("remaining")?.as_u64()? == 0).then_some(())?;
+        graphql.get("reset")?.as_u64()
+    });
+    match reset {
+        Some(secs) => {
+            failure.resetting_at(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+        }
+        None => failure,
+    }
 }
 
 /// How many lines of the failed step's log the details pane keeps.
@@ -461,8 +499,13 @@ impl BuildsSource {
     }
 }
 
-fn timed_out(failure: &Failure) -> bool {
+const LOGGED_OUT: [&str; 2] = ["Active profile expired", "executable tsh failed"];
+
+fn logged_out(failure: &Failure) -> bool {
     failure.kind() == crate::sources::failure::FailureKind::TimedOut
+        || LOGGED_OUT
+            .iter()
+            .any(|said| failure.message().contains(said))
 }
 
 fn teleport_clusters(
@@ -471,7 +514,7 @@ fn teleport_clusters(
 ) -> std::collections::HashMap<String, String> {
     if !read
         .iter()
-        .any(|read| read.rollout.as_ref().is_err_and(timed_out))
+        .any(|read| read.rollout.as_ref().is_err_and(logged_out))
     {
         return std::collections::HashMap::new();
     }
@@ -528,7 +571,7 @@ impl DeploySource {
             .zip(read)
             .map(|(env, read)| {
                 let mut row = self.row(gh, env, read, now);
-                if row.error.as_ref().is_some_and(timed_out) {
+                if row.error.as_ref().is_some_and(logged_out) {
                     row.teleport_cluster = clusters.get(&env.context).cloned();
                 }
                 row

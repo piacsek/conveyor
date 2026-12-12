@@ -7,7 +7,7 @@ use crate::config::{Config, DeployEnv, MergeMethod, UpdateMethod};
 use crate::model::prs::{BranchUpdate, PrState, StatusChange};
 use crate::sources::argocd::Argocd;
 use crate::sources::failure::Failure;
-use crate::sources::fetch::{PRS_QUERY, QUEUE_QUERY};
+use crate::sources::fetch::{HISTORY_QUERY, PRS_QUERY, QUEUE_QUERY};
 use crate::sources::github::{Github, Variable};
 use crate::sources::health::HEALTH_QUERY;
 use crate::sources::kube::Kube;
@@ -27,7 +27,6 @@ const KUBECONFIG: &str = include_str!("demo/kubeconfig.json");
 const JOBS: &str = include_str!("demo/jobs.json");
 const DEPLOYMENTS: &str = include_str!("demo/deployments.json");
 const PODS: &str = include_str!("demo/pods.json");
-const COMPARE: &str = include_str!("demo/compare.json");
 const FAILED_LOG: &str = include_str!("demo/failed.log");
 const SESSIONS_LOG: &str = include_str!("demo/sessions.log");
 const CONFIG: &str = include_str!("demo/config.toml");
@@ -141,6 +140,30 @@ fn text<'a>(vars: &'a [(&str, Variable)], name: &str) -> Option<&'a str> {
     })
 }
 
+fn history(base: &str, oldest: &str) -> Value {
+    let chain: Vec<String> = std::iter::once(oldest.to_string())
+        .chain((1..=10).map(|step| format!("{step:040x}")))
+        .chain(std::iter::once(base.to_string()))
+        .collect();
+    let nodes: Vec<Value> = chain
+        .windows(2)
+        .enumerate()
+        .map(|(step, pair)| {
+            serde_json::json!({
+                "oid": pair[0],
+                "committedDate": format!("ago:{}", 7200 + step * 36_000),
+                "parents": {"nodes": [{"oid": pair[1]}]},
+            })
+        })
+        .collect();
+    let mut value = serde_json::json!({"data": {"repository": {
+        "base": {"committedDate": "ago:370000"},
+        "oldest": {"history": {"pageInfo": {"hasNextPage": false}, "nodes": nodes}},
+    }}});
+    aged(&mut value, SystemTime::now());
+    value
+}
+
 fn nothing_changed() -> Failure {
     Failure::from("demo: nothing was changed".to_string())
 }
@@ -167,6 +190,10 @@ impl Github for Demo {
                 text(vars, "after"),
             )),
             HEALTH_QUERY => self.answer(NO_PULLS),
+            HISTORY_QUERY => Ok(history(
+                text(vars, "base").unwrap_or_default(),
+                text(vars, "oldest").unwrap_or_default(),
+            )),
             _ => self.answer(NO_COMMITS),
         }
     }
@@ -183,7 +210,6 @@ impl Github for Demo {
                 self.answer(MERGE_GROUP_RUNS)
             }
             [_, _, _, "actions", "runs", run, "jobs"] => self.answer(&jobs(run)),
-            [_, _, _, "compare", _] => self.answer(COMPARE),
             [_, _, _, "commits", sha, "pulls"] => {
                 let pulls = self.answer(PULLS)?;
                 Ok(pulls.get(*sha).cloned().unwrap_or(Value::Array(vec![])))

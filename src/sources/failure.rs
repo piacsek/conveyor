@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::time::SystemTime;
 use std::{fmt, io};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,7 @@ pub struct Failure {
     kind: FailureKind,
     message: String,
     unanswered: Option<Unanswered>,
+    reset: Option<SystemTime>,
 }
 
 impl Failure {
@@ -41,6 +43,7 @@ impl Failure {
             kind,
             message,
             unanswered: None,
+            reset: None,
         }
     }
 
@@ -49,6 +52,7 @@ impl Failure {
             kind,
             message,
             unanswered: None,
+            reset: None,
         }
     }
 
@@ -57,6 +61,7 @@ impl Failure {
             kind: FailureKind::TimedOut,
             message,
             unanswered: None,
+            reset: None,
         }
     }
 
@@ -76,6 +81,7 @@ impl Failure {
         message: String,
     ) -> Self {
         Self {
+            reset: None,
             unanswered: Some(Unanswered {
                 program,
                 aftermath,
@@ -91,6 +97,7 @@ impl Failure {
             kind: FailureKind::Crashed,
             message: format!("crashed: {said}"),
             unanswered: None,
+            reset: None,
         }
     }
 
@@ -106,6 +113,17 @@ impl Failure {
         &self.message
     }
 
+    pub fn resetting_at(self, at: SystemTime) -> Self {
+        Self {
+            reset: Some(at),
+            ..self
+        }
+    }
+
+    pub fn resets_at(&self) -> Option<SystemTime> {
+        self.reset
+    }
+
     pub fn reworded(self, message: String) -> Self {
         Self { message, ..self }
     }
@@ -117,6 +135,7 @@ impl From<String> for Failure {
             kind: FailureKind::Other,
             message,
             unanswered: None,
+            reset: None,
         }
     }
 }
@@ -132,6 +151,7 @@ impl From<io::Error> for Failure {
             kind,
             message: err.to_string(),
             unanswered: None,
+            reset: None,
         }
     }
 }

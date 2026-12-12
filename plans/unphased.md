@@ -64,19 +64,29 @@ from their fragment.
   | Rollback to an existing ReplicaSet | stale `NewReplicaSetAvailable`, `U == 0`, `R == D` | `◐ rolling out 0/D` | `a_rollback_to_an_existing_replica_set_is_rolling_out` |
   | Recreate mid-way | stale `NewReplicaSetAvailable`, `R == U == 0` | `◐ rolling out 0/D` | `a_recreate_with_no_pod_left_is_rolling_out` |
   | Recreate back to an existing ReplicaSet, its pods up, none available | stale `NewReplicaSetAvailable`, `R == U == D`, `A == 0` | `◐ rolling out D/D` | `a_recreate_back_to_an_existing_replica_set_with_nothing_available_is_rolling_out` |
-  | Steady, every pod unready | done but for `A == 0` | `◐ rolling out D/D` beside the red `‼ 0 of D available`; accepted, the health says it | none |
+  | Steady, every pod unready, pods read | done, its pods of the named ReplicaSet (#229) | its marker beside the red `‼ 0 of D available` (was `◐ rolling out D/D`) | `a_scale_up_from_zero_is_not_rolling_out` |
+  | Steady, every pod unready, pods not read | done but for `A == 0` | `◐ rolling out D/D` beside the red `‼`; accepted, the health says it | none |
   | Crash loop of an older template, image without a sha | in flight, `A < U` | `◐ rolling out U/D` | `a_template_without_a_sha_never_excuses_a_crash_loop_without_one` |
   | Paused | `spec.paused` or `DeploymentPaused` | its marker | `a_paused_deployment_is_not_rolling_out` |
   | Stalled | `ProgressDeadlineExceeded` | its marker, `⚠ rollout stalled` | `a_stalled_rollout_is_not_rolling_out` |
   | Generation unobserved | `observedGeneration < generation` | `◐ rolling out U/D` | `a_deployment_whose_generation_is_not_yet_observed_is_rolling_out` |
-  | Recreate rollback with one pod available; scale-up from zero | stale `NewReplicaSetAvailable` | the first reads done, the second `◐ rolling out`; open in #192 | none |
+  | Recreate rollback with one pod available (#192, #229) | stale `NewReplicaSetAvailable` naming the ReplicaSet rolled back from; every live pod of another | `◐ rolling out D/D` (was: its marker) | `a_recreate_rollback_with_one_pod_available_is_rolling_out` |
+  | Scale-up from zero (#192, #229) | `NewReplicaSetAvailable` naming the ReplicaSet its new pods belong to, `A == 0` | its marker, `↓N · age` (was `◐ rolling out 0/D`, then `D/D`) | `a_scale_up_from_zero_is_not_rolling_out` |
+  | Scale-up from zero before its first pod is listed | no live pod, `A == 0` | `◐ rolling out 0/D` for that moment | none |
+  | After a Recreate rollback ended, a pod unready | the reason still names the ReplicaSet rolled back from | `◐ rolling out U/D` until the next rollout (`docs/known-limits.md`) | none |
   | Broken image, first new pod crash-looping | in flight, `U < D` | `◐ rolling out U/D` until the progress deadline (`docs/known-limits.md`) | none |
 
   Why: the controller sets `NewReplicaSetAvailable` when a rollout completes and keeps it through
   scale-ups and pods turning unready, so those read done, pods read or not. A rollback to an
   existing ReplicaSet can keep that reason stale for its whole rollout; the counts
   (`replicas == updated`, `available > 0`) still show it while old pods remain or nothing is
-  available, and one that already has new pods available reads done.
+  available. From #229 the reason counts only when a live pod belongs to the ReplicaSet its
+  message names (`ReplicaSet "<name>" has successfully progressed.`, the pod's `ownerReferences`);
+  with no live pod naming a ReplicaSet (pods not read, none left) `available > 0` decides as
+  before. The controller never rewrites that reason once `replicas == updated`, so a Recreate
+  rollback keeps naming the ReplicaSet it left until the next rollout. Reading the
+  `deployment.kubernetes.io/revision` annotation of the ReplicaSets instead would cost a third
+  kubectl call per environment and refresh, and would leave that same stale reason.
 - Prompt in the wrong place after k9s on a slow terminal (#181, fragment `fix-181-k9s-cursor.md`,
   `kind: fix`): when the cursor query before k9s gets no answer, `open::make_way_for_k9s` leaves
   the alternate screen before k9s and shows no splash; a known cursor keeps the splash. Why: a
@@ -173,7 +183,8 @@ from their fragment.
   | timed out | another exec (`aws`, `gke-gcloud-auth-plugin`), or `tsh` without `kube credentials` or `--kube-cluster=` | the timeout only, as today | `a_timed_out_row_on_another_exec_reads_as_today` |
   | timed out | no exec (a token or a client certificate), or no such context or user | the timeout only, as today | `a_timed_out_row_without_an_exec_reads_as_today` |
   | timed out | the kubeconfig unreadable (`config view` fails, times out or is not JSON) | the timeout only, as today | `a_timed_out_row_with_an_unreadable_kubeconfig_reads_as_today` |
-  | another failure (an exit, a missing kubectl) | any | as today; the kubeconfig is not read | `another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig` |
+  | failed naming `Active profile expired` or `executable tsh failed` (#229) | a `tsh` context as above | the error, then the hint | `an_expired_tsh_session_on_a_tsh_context_says_how_to_log_in_again`, `a_failed_tsh_exec_plugin_on_a_tsh_context_says_how_to_log_in_again` |
+  | another failure (a `NotFound`, a missing kubectl) | any | as today; the kubeconfig is not read | `another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig` |
   | answered | any | as today; the kubeconfig is not read | `a_deploy_with_no_timeout_reads_no_kubeconfig` |
 
   The hint reads `logged out?` rather than claiming the session expired, since a proxy outage
