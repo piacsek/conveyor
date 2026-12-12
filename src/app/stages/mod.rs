@@ -164,7 +164,7 @@ impl<'a> Context<'a> {
             .as_ref()?;
         match answer.comparison {
             Comparison::Behind { by, since } => Some((self.position(&answer.anchor)? + by, since)),
-            Comparison::Newer | Comparison::OffBranch => None,
+            Comparison::Newer | Comparison::OffBranch | Comparison::TooFar => None,
         }
     }
 

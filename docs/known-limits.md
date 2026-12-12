@@ -100,6 +100,10 @@ still report one as must when it shows new impact.
   request leaving an older window while it is paged can make the next page skip one that did not
   move, and its month is written without it until `R`; catching it needs re-reading every window
   (`plans/phase-94-health-cache.md`, review round 2).
+- **A Deployed build too far behind reads `○`**: the walk that counts it stops after 10 pages,
+  1,000 commits of every branch since the oldest loaded build, and a first-parent commit
+  committed before the deployed one ends it as off the branch (`src/sources/AGENTS.md`,
+  Deployed; #229).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
   leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
   `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).

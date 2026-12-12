@@ -1,6 +1,7 @@
 pub mod builds;
 pub mod deployed;
 pub mod health;
+pub mod history;
 pub mod jobs;
 pub mod kubeconfig;
 pub mod log;

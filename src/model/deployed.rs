@@ -31,31 +31,7 @@ pub enum Comparison {
     },
     Newer,
     OffBranch,
-}
-
-pub fn parse_compare(value: &serde_json::Value) -> Result<Comparison, String> {
-    let status = value
-        .get("status")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("unexpected comparison from GitHub: no status")?;
-    match status {
-        "ahead" | "identical" => Ok(Comparison::Behind {
-            by: value
-                .get("ahead_by")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|by| usize::try_from(by).ok())
-                .ok_or("unexpected comparison from GitHub: no ahead_by")?,
-            since: value
-                .pointer("/commits/0/commit/committer/date")
-                .and_then(serde_json::Value::as_str)
-                .and_then(parse_timestamp),
-        }),
-        "behind" => Ok(Comparison::Newer),
-        "diverged" => Ok(Comparison::OffBranch),
-        other => Err(format!(
-            "unexpected comparison from GitHub: status `{other}`"
-        )),
-    }
+    TooFar,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

@@ -3,6 +3,7 @@ mod support;
 
 mod batch;
 mod builds;
+mod compare;
 mod deployed;
 mod fakes;
 mod health;

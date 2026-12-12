@@ -1,0 +1,28 @@
+query($name: String!, $owner: String!, $base: GitObjectID!, $oldest: GitObjectID!, $after: String) {
+  repository(name: $name, owner: $owner) {
+    base: object(oid: $base) {
+      ... on Commit {
+        committedDate
+      }
+    }
+    oldest: object(oid: $oldest) {
+      ... on Commit {
+        history(first: 100, after: $after) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            oid
+            committedDate
+            parents(first: 1) {
+              nodes {
+                oid
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
