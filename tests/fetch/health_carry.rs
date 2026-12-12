@@ -5,8 +5,8 @@ use std::time::Duration;
 use conveyor::sources::failure::{Failure, FailureKind};
 
 use crate::health_fake::{
-    HOLD, Kept, NETWORK_DOWN, RATE_LIMITED, Searches, eight_windows, fetch_after, fetch_kept,
-    midnight, page, total, until_set, waiting,
+    HOLD, Kept, NETWORK_DOWN, NOW, RATE_LIMITED, Searches, at, eight_windows, fetch_after,
+    fetch_kept, midnight, page, total, until_set, waiting,
 };
 
 #[test]
@@ -145,6 +145,32 @@ fn a_page_that_answers_after_a_wait_clears_the_kept_limit_set_by_a_clock_set_bac
 
     assert_eq!(fetched.result.unwrap().unwrap().len(), 1);
     assert!(fetched.waits.is_empty());
+}
+
+#[test]
+fn a_page_answering_after_its_wait_keeps_a_newer_limit_met_meanwhile() {
+    let kept = Kept::new();
+    dropped_when_limited(&kept);
+    let met = AtomicBool::new(false);
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    fetch_kept(
+        &gh,
+        &kept,
+        midnight(),
+        None,
+        &|| true,
+        &|_| {
+            if kept.now() >= at(NOW + 60) && !met.swap(true, Ordering::SeqCst) {
+                dropped_when_limited(&kept);
+            }
+        },
+        &|_| {},
+    );
+    let next = Searches::new(|_, _| Ok(page(1, None, &[1])));
+
+    let fetched = fetch_after(&next, &kept, &|| true);
+
+    assert_eq!(total(&fetched.waits), Duration::from_secs(119));
 }
 
 #[test]

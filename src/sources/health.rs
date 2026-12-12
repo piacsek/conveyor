@@ -160,6 +160,7 @@ struct Job {
     dropped: usize,
     wait: Duration,
     probe: bool,
+    under: Option<SystemTime>,
 }
 
 impl Job {
@@ -172,6 +173,7 @@ impl Job {
             dropped: 0,
             wait: Duration::ZERO,
             probe: false,
+            under: None,
         }
     }
 
@@ -244,6 +246,7 @@ impl<'a> Reading<'a> {
             Some(left) => {
                 first.wait = left;
                 first.probe = true;
+                first.under = kept.until;
                 (Vec::new(), Some(first), 1)
             }
             None => (vec![first], None, IN_FLIGHT),
@@ -342,7 +345,7 @@ impl<'a> Reading<'a> {
         }
         let now = (self.pace.now)();
         let mut kept = lock(self.pace.rate_limit);
-        if job.probe {
+        if job.probe && kept.until == job.under {
             kept.until = None;
         }
         if job.probe || kept.until.is_none_or(|until| until <= now) {
@@ -392,11 +395,13 @@ impl<'a> Reading<'a> {
             let wait =
                 Duration::from_secs(RATE_LIMIT_WAITS[self.step.min(RATE_LIMIT_WAITS.len() - 1)]);
             self.step += 1;
+            let until = Some((self.pace.now)() + wait);
             *lock(self.pace.rate_limit) = RateLimit {
-                until: Some((self.pace.now)() + wait),
+                until,
                 wait,
                 step: self.step,
             };
+            job.under = until;
             if self.waits == RATE_LIMIT_WAITS.len() {
                 return Err(failure);
             }

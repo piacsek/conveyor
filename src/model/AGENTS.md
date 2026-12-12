@@ -118,13 +118,13 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   `merged` is a stay that ended merged (`LeftMerged`), any other reason, `null` included,
   is "removed otherwise"; a commit or a force-push is a change. `totals(pulls, from, to)` counts
   each add inside `[from, to)` once, by what ended its stay (the next removal, merge, add or
-  force-push of its pull request; never a commit, dated by its committer's clock and not by its
-  push, so one made in the queue and pushed after a kick would hide the kick, #218), wherever it
-  falls (#211): merged (`LeftMerged` or a merge), kicked,
+  force-push of its pull request, or a commit with no removal, merge or add after it: a commit
+  is dated by its committer's clock, not its push, so one made in the queue and pushed after a
+  kick sorts before the kick and must not hide it, #218), wherever it falls (#211): merged (`LeftMerged` or a merge), kicked,
   removed otherwise (an add, a push, or no end on a pull request no longer open), or still queued
   (no end yet, the pull request open), so the rows sum to queued. Kicked then merged unchanged
-  counts per pull request one such kick whose next merge-or-change is a merge that went through
-  the queue. Skipped counts each `MergedEvent` inside the span, at or after the first add the
+  counts per pull request one such kick with no commit in its stay whose next merge-or-change is
+  a merge that went through the queue. Skipped counts each `MergedEvent` inside the span, at or after the first add the
   reading saw on its base (`baseRefName`; a base never queued counts none), whose pull
   request's last add before it ended kicked, removed or pushed before it, or that has no add
   (the states: the #211 entry of `plans/unphased.md`). The chart and `last_kick` file a kick

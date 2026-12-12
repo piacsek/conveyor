@@ -320,6 +320,57 @@ fn a_commit_made_in_the_queue_and_pushed_after_the_kick_leaves_the_kick_counted(
 }
 
 #[test]
+fn a_commit_with_no_queue_event_after_it_ends_its_stay_as_removed_otherwise() {
+    let pulls = vec![open(pull(
+        1,
+        &[(60, EventKind::Queued), (120, EventKind::Committed)],
+    ))];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.still_queued, 0);
+}
+
+#[test]
+fn commits_made_in_the_queue_before_a_kick_leave_the_stay_kicked() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (60, EventKind::Queued),
+            (120, EventKind::Committed),
+            (180, EventKind::Committed),
+            (240, EventKind::Kicked),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.removed, 0);
+}
+
+#[test]
+fn a_commit_made_in_a_kicked_stay_makes_the_later_merge_a_changed_one() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (36_000, EventKind::Queued),
+            (36_300, EventKind::Committed),
+            (36_600, EventKind::Kicked),
+            (37_200, EventKind::Queued),
+            (39_000, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.merged, 1);
+    assert_eq!(day.unchanged, 0);
+}
+
+#[test]
 fn a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged() {
     let pulls = vec![pull(
         1,

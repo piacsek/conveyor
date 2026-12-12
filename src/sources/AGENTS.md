@@ -257,8 +257,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   for; once that page answers, after network retries too, it goes back to four calls unless it
   was limited itself. A limit after it ran out takes the kept step, unless it ended more than
   the largest step (5 minutes) before the reading started, which starts from 1 minute (#218); a
-  page sent after a wait answering clears the kept limit, so a clock set back during it costs
-  one wait, not one per reading; that page, or any page while no limit runs, puts the kept step
+  page sent after a wait answering clears the kept limit unless a newer one replaced it (the
+  writer's catch-up search shares it), so a clock set back during it costs one wait, not one per
+  reading; that page, or any page while no limit runs, puts the kept step
   back to 1 minute for the next reading only (a page in flight when the limit hit does not): a further limit in the same
   reading climbs from the reading's own step, so the ladder never restarts within a reading. A
   reading that fails on its fifth limit still keeps the wait it would have taken. Each report
