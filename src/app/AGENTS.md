@@ -259,7 +259,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `StatusChange::Enqueue` where `isMergeQueueEnabled` whatever auto-merge reads; with auto-merge
   already on and no merge queue it waits for GitHub to merge. **Behind on a base without a merge
   queue** (`BEHIND`, review `APPROVED` or empty) it sends `u`'s `WriteKind::Update` with the
-  merge method, before any rerun of a failed check since the update restarts the checks, one
+  merge method (not pinned to a head: `gh pr update-branch` takes none), before any rerun of a failed check since the update restarts the checks, one
   retry each, an `already up-to-date` answer included (#216, `plans/unphased.md` holds the
   states; the update half is `src/app/actions/watch/update.rs`). With `prs.update_method =
   "rebase"` it never force-pushes and ends with the mark `behind its base; update the branch`;
@@ -273,9 +273,11 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the later answer, no longer for the pinned head, pins nothing, so a push after it still ends
   the watch. A head it moved to is not merged before it reports a check or, counted from
   `FOLLOW_UP` after the move, two results still show none (a repository without checks).
-  `already up-to-date` for the pinned head sends no update on it until its merge state leaves
-  `BEHIND` or two results after `FOLLOW_UP` still read it, since GitHub's merge state can lag and
-  the base can move again. Conflicts end it with the update's own mark (`has conflicts with
+  `already up-to-date` for the pinned head sends no update on it until a result after
+  `FOLLOW_UP` reads a known state other than `BEHIND` (`UNKNOWN` is GitHub recomputing) or two
+  such results still read `BEHIND`, since GitHub's merge state can lag and the base can move
+  again; after an earlier `Updated` or timeout on that head it also waits for the late new head
+  and adopts it, since the answer shows that update landed. Conflicts end it with the update's own mark (`has conflicts with
   its base`), any other refusal with `its update failed`. Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first

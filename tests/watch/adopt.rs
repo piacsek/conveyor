@@ -65,6 +65,52 @@ fn an_update_whose_head_never_shows_lets_the_watch_go_on_after_two_results() {
 }
 
 #[test]
+fn an_up_to_date_answer_after_a_timed_out_update_adopts_the_late_head() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 20),
+        prs(vec![new_head(true)]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates_sent(&h), 2);
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+#[test]
+fn an_up_to_date_answer_after_an_update_whose_head_showed_late_adopts_it() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 20),
+        prs(vec![new_head(true)]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates_sent(&h), 2);
+    let sent = merges(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+}
+
+#[test]
 fn a_watch_s_update_on_a_hidden_tab_refreshes_that_tab_once() {
     let mut h = Harness::with_config(160, 20, two_tabs(false));
     watched(&mut h, watchable(4821, "Retry hooks"));

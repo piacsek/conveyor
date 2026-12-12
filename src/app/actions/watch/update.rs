@@ -14,6 +14,7 @@ const STALE_RESULTS: u8 = 2;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Follow {
     up_to_date: Option<u8>,
+    updated: bool,
     awaits: Option<NewHead>,
     unchecked: u8,
     checks_due: Option<SystemTime>,
@@ -84,7 +85,7 @@ impl App {
                     ..Follow::default()
                 };
             }
-            if pr.merge_state != MergeState::Behind {
+            if settled && !matches!(pr.merge_state, MergeState::Behind | MergeState::Unknown) {
                 follow.up_to_date = None;
             }
             if follow.unchecked > 0 && !pr.checks_detail.is_empty() {
@@ -149,9 +150,13 @@ impl App {
         };
         if pinned && awaits.is_some() {
             watch.follow.awaits = awaits;
+            watch.follow.updated = true;
         }
         if pinned && matches!(result, Ok(BranchUpdate::UpToDate)) {
             watch.follow.up_to_date = Some(STALE_RESULTS);
+            if watch.follow.updated {
+                watch.follow.awaits = Some(NewHead::Updated(STALE_RESULTS));
+            }
         }
         if awaits.is_some() && watch.tab != shown {
             self.outbox

@@ -232,6 +232,44 @@ fn an_up_to_date_branch_is_updated_again_once_its_merge_state_moves() {
 }
 
 #[test]
+fn an_unknown_merge_state_after_an_up_to_date_answer_keeps_the_hold() {
+    let mut unknown = behind();
+    unknown.merge_state = MergeState::Unknown;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![unknown]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+}
+
+#[test]
+fn a_moved_merge_state_inside_the_wait_after_an_up_to_date_answer_keeps_the_hold() {
+    let mut blocked = behind();
+    blocked.merge_state = MergeState::Blocked;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        prs(vec![blocked]),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+}
+
+#[test]
 fn an_up_to_date_answer_spends_its_retry() {
     let mut blocked = behind();
     blocked.merge_state = MergeState::Blocked;
