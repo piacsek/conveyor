@@ -128,13 +128,16 @@ orphaned item is deleted in the change that orphans it; a `pub` item only tests 
 `SEAMS` in `tests/dead_code.rs`; `#[allow(dead_code)]` appears only in `tests/support/mod.rs`.
 No Rust file under `src/` or `tests/` is longer than 700 lines (`tests/source_size.rs`).
 
-Gates, all required, wrapped by `scripts/gates.sh` (run it, never pipe it): the scrub check,
+Gates, wrapped by `scripts/gates.sh` (run it, never pipe it): the scrub check,
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run` (needs
-cargo-nextest) and `cargo test --doc`, then the e2e tests with `--run-ignored all`. Ship with
-`scripts/ship.sh "<message>"`, never a hand-rolled chain (an owner override: `scripts/AGENTS.md`), and do not touch the worktree while a
-ship runs. `conveyor` on PATH is the Homebrew release, `conveyor-dev` a working tree's build
-(`scripts/dev-install.sh`); never `cargo install` into a PATH directory. Skips, the lock and the
-toolchain: `scripts/AGENTS.md`.
+cargo-nextest) and `cargo test --doc`, then the e2e tests with `--run-ignored all`. The required
+`check` job of CI runs all but the scrub on every push and is the gate before ready and merge; a
+red `check` is fixed like a failed gate. Ship with `scripts/ship.sh "<message>"` (`cargo fmt`,
+the scrub checks, commit, push, draft PR; `--full` runs the gates and the dev install first,
+since a shared machine made them take minutes), never a hand-rolled chain, and do not touch the
+worktree while a ship runs. Run the tests the change touches before a ship. `conveyor` on PATH
+is the Homebrew release, `conveyor-dev` a working tree's build (`scripts/dev-install.sh`); never
+`cargo install` into a PATH directory. Skips, the lock and the toolchain: `scripts/AGENTS.md`.
 
 ## Releasing
 

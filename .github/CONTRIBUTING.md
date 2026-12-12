@@ -21,9 +21,9 @@ start. Questions and requests for a new deploy source go to
 - [`scripts/gates.sh`](../scripts/gates.sh) runs every check a change must pass. It runs the
   tests under [cargo-nextest](https://nexte.st), so install it first
   (`cargo install cargo-nextest --locked`).
-- [`scripts/ship.sh`](../scripts/ship.sh) is the maintainer's: after the checks it
-  installs `~/.local/bin/conveyor-dev`, commits everything with `git add -A`, pushes, and opens
-  a draft pull request assigned to whoever runs it. From a fork, `scripts/gates.sh` and an
-  ordinary pull request are enough.
+- [`scripts/ship.sh`](../scripts/ship.sh) is the maintainer's: it formats, commits everything
+  with `git add -A`, pushes, and opens a draft pull request assigned to whoever runs it, leaving
+  the tests to CI; `--full` runs the checks and installs `~/.local/bin/conveyor-dev` first.
+  From a fork, `scripts/gates.sh` and an ordinary pull request are enough.
 - A pull request that changes what the binary is built from adds a fragment under
   [`changes/`](../changes/); see Releasing in [`AGENTS.md`](../AGENTS.md#releasing).
