@@ -35,6 +35,12 @@ pub struct Answered {
     pub(in crate::app) comparison: Comparison,
 }
 
+impl Answered {
+    fn settled(&self) -> bool {
+        matches!(self.comparison, Comparison::TooFar | Comparison::OffBranch)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Retry {
     Refresh { not_before: SystemTime },
@@ -91,6 +97,9 @@ impl App {
         for compared in self.compares.values_mut() {
             compared.failed = None;
             compared.failures = 0;
+            if compared.answer.as_ref().is_some_and(Answered::settled) {
+                compared.answer = None;
+            }
         }
         self.ask_compares();
     }
@@ -138,8 +147,9 @@ impl App {
                 }
             }
             Err(failure) if failure.kind() == FailureKind::RateLimited => {
+                let floor = self.now + RATE_LIMIT_PAUSE;
                 self.compares_paused_until =
-                    Some(failure.resets_at().unwrap_or(self.now + RATE_LIMIT_PAUSE));
+                    Some(failure.resets_at().map_or(floor, |reset| reset.max(floor)));
             }
             Err(failure) if UNKNOWN.iter().any(|said| failure.message().contains(said)) => {
                 compared.failed = Some(Retry::Never { oldest: ask.oldest });
@@ -168,7 +178,9 @@ impl App {
                     .compares
                     .get(&key)
                     .and_then(|compared| compared.answer.as_ref())
-                    .is_none_or(|answer| context.position(&answer.oldest).is_none());
+                    .is_none_or(|answer| {
+                        !answer.settled() && context.position(&answer.oldest).is_none()
+                    });
                 let ask = (row.error.is_none() && stale)
                     .then(|| {
                         Some(CompareAsk {

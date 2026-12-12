@@ -104,6 +104,10 @@ still report one as must when it shows new impact.
   1,000 commits of every branch since the oldest loaded build, and a first-parent commit
   committed before the deployed one ends it as off the branch (`src/sources/AGENTS.md`,
   Deployed; #229).
+- **A Deployed build that main reached outside its first-parent line reads `○`**: a foxtrot merge
+  (a direct push making the deployed commit a second parent) or committer clocks out of step
+  ends the first-parent walk as off the branch; a pull request landed through GitHub reaches
+  neither (`src/sources/AGENTS.md`, Deployed; #229).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
   leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
   `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).

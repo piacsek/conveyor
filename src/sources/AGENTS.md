@@ -97,14 +97,16 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `↓N` is that head's index plus the count then, so a new build adds one without a call; it is
   asked again only when the build it was compared with leaves the list, and the old answer
   shows until the new one lands; an answer that lands after that build left is asked again at
-  once. One compare is in flight at a time, so a rate limit stops the rest; an entry in flight
+  once. A `TooFar` or off-branch answer is kept when that build leaves, since such a sha only
+  falls further behind; `r` and `R` drop it. One compare is in flight at a time, so a rate limit stops the rest; an entry in flight
   survives the prune, so a sha that changes under it waits for it. A row in error keeps its
   answer and is never asked for. `○` stays for a sha off the first-parent line, `TooFar` and a
   failed compare. A failed compare is asked again when that Deployed tab next lands, then after
   1, 2, 4, 8 and 15 minutes while it keeps failing (an answer starts over); a commit or a
   repository GitHub does not know waits for another oldest loaded build. `r` on Deployed and `R`
   clear both. A `RateLimited` one reads `gh api rate_limit` (free): with no GraphQL call left it
-  pauses every compare until that reset, else for 60 s, and the first tick after the pause asks
+  pauses every compare until that reset, but at least 60 s (a local clock ahead of GitHub's would
+  otherwise see a reset already passed), else for 60 s, and the first tick after the pause asks
   again.
   kubectl may itself start a teleport browser login when the session is expired; `DEADLINE` (below) returns the row to an error instead of hanging, and it kills that
   login with kubectl, so a login cannot be finished through conveyor: log in from a shell.

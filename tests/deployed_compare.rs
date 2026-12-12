@@ -4,6 +4,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use conveyor::app::{Input, Request};
 use conveyor::model::builds::{Build, BuildStatus};
+use conveyor::model::deployed::Comparison;
 use conveyor::model::history::UNKNOWN_COMMIT;
 use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
@@ -230,6 +231,88 @@ fn a_rate_limited_compare_is_asked_again_when_the_pause_ends_without_a_refresh()
     h.run(vec![tick_at(NOW + 60)]).unwrap();
 
     assert_eq!(compares(&h).len(), 2);
+}
+
+#[test]
+fn a_rate_limit_whose_reset_has_already_passed_still_pauses_a_minute() {
+    let mut h = Harness::with_size(160, 20);
+    let limited = Failure::said_by_gh("GraphQL: API rate limit exceeded".to_string())
+        .resetting_at(UNIX_EPOCH + Duration::from_secs(NOW - 5));
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        Ok(Input::Compared(compare_ask(7, 26), Err(limited))),
+        tick_at(NOW + 59),
+    ])
+    .unwrap();
+    assert_eq!(compares(&h).len(), 1);
+
+    h.run(vec![tick_at(NOW + 60)]).unwrap();
+
+    assert_eq!(compares(&h).len(), 2);
+}
+
+#[test]
+fn a_sha_too_far_behind_is_not_compared_again_when_the_oldest_loaded_build_moves() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        compared(7, 26, Ok(Comparison::TooFar)),
+        builds(shifted()),
+        deployed(vec![deployment("prod", 7, None)]),
+    ])
+    .unwrap();
+
+    assert_eq!(compares(&h).len(), 1);
+}
+
+#[test]
+fn a_sha_off_the_branch_is_not_compared_again_when_the_oldest_loaded_build_moves() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("preview", 7, None)]),
+        compared(7, 26, Ok(Comparison::OffBranch)),
+        builds(shifted()),
+        deployed(vec![deployment("preview", 7, None)]),
+    ])
+    .unwrap();
+
+    assert_eq!(compares(&h).len(), 1);
+}
+
+#[test]
+fn r_on_deployed_compares_a_sha_too_far_behind_again() {
+    let mut h = Harness::with_size(160, 20);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(vec![deployment("prod", 7, None)]),
+        compared(7, 26, Ok(Comparison::TooFar)),
+        builds(shifted()),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('l')),
+    ])
+    .unwrap();
+    assert_eq!(compares(&h).len(), 1);
+
+    h.run(vec![key(KeyCode::Char('r'))]).unwrap();
+
+    let asks = compares(&h);
+    assert_eq!(asks.len(), 2);
+    assert_eq!(asks[1], compare_ask(7, 27));
+}
+
+fn shifted() -> Vec<Build> {
+    let mut shifted = main_builds();
+    shifted.insert(0, build(31, BuildStatus::Success, None));
+    shifted.pop();
+    shifted
 }
 
 fn main_builds() -> Vec<Build> {
