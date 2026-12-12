@@ -9,6 +9,7 @@ use crate::model::prs::{
 };
 use crate::sources::failure::FailureKind;
 
+use super::refusal::{github_message, github_words, harmless, refused};
 use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +42,11 @@ pub struct Watch {
     left: bool,
     merged: bool,
     failed_reads: u8,
+    held_since: Option<SystemTime>,
 }
 
 const STALE_REFRESHES: u8 = 2;
+const HELD_FOR: Duration = Duration::from_secs(30 * 60);
 
 enum Verdict {
     Wait,
@@ -55,6 +58,7 @@ enum Verdict {
         behind: bool,
     },
     End(String, bool),
+    Held,
     Landing,
     Merged,
     Left,
@@ -105,7 +109,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
                 check.conclusion == CheckConclusion::Failure && check.run_awaits_approval
             });
             if runs.is_empty() && held {
-                Verdict::End("a failed run waits for an approval".to_string(), true)
+                Verdict::Held
             } else if runs.is_empty() {
                 Verdict::End("a failing check cannot be rerun".to_string(), true)
             } else if watch.retries >= budget {
@@ -240,6 +244,7 @@ impl App {
             left: false,
             merged: false,
             failed_reads: 0,
+            held_since: None,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -302,6 +307,12 @@ impl App {
             })
             .collect();
         for (key, verdict) in verdicts {
+            if !matches!(verdict, Verdict::Held) {
+                self.watches
+                    .iter_mut()
+                    .filter(|watch| watch.target.key() == key)
+                    .for_each(|watch| watch.held_since = None);
+            }
             if !matches!(verdict, Verdict::Left) {
                 self.watches
                     .iter_mut()
@@ -313,6 +324,7 @@ impl App {
             }
             match verdict {
                 Verdict::Wait => {}
+                Verdict::Held => self.watch_held(key),
                 Verdict::Landing => self
                     .watches
                     .iter_mut()
@@ -411,6 +423,21 @@ impl App {
         self.watches[index].sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(request);
+    }
+
+    fn watch_held(&mut self, key: u64) {
+        let now = self.now;
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        let since = *watch.held_since.get_or_insert(now);
+        if now >= since + HELD_FOR {
+            self.end_watch(key, "a failed run waits for an approval", true);
+        }
     }
 
     fn watch_left(&mut self, key: u64) {
@@ -628,59 +655,4 @@ impl App {
             _ => {}
         }
     }
-}
-
-fn github_message(failure: &crate::sources::failure::Failure) -> String {
-    without_paths(&failure.to_string()).to_ascii_lowercase()
-}
-
-fn github_words(failure: &crate::sources::failure::Failure) -> String {
-    let message = failure.to_string();
-    let first = message.lines().next().unwrap_or_default();
-    let words = without_paths(first);
-    words.strip_prefix("gh: ").unwrap_or(&words).to_string()
-}
-
-fn without_paths(message: &str) -> String {
-    let mut text = String::new();
-    let mut rest = message;
-    while let Some((before, after)) = rest.split_once(" (") {
-        text.push_str(before);
-        let path = after.split_once(')').filter(|(inside, tail)| {
-            !inside.is_empty()
-                && inside
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-                && (tail.is_empty() || tail.starts_with([',', '\n']))
-        });
-        match path {
-            Some((_, tail)) => rest = tail,
-            None => {
-                text.push_str(" (");
-                rest = after;
-            }
-        }
-    }
-    text.push_str(rest);
-    text
-}
-
-fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
-    match kind {
-        WriteKind::Status(_, StatusChange::Enqueue { .. })
-            if text.contains("already") && text.contains("queue") =>
-        {
-            Some("is in the merge queue already")
-        }
-        _ => None,
-    }
-}
-
-fn refused(enqueue: bool) -> String {
-    if enqueue {
-        "it could not be added to the merge queue"
-    } else {
-        "its merge failed"
-    }
-    .to_string()
 }

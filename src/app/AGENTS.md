@@ -234,7 +234,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   concluded, or under a newer run still running, counts as running. A check awaiting an
   approval (`Check::awaiting_approval`) does not, nor does a failed check whose run only such a
   check holds open (`Check::run_awaits_approval`): GitHub cannot rerun that run, so with nothing
-  else to rerun the watch ends with the mark `a failed run waits for an approval` (#198,
+  else to rerun the watch waits, and ends with the mark `a failed run waits for an approval`
+  once the run has been held for 30 minutes (`HELD_FOR`, `Watch::held_since`, cleared by any
+  other verdict), since `WAITING` is also a wait timer or a rule an app clears (#198,
   `plans/phase-99-watch-gaps.md` holds the states). It waits while any write on
   the row is in flight and for `FOLLOW_UP` after any rerun on the row answered (one sent by hand
   too), since the first refresh after a rerun often still lacks its checks. While a write runs

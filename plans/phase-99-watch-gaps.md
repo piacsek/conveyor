@@ -67,8 +67,12 @@ Decided by the builder (the smallest option each time):
   unfinished check runs all await an approval carries `Check::run_awaits_approval` on each of
   its checks.
 - A failed check whose run awaits an approval cannot be rerun (GitHub reruns only a finished
-  run). When nothing else can be rerun the watch ends with the mark `a failed run waits for an
-  approval`, instead of waiting for an approval nobody gives.
+  run). When nothing else can be rerun the watch keeps waiting, and ends with the mark `a failed
+  run waits for an approval` once the run has been held for 30 minutes (`HELD_FOR`, no config
+  key), instead of waiting for an approval nobody gives. Review round 2: `WAITING` is also an
+  environment's wait timer or a protection rule an app clears, which end on their own, so
+  ending at once stopped watches that would have finished. A time bound, since the watch has
+  `App::now`; the wait starts again whenever a refresh does not show the run held.
 - With no failure, a check awaiting an approval still holds the merge: the card's overall
   state stays pending, and merging around a deployment someone may still approve is not the
   watch's call.
@@ -90,7 +94,9 @@ changes. Tests in `tests/watch/` unless named.
 | Kicked, re-add timed out, the refresh shows the same kick | re-adds, spends a retry (unchanged) | the same | `queue.rs` (unchanged) |
 | Kicked again after a landed re-add (a new event) | re-adds | the same | `queue.rs`: `a_new_kick_after_a_landed_re_add_is_added_back` |
 | A failed check in a finished run, another run's job awaits an approval | waits forever | reruns the failed run | `approval.rs`: `a_failed_run_beside_a_job_awaiting_an_approval_is_rerun` |
-| A failed check whose own run is held open only by a job awaiting an approval, nothing else to rerun | waits forever | ends; mark `! watch failed: a failed run waits for an approval` | `approval.rs`: `a_failed_run_held_open_by_an_approval_ends_the_watch_with_a_mark` |
+| A failed check whose own run is held open only by a job awaiting an approval, nothing else to rerun | waits forever | waits | `approval.rs`: `a_failed_run_held_open_by_an_approval_keeps_waiting_at_first`, `a_failed_run_held_open_for_29_minutes_still_waits` |
+| The same, held for 30 minutes | waits forever | ends; mark `! watch failed: a failed run waits for an approval` | `approval.rs`: `a_failed_run_held_open_for_30_minutes_ends_the_watch_with_a_mark` |
+| Held, then a refresh not showing it held, then held again | waits forever | the 30 minutes start again | `approval.rs`: `a_held_run_that_was_let_go_starts_its_wait_again` |
 | The same, another failed run can be rerun | waits forever | reruns that run | `approval.rs`: `a_held_run_leaves_another_failed_run_to_be_rerun` |
 | A failed check whose run still has a job running beside the waiting one | waits | waits (unchanged) | `approval.rs`: `a_failed_run_with_a_job_still_running_beside_the_approval_waits` |
 | No failure, a check awaits an approval | waits | waits (unchanged) | `approval.rs`: `a_green_pull_request_with_a_job_awaiting_an_approval_waits` |
@@ -127,8 +133,11 @@ mark.
 - `without_paths` strips only a ` (<identifier>)` per error and keeps any other parentheses and
   an unclosed ` (`.
 - `Check::awaiting_approval` and `Check::run_awaits_approval` come from `newest_checks`
-  (`held_by_approval`); `verdict` counts neither as running and ends with `a failed run waits
-  for an approval` when nothing else can be rerun.
+  (`held_by_approval`); `verdict` counts neither as running and answers `Verdict::Held` when
+  nothing else can be rerun. `watch_held` records `Watch::held_since` and ends with `a failed run
+  waits for an approval` after `HELD_FOR` (30 minutes); any other verdict clears it.
+- The refusal text helpers moved from `watch.rs` to `src/app/actions/refusal.rs`, keeping
+  `watch.rs` under 700 lines.
 - Section 4's fixture: this repository has no merge queue, so `enqueuePullRequest` on its merged
   #234 answers `Merge queues are not enabled for piacsek/conveyor.` and the "Pull request is
   already merged" wording stays an assumption. The capture showed the real shape of the error
@@ -145,4 +154,5 @@ mark.
 - `api-shape` the tests and the guide assumed gh's `GraphQL: <msg> (<path>)` error shape for the enqueue, but `gh api graphql` writes `gh: <msg>` per line; captured against this repository and pinned in a fixture → code
 - `api-shape` moving `seen` alone did not stop the stale re-add: a refresh with no news resent the enqueue too, so a landed enqueue now waits for news → code
 - `review-loop` round 1: `REQUESTED` (a check run about to start) was read as an approval wait, and a landed enqueue that never showed waited without a bound; only `WAITING` counts now, and two stale refreshes are the bound → code
+- `review-loop` round 2: `WAITING` also covers wait timers and app-cleared protection rules, so a held run now waits 30 minutes before the watch ends → code
 - `test-seam` this repository has no merge queue, so GitHub's answer for enqueueing a merged pull request could not be captured → none

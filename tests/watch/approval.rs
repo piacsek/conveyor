@@ -4,7 +4,7 @@ use conveyor::model::prs::{Check, CheckConclusion, CheckState, MergeState};
 use crate::helpers::{
     failing, failing_pr, footer, reruns, still_watching, tall, watchable, watched,
 };
-use crate::support::prs;
+use crate::support::{NOW, prs, tick_at};
 
 #[test]
 fn a_failed_run_beside_a_job_awaiting_an_approval_is_rerun() {
@@ -21,11 +21,44 @@ fn a_failed_run_beside_a_job_awaiting_an_approval_is_rerun() {
 }
 
 #[test]
-fn a_failed_run_held_open_by_an_approval_ends_the_watch_with_a_mark() {
+fn a_failed_run_held_open_by_an_approval_keeps_waiting_at_first() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![prs(vec![held(&[70])])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_failed_run_held_open_for_29_minutes_still_waits() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![held(&[70])]),
+        tick_at(NOW + 29 * 60),
+        prs(vec![held(&[70])]),
+    ])
+    .unwrap();
+
+    assert!(!h.screen().contains("watch failed"), "{}", h.screen());
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_failed_run_held_open_for_30_minutes_ends_the_watch_with_a_mark() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![held(&[70])]),
+        tick_at(NOW + 30 * 60),
+        prs(vec![held(&[70])]),
+    ])
+    .unwrap();
 
     assert!(reruns(&h).is_empty(), "{:?}", h.requests);
     assert!(
@@ -38,6 +71,25 @@ fn a_failed_run_held_open_by_an_approval_ends_the_watch_with_a_mark() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn a_held_run_that_was_let_go_starts_its_wait_again() {
+    let mut running = held(&[70]);
+    running.checks_detail[0].run_awaits_approval = false;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![held(&[70])]),
+        tick_at(NOW + 20 * 60),
+        prs(vec![running]),
+        tick_at(NOW + 40 * 60),
+        prs(vec![held(&[70])]),
+    ])
+    .unwrap();
+
+    assert!(still_watching(&mut h));
 }
 
 #[test]
