@@ -67,6 +67,7 @@ fn every_kind_of_event_survives_the_disk() {
         EventKind::LeftMerged,
         EventKind::Merged,
         EventKind::Pushed,
+        EventKind::Committed,
     ];
     let stamps = [
         "2027-02-01T00:00:01Z",
@@ -75,6 +76,7 @@ fn every_kind_of_event_survives_the_disk() {
         "2027-02-01T00:00:04Z",
         "2027-02-01T00:00:05Z",
         "2027-02-01T00:00:06Z",
+        "2027-02-01T00:00:07Z",
     ];
     let events: Vec<(EventKind, &str)> = kinds.into_iter().zip(stamps).collect();
 
@@ -166,7 +168,7 @@ fn a_month_with_no_file_loads_nothing() {
 }
 
 #[test]
-fn a_file_of_another_version_is_ignored() {
+fn a_file_written_before_commits_were_kept_apart_from_pushes_is_ignored() {
     let dir = tempfile::tempdir().unwrap();
     let cache = HealthCache::new(dir.path().to_path_buf());
     cache.store(
@@ -177,7 +179,7 @@ fn a_file_of_another_version_is_ignored() {
     let file = dir.path().join("acme/webapp/2027-02.json");
     let older = fs::read_to_string(&file)
         .unwrap()
-        .replace("\"version\":3", "\"version\":2");
+        .replace("\"version\":4", "\"version\":3");
     fs::write(&file, older).unwrap();
 
     assert_eq!(cache.load("acme/webapp", february()), None);
@@ -249,6 +251,36 @@ fn forgetting_a_span_deletes_every_month_it_overlaps_and_no_other() {
     assert!(!dir.path().join("acme/webapp/2027-02.json").exists());
     assert!(!dir.path().join("acme/webapp/2027-01.json").exists());
     assert!(dir.path().join("acme/other/2027-02.json").exists());
+}
+
+#[test]
+fn forgetting_a_span_deletes_the_temporary_files_a_quit_during_a_save_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HealthCache::new(dir.path().to_path_buf());
+    let pulls = [pull(7, &[(EventKind::Queued, "2027-02-03T00:00:00Z")])];
+    cache.store("acme/webapp", february(), &pulls);
+    cache.store("acme/other", february(), &pulls);
+    fs::write(dir.path().join("acme/webapp/2027-02.json.4242.tmp"), "{").unwrap();
+    fs::write(dir.path().join("acme/webapp/2026-07.json.4243.tmp"), "{").unwrap();
+    fs::write(dir.path().join("acme/other/2027-02.json.4244.tmp"), "{").unwrap();
+
+    cache.forget(
+        "acme/webapp",
+        time("2027-01-31T22:00:00Z"),
+        time("2027-02-28T22:00:00Z"),
+    );
+
+    assert!(
+        !dir.path()
+            .join("acme/webapp/2027-02.json.4242.tmp")
+            .exists()
+    );
+    assert!(
+        !dir.path()
+            .join("acme/webapp/2026-07.json.4243.tmp")
+            .exists()
+    );
+    assert!(dir.path().join("acme/other/2027-02.json.4244.tmp").exists());
 }
 
 fn february() -> Month {

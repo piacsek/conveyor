@@ -171,6 +171,16 @@ fn the_hint_shows_t() {
 }
 
 #[test]
+fn in_rate_mode_the_hint_says_t_goes_back_to_the_count() {
+    let mut h = read_today();
+
+    h.run(vec![key(KeyCode::Char('t'))]).unwrap();
+
+    assert!(h.screen().contains(" t count "), "{}", h.screen());
+    assert!(!h.screen().contains(" t rate "), "{}", h.screen());
+}
+
+#[test]
 fn a_selected_bar_names_its_kicks_on_the_scope_line() {
     let h = selected(2, false);
 

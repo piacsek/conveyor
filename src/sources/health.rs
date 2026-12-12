@@ -160,6 +160,7 @@ struct Job {
     dropped: usize,
     wait: Duration,
     probe: bool,
+    under: Option<SystemTime>,
 }
 
 impl Job {
@@ -172,6 +173,7 @@ impl Job {
             dropped: 0,
             wait: Duration::ZERO,
             probe: false,
+            under: None,
         }
     }
 
@@ -225,19 +227,26 @@ struct Reading<'a> {
 impl<'a> Reading<'a> {
     fn new(search: &Search, pace: &'a Pace<'a>) -> Reading<'a> {
         let kept = *lock(pace.rate_limit);
+        let now = (pace.now)();
+        let longest = Duration::from_secs(RATE_LIMIT_WAITS[RATE_LIMIT_WAITS.len() - 1]);
+        let long_over = kept
+            .until
+            .and_then(|until| now.duration_since(until).ok())
+            .is_some_and(|over| over > longest);
         let mut first = Job::new(Window {
             from: search.since,
             to: None,
         });
         let left = kept
             .until
-            .and_then(|until| until.duration_since((pace.now)()).ok())
+            .and_then(|until| until.duration_since(now).ok())
             .map(|left| left.min(kept.wait))
             .filter(|left| !left.is_zero());
         let (pending, probe, limit) = match left {
             Some(left) => {
                 first.wait = left;
                 first.probe = true;
+                first.under = kept.until;
                 (Vec::new(), Some(first), 1)
             }
             None => (vec![first], None, IN_FLIGHT),
@@ -254,7 +263,7 @@ impl<'a> Reading<'a> {
             probe,
             held: Vec::new(),
             waits: 0,
-            step: kept.step,
+            step: if long_over { 0 } else { kept.step },
             limited: false,
             capped: false,
         }
@@ -336,6 +345,9 @@ impl<'a> Reading<'a> {
         }
         let now = (self.pace.now)();
         let mut kept = lock(self.pace.rate_limit);
+        if job.probe && kept.until == job.under {
+            kept.until = None;
+        }
         if job.probe || kept.until.is_none_or(|until| until <= now) {
             kept.step = 0;
         }
@@ -383,11 +395,13 @@ impl<'a> Reading<'a> {
             let wait =
                 Duration::from_secs(RATE_LIMIT_WAITS[self.step.min(RATE_LIMIT_WAITS.len() - 1)]);
             self.step += 1;
+            let until = Some((self.pace.now)() + wait);
             *lock(self.pace.rate_limit) = RateLimit {
-                until: Some((self.pace.now)() + wait),
+                until,
                 wait,
                 step: self.step,
             };
+            job.under = until;
             if self.waits == RATE_LIMIT_WAITS.len() {
                 return Err(failure);
             }

@@ -20,6 +20,8 @@ const MAX_PLOT_ROWS: usize = 12;
 const MIN_CHART: usize = 3;
 const TITLED_CHART: usize = MIN_CHART + 1;
 const HINT: &str = "←/→ period · h/l bar · t rate · b open · r refresh · R re-read · Esc close";
+const RATE_HINT: &str =
+    "←/→ period · h/l bar · t count · b open · r refresh · R re-read · Esc close";
 const READING: &str = "reading pull requests…";
 const WAITING: &str = "waiting for GitHub's rate limit…";
 const SWEEP_CELLS: usize = 24;
@@ -50,7 +52,7 @@ pub(crate) fn draw_health(frame: &mut Frame, area: Rect, app: &mut App, view: &H
             .map(Line::from)
             .collect()
     } else {
-        wrap(HINT, width, 2)
+        wrap(if view.rate { RATE_HINT } else { HINT }, width, 2)
             .into_iter()
             .map(|line| Line::styled(line, dim()))
             .collect()

@@ -502,7 +502,7 @@ fn a_file_of_another_version_is_read_again_and_rewritten() {
     let file = dir.path().join("acme/webapp/2027-02.json");
     let older = fs::read_to_string(&file)
         .unwrap()
-        .replace("\"version\":3", "\"version\":2");
+        .replace("\"version\":4", "\"version\":3");
     fs::write(&file, older).unwrap();
     let gh = answering(&[(7, &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")])]);
 

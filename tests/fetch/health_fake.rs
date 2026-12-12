@@ -199,7 +199,7 @@ impl Kept {
         *self.clock.lock().unwrap() -= time;
     }
 
-    fn now(&self) -> SystemTime {
+    pub fn now(&self) -> SystemTime {
         *self.clock.lock().unwrap()
     }
 }

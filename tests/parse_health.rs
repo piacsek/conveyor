@@ -291,6 +291,104 @@ fn a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue() {
 }
 
 #[test]
+fn a_commit_made_in_the_queue_and_pushed_after_the_kick_leaves_the_kick_counted() {
+    let value = serde_json::json!({"data": {"search": {"issueCount": 1,
+        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "nodes": [{"number": 7, "url": "https://github.com/acme/webapp/pull/7",
+            "baseRefName": "main", "state": "MERGED", "timelineItems": {"nodes": [
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T10:00:00Z"},
+                {"__typename": "PullRequestCommit", "commit": {"committedDate": "2027-01-15T10:05:00Z"}},
+                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T10:10:00Z",
+                    "reason": "FAILED_CHECKS"},
+                {"__typename": "HeadRefForcePushedEvent", "createdAt": "2027-01-15T10:15:00Z"},
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T10:20:00Z"},
+                {"__typename": "MergedEvent", "createdAt": "2027-01-15T10:50:00Z"}]}}]}}});
+    let pulls = parse_page(&value).unwrap().pulls;
+
+    let day = totals(&pulls, utc(2027, 1, 15), utc(2027, 1, 16));
+
+    assert_eq!(day.queued, 2);
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.merged, 1);
+    assert_eq!(day.removed, 0);
+    assert_eq!(day.skipped, 0);
+    assert_eq!(day.unchanged, 0);
+    assert_eq!(
+        last_kick(&pulls, utc(2027, 1, 15), utc(2027, 1, 16)).map(|pull| pull.number),
+        Some(7)
+    );
+}
+
+#[test]
+fn a_commit_with_no_queue_event_after_it_ends_its_stay_as_removed_otherwise() {
+    let pulls = vec![open(pull(
+        1,
+        &[(60, EventKind::Queued), (120, EventKind::Committed)],
+    ))];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.still_queued, 0);
+}
+
+#[test]
+fn a_commit_in_the_queue_then_a_direct_merge_ends_the_stay_and_skips_the_queue() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (36_000, EventKind::Queued),
+            (36_300, EventKind::Committed),
+            (39_600, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.merged, 0);
+    assert_eq!(day.skipped, 1);
+}
+
+#[test]
+fn commits_made_in_the_queue_before_a_kick_leave_the_stay_kicked() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (60, EventKind::Queued),
+            (120, EventKind::Committed),
+            (180, EventKind::Committed),
+            (240, EventKind::Kicked),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.removed, 0);
+}
+
+#[test]
+fn a_commit_made_in_a_kicked_stay_makes_the_later_merge_a_changed_one() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (36_000, EventKind::Queued),
+            (36_300, EventKind::Committed),
+            (36_600, EventKind::Kicked),
+            (37_200, EventKind::Queued),
+            (39_000, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.merged, 1);
+    assert_eq!(day.unchanged, 0);
+}
+
+#[test]
 fn a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged() {
     let pulls = vec![pull(
         1,

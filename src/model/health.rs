@@ -89,6 +89,7 @@ pub enum EventKind {
     LeftMerged,
     Merged,
     Pushed,
+    Committed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,7 +186,7 @@ pub(crate) fn event(item: &Value) -> Option<Event> {
         "MergedEvent" => (EventKind::Merged, created()?),
         "HeadRefForcePushedEvent" => (EventKind::Pushed, created()?),
         "PullRequestCommit" => (
-            EventKind::Pushed,
+            EventKind::Committed,
             item.pointer("/commit/committedDate")
                 .and_then(Value::as_str)?,
         ),
@@ -244,7 +245,7 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
                             EventKind::LeftMerged | EventKind::Merged => totals.merged += 1,
                             EventKind::Kicked => {
                                 totals.kicked += 1;
-                                unchanged |= merged_unchanged(&pull.events, end);
+                                unchanged |= merged_unchanged(&pull.events, i, end);
                             }
                             _ => totals.removed += 1,
                         },
@@ -267,7 +268,23 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
 }
 
 fn stay_end(events: &[Event], add: usize) -> Option<usize> {
-    events.iter().enumerate().nth(add + 1).map(|(end, _)| end)
+    events
+        .iter()
+        .enumerate()
+        .skip(add + 1)
+        .find(|(at, event)| {
+            event.kind != EventKind::Committed
+                || !events[at + 1..]
+                    .iter()
+                    .find(|next| !matches!(next.kind, EventKind::Committed | EventKind::Pushed))
+                    .is_some_and(|next| {
+                        matches!(
+                            next.kind,
+                            EventKind::Kicked | EventKind::Removed | EventKind::LeftMerged
+                        )
+                    })
+        })
+        .map(|(end, _)| end)
 }
 
 fn skipped_the_queue(events: &[Event], merge: usize) -> bool {
@@ -281,7 +298,7 @@ fn skipped_the_queue(events: &[Event], merge: usize) -> bool {
         end < merge
             && matches!(
                 events[end].kind,
-                EventKind::Kicked | EventKind::Removed | EventKind::Pushed
+                EventKind::Kicked | EventKind::Removed | EventKind::Pushed | EventKind::Committed
             )
     })
 }
@@ -311,15 +328,23 @@ pub fn kicks_at(pulls: &[Pull]) -> impl Iterator<Item = SystemTime> + '_ {
     pulls.iter().flat_map(kicked_adds)
 }
 
-fn merged_unchanged(events: &[Event], kick: usize) -> bool {
-    events
+fn merged_unchanged(events: &[Event], add: usize, kick: usize) -> bool {
+    !events[add + 1..kick]
         .iter()
-        .enumerate()
-        .skip(kick + 1)
-        .find(|(_, event)| matches!(event.kind, EventKind::Merged | EventKind::Pushed))
-        .is_some_and(|(merge, event)| {
-            event.kind == EventKind::Merged && !skipped_the_queue(events, merge)
-        })
+        .any(|event| event.kind == EventKind::Committed)
+        && events
+            .iter()
+            .enumerate()
+            .skip(kick + 1)
+            .find(|(_, event)| {
+                matches!(
+                    event.kind,
+                    EventKind::Merged | EventKind::Pushed | EventKind::Committed
+                )
+            })
+            .is_some_and(|(merge, event)| {
+                event.kind == EventKind::Merged && !skipped_the_queue(events, merge)
+            })
 }
 
 pub fn last_kick(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Option<&Pull> {
