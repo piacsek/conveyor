@@ -26,8 +26,8 @@ struct Commit {
 impl FirstParents {
     pub fn new(base: &str, oldest: &str) -> Self {
         Self {
-            base: base.to_string(),
-            oldest: oldest.to_string(),
+            base: base.to_ascii_lowercase(),
+            oldest: oldest.to_ascii_lowercase(),
             ..Self::default()
         }
     }

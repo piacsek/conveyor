@@ -34,6 +34,29 @@ fn a_build_on_the_first_parent_line_counts_only_its_first_parent_commits() {
 }
 
 #[test]
+fn an_upper_case_sha_is_found_among_github_s_lower_case_oids() {
+    let mut walk = FirstParents::new(&BASE.to_uppercase(), "M2");
+
+    walk.read(&page(
+        Some("2026-11-01T10:00:00Z"),
+        &[
+            ("m2", "m1", "2026-11-03T10:00:00Z"),
+            ("m1", BASE, "2026-11-02T10:00:00Z"),
+        ],
+        Some("m2 1"),
+    ))
+    .unwrap();
+
+    assert_eq!(
+        walk.comparison(),
+        Some(Comparison::Behind {
+            by: 2,
+            since: parse_timestamp("2026-11-02T10:00:00Z"),
+        })
+    );
+}
+
+#[test]
 fn a_walk_that_needs_the_next_page_asks_for_it() {
     let mut walk = FirstParents::new(BASE, "m3");
 
