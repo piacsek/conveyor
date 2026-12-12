@@ -2,6 +2,7 @@ use conveyor::app::Input;
 use conveyor::model::prs::{Check, CheckConclusion, StatusChange};
 use conveyor::text::cells;
 use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
 
 use crate::helpers::{nerd, three};
 use crate::support::{Harness, entry, key, pr, prs, queue, status_target};
@@ -59,7 +60,6 @@ fn cards_stack_a_title_a_dim_meta_line_and_the_unhappy_checks_under_a_selection_
 
 #[test]
 fn an_open_pull_request_draws_a_green_up_arrow_by_default() {
-    use ratatui::style::Color;
     let mut h = Harness::new();
 
     h.run(vec![prs(vec![pr(1, "a")])]).unwrap();
@@ -72,7 +72,6 @@ fn an_open_pull_request_draws_a_green_up_arrow_by_default() {
 
 #[test]
 fn a_draft_draws_a_grey_approximately_sign_by_default() {
-    use ratatui::style::Color;
     let mut h = Harness::new();
     let mut draft = pr(1, "a");
     draft.is_draft = true;
@@ -87,7 +86,6 @@ fn a_draft_draws_a_grey_approximately_sign_by_default() {
 
 #[test]
 fn a_pull_request_in_the_merge_queue_draws_a_yellow_right_arrow_by_default() {
-    use ratatui::style::Color;
     let mut h = Harness::new();
     let mut queued = pr(1, "a");
     queued.queue_position = Some(2);
@@ -102,7 +100,6 @@ fn a_pull_request_in_the_merge_queue_draws_a_yellow_right_arrow_by_default() {
 
 #[test]
 fn with_nerd_icons_a_pull_request_icon_is_green_when_open_and_grey_when_draft() {
-    use ratatui::style::Color;
     let mut h = Harness::with_config(160, 12, nerd());
     let open = pr(1, "a");
     let mut draft = pr(2, "b");
@@ -121,7 +118,6 @@ fn with_nerd_icons_a_pull_request_icon_is_green_when_open_and_grey_when_draft() 
 
 #[test]
 fn with_nerd_icons_a_pull_request_in_the_merge_queue_shows_the_merge_queue_icon_in_yellow() {
-    use ratatui::style::Color;
     let mut h = Harness::with_config(160, 12, nerd());
     let mut queued = pr(1, "a");
     queued.queue_position = Some(2);
@@ -158,7 +154,7 @@ fn queued_pull_requests_come_first_then_open_then_drafts() {
 #[test]
 fn check_glyphs_are_colored_by_state_and_the_age_is_dim() {
     use conveyor::model::prs::CheckState;
-    use ratatui::style::{Color, Modifier};
+    use ratatui::style::Modifier;
     let mut h = Harness::new();
     let mut failing = pr(1, "a");
     failing.checks = CheckState::Failure;
@@ -197,7 +193,6 @@ fn a_pull_request_in_the_merge_queue_shows_its_position_on_the_row() {
 
 #[test]
 fn the_selection_bar_runs_down_every_line_of_the_selected_card() {
-    use ratatui::style::Color;
     let mut h = Harness::new();
 
     h.run(vec![prs(three()), key(KeyCode::Char('j'))]).unwrap();
@@ -341,20 +336,12 @@ fn two_busy_cards_each_name_their_own_action() {
 }
 
 #[test]
-fn a_check_that_no_longer_fits_after_a_wide_one_is_left_off_the_card() {
+fn a_check_that_no_longer_fits_after_a_wide_one_is_counted_instead() {
     let mut h = Harness::new();
     let mut failing = pr(4821, "Retry hooks");
     failing.checks_detail = vec![
-        Check {
-            name: "修复修复修复修复修复修复".to_string(),
-            conclusion: CheckConclusion::Failure,
-            ..Default::default()
-        },
-        Check {
-            name: "api / test".to_string(),
-            conclusion: CheckConclusion::Failure,
-            ..Default::default()
-        },
+        check("修复修复修复修复修复修复", CheckConclusion::Failure),
+        check("api / test", CheckConclusion::Failure),
     ];
 
     h.run(vec![prs(vec![failing]), key(KeyCode::Char('q'))])
@@ -363,6 +350,122 @@ fn a_check_that_no_longer_fits_after_a_wide_one_is_left_off_the_card() {
     let screen = h.screen();
     assert!(screen.contains("✗ 修"), "{screen}");
     assert!(!screen.contains("✗ api"), "{screen}");
+    assert!(checks_line(&screen, "#4821").ends_with(" +1"), "{screen}");
+}
+
+#[test]
+fn two_unhappy_checks_are_both_named_without_a_count() {
+    let mut h = Harness::new();
+    let mut mixed = pr(4821, "Retry hooks");
+    mixed.checks_detail = vec![
+        check("build", CheckConclusion::Pending),
+        check("lint", CheckConclusion::Failure),
+        check("unit", CheckConclusion::Success),
+    ];
+
+    h.run(vec![prs(vec![mixed]), key(KeyCode::Char('q'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(checks_line(&screen, "#4821"), "▌   ✗ lint ● build");
+}
+
+#[test]
+fn more_than_two_unhappy_checks_name_two_and_count_the_rest() {
+    let mut h = Harness::new();
+    let mut running = pr(4821, "Retry hooks");
+    running.checks_detail = vec![
+        check("lint", CheckConclusion::Pending),
+        check("unit", CheckConclusion::Pending),
+        check("e2e", CheckConclusion::Pending),
+        check("docs", CheckConclusion::Pending),
+    ];
+
+    h.run(vec![prs(vec![running]), key(KeyCode::Char('q'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(checks_line(&screen, "#4821"), "▌   ● lint ● unit +2");
+    assert_eq!(colour_at(&h, "+2"), Color::Yellow);
+}
+
+#[test]
+fn a_hidden_failing_check_makes_the_count_red() {
+    let mut h = Harness::new();
+    let mut failing = pr(4821, "Retry hooks");
+    failing.checks_detail = vec![
+        check("build", CheckConclusion::Pending),
+        check("lint", CheckConclusion::Failure),
+        check("unit", CheckConclusion::Failure),
+        check("e2e", CheckConclusion::Failure),
+    ];
+
+    h.run(vec![prs(vec![failing]), key(KeyCode::Char('q'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(checks_line(&screen, "#4821"), "▌   ✗ lint ✗ unit +2");
+    assert_eq!(colour_at(&h, "+2"), Color::Red);
+}
+
+#[test]
+fn a_count_of_running_checks_behind_two_failures_is_yellow() {
+    let mut h = Harness::new();
+    let mut failing = pr(4821, "Retry hooks");
+    failing.checks_detail = vec![
+        check("build", CheckConclusion::Pending),
+        check("lint", CheckConclusion::Failure),
+        check("unit", CheckConclusion::Failure),
+    ];
+
+    h.run(vec![prs(vec![failing]), key(KeyCode::Char('q'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(checks_line(&screen, "#4821"), "▌   ✗ lint ✗ unit +1");
+    assert_eq!(colour_at(&h, "+1"), Color::Yellow);
+}
+
+#[test]
+fn at_the_narrowest_column_the_first_name_is_cut_so_the_count_still_shows() {
+    let mut h = Harness::with_size(144, 12);
+    let mut partitioned = pr(4821, "Retry hooks");
+    partitioned.checks_detail = (1..=16)
+        .map(|n| {
+            check(
+                &format!("acme/api / Tests ({n}) / Partition {n} of 16"),
+                CheckConclusion::Pending,
+            )
+        })
+        .collect();
+
+    h.run(vec![prs(vec![partitioned]), key(KeyCode::Char('q'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        checks_line(&screen, "#4821"),
+        "▌   ● acme/api / Tests (1) / … +15"
+    );
+}
+
+#[test]
+fn at_the_narrowest_column_a_cut_cjk_name_leaves_room_for_the_count() {
+    let mut h = Harness::with_size(144, 12);
+    let mut failing = pr(4821, "Retry hooks");
+    failing.checks_detail = vec![
+        check(&"修复".repeat(8), CheckConclusion::Failure),
+        check(&"修复".repeat(8), CheckConclusion::Failure),
+        check(&"修复".repeat(8), CheckConclusion::Failure),
+    ];
+
+    h.run(vec![prs(vec![failing]), key(KeyCode::Char('q'))])
+        .unwrap();
+
+    let screen = h.screen();
+    let line = checks_line(&screen, "#4821");
+    assert!(line.starts_with("▌   ✗ 修"), "{screen}");
+    assert!(line.ends_with("… +2"), "{screen}");
 }
 
 #[test]
@@ -406,6 +509,40 @@ fn a_single_failing_check_longer_than_the_card_is_cut_with_an_ellipsis() {
     let screen = h.screen();
     assert!(screen.contains("✗ integration / postgres"), "{screen}");
     assert!(screen.contains("✗ 修"), "{screen}");
+}
+
+fn checks_line(screen: &str, title: &str) -> String {
+    let lines: Vec<&str> = screen.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.contains(title))
+        .expect("a card with that title");
+    lines[at + 2]
+        .split('│')
+        .nth(1)
+        .unwrap_or_default()
+        .trim_end()
+        .to_string()
+}
+
+fn colour_at(h: &Harness, text: &str) -> Color {
+    let screen = h.screen();
+    let (y, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains(text))
+        .expect("a line holding that text");
+    let x = line[..line.find(text).unwrap()].chars().count();
+    h.cell(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+        .fg
+}
+
+fn check(name: &str, conclusion: CheckConclusion) -> Check {
+    Check {
+        name: name.to_string(),
+        conclusion,
+        ..Check::default()
+    }
 }
 
 fn card(screen: &str, title: &str) -> (String, String) {

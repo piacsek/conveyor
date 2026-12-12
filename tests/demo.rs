@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use conveyor::config::{Config, MergeMethod, Prs, Repo, Ui, UpdateMethod};
 use conveyor::model::deployed::{Comparison, Health};
-use conveyor::model::prs::StatusChange;
+use conveyor::model::prs::{CheckConclusion, StatusChange};
 use conveyor::sources::demo::{self, Demo};
 use conveyor::sources::fetch::{
     BuildsSource, DeploySource, fetch_compare, fetch_jobs, fetch_log, fetch_prs, fetch_queue,
@@ -138,6 +138,16 @@ fn my_demo_pull_requests_share_a_number_across_two_repositories() {
 
     let infra = mine.iter().find(|pr| pr.repo == "acme/infra").unwrap();
     assert_eq!(infra.number, 4821);
+}
+
+#[test]
+fn a_demo_pull_request_has_more_unhappy_checks_than_its_card_names() {
+    let mine = fetch_prs(&Demo, &demo::config(Config::default()), 0).unwrap();
+
+    let webapp = mine.iter().find(|pr| pr.title.contains("webhook")).unwrap();
+    let checks = webapp.checks_detail.iter();
+    let unhappy = checks.filter(|c| c.conclusion != CheckConclusion::Success);
+    assert_eq!(unhappy.count(), 3);
 }
 
 #[test]
