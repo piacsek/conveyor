@@ -51,7 +51,9 @@ the root only when it must hold on every turn.
   anything (layout, wording, which of a few options, where a line shows), is the
   orchestrator's: it picks the smallest option, writes the choice and its reason in the pull
   request body or the issue, and goes on, since in harbour five features once waited hours for
-  such a choice.
+  such a choice. In a run of the `orchestrate-issue-execution-autonomously` skill, where the
+  owner is away, every condition but the last is resolved instead (the skill says how) and a
+  pull request is parked only as a last resort.
 - **`gaswtr` means "go, autonomously, sub-agent/worktree till release".** When the owner writes
   it, it approves the plan or request just discussed and asks for the flow of the bullet above:
   a sub-agent builds it in its own worktree off `origin/main` while the main session
