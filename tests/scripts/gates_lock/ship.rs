@@ -172,7 +172,9 @@ fn shipping(
     env: &[(&str, &str)],
 ) -> std::process::Command {
     let mut command = running_script(root, work, "ship.sh", calls_root, env);
-    command.arg("fix: acme").env("HOME", root.join("home"));
+    command
+        .args(["--full", "fix: acme"])
+        .env("HOME", root.join("home"));
     command
 }
 
