@@ -15,7 +15,7 @@ use crate::sources::failure::Failure;
 use crate::sources::github::Github;
 use crate::sources::health::{Pace, Progress, Search, fetch_health};
 
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 const MARGIN: Duration = Duration::from_secs(24 * 3600);
 const MOVED_MARGIN: Duration = Duration::from_secs(5 * 60);
 const SETTLE: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -105,6 +105,7 @@ enum Kind {
     LeftMerged,
     Merged,
     Pushed,
+    Committed,
 }
 
 impl From<EventKind> for Kind {
@@ -116,6 +117,7 @@ impl From<EventKind> for Kind {
             EventKind::LeftMerged => Kind::LeftMerged,
             EventKind::Merged => Kind::Merged,
             EventKind::Pushed => Kind::Pushed,
+            EventKind::Committed => Kind::Committed,
         }
     }
 }
@@ -129,6 +131,7 @@ impl From<Kind> for EventKind {
             Kind::LeftMerged => EventKind::LeftMerged,
             Kind::Merged => EventKind::Merged,
             Kind::Pushed => EventKind::Pushed,
+            Kind::Committed => EventKind::Committed,
         }
     }
 }
@@ -230,6 +233,11 @@ impl HealthCache {
             let _ = fs::remove_file(dir.join(month.name()));
             month = month.next();
         }
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if entry.file_name().to_string_lossy().ends_with(".tmp") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 
     fn writable(&self, repo: &str) -> bool {
@@ -314,7 +322,7 @@ pub fn read_cached(
             .take_while(|month| closed(*month) && until.is_none_or(|until| month.end() <= until))
             .collect();
     let read = merge(found.pulls, Vec::new());
-    let keep = (found.whole && !months.is_empty()).then(|| Keep {
+    let keep = (found.whole && !months.is_empty() && cache.writable(repo)).then(|| Keep {
         cache: cache.clone(),
         repo: repo.to_string(),
         since: search.now,
@@ -378,10 +386,13 @@ fn settled(month: Month, pulls: &[Pull]) -> bool {
             let after = &pull.events[i + 1..];
             !month.holds(event.at)
                 || match event.kind {
-                    EventKind::Queued => !after.is_empty(),
-                    EventKind::Kicked => after
-                        .iter()
-                        .any(|next| matches!(next.kind, EventKind::Merged | EventKind::Pushed)),
+                    EventKind::Queued => after.iter().any(|next| next.kind != EventKind::Committed),
+                    EventKind::Kicked => after.iter().any(|next| {
+                        matches!(
+                            next.kind,
+                            EventKind::Merged | EventKind::Pushed | EventKind::Committed
+                        )
+                    }),
                     _ => true,
                 }
         })

@@ -189,9 +189,12 @@ from their fragment.
   | That first page answers, the reading not limited itself | four calls at once again | `reading…` | `a_reading_whose_first_page_answers_after_the_kept_wait_goes_back_to_four_calls` |
   | That first page lost to the network | asked again after 2, 4, 8 s as the page sent after the wait; once it answers, four calls again unless the reading was limited itself | `reading…` | `a_first_page_lost_to_the_network_after_the_kept_wait_still_goes_back_to_four_calls` |
   | The clock set back during a limit | the time left is cut to the wait kept with it | `waiting…` | `a_clock_set_back_cannot_stretch_the_kept_wait` |
+  | The next reading after that wait answered (#218) | four calls at once: the page sent after the wait cleared the kept limit | `reading…` | `a_page_that_answers_after_a_wait_clears_the_kept_limit_set_by_a_clock_set_back` |
+  | A newer limit met while that page waited (the writer's catch-up search shares the limit) | the newer limit is kept; the next reading waits what is left of it | `waiting…` | `a_page_answering_after_its_wait_keeps_a_newer_limit_met_meanwhile` |
   | A newer reading already asked for when it starts during a limit | no report, `News::Abandoned`, as before | unchanged | `a_reading_skipped_during_a_limit_reports_nothing` |
-  | The limit over, its step kept | four calls at once; a new limit waits the ladder's next step, not 1 minute again | `reading…`, then `waiting…` | `a_limit_after_an_earlier_one_ran_out_waits_the_next_step` |
-  | A call succeeds after a wait | the page sent after the wait, or any page while no limit runs, puts the kept step back to the start for the next reading only; a further limit in the same reading climbs from the reading's own step, so the ladder never restarts within a reading | `reading…` | `a_call_that_succeeds_resets_the_step_for_the_next_reading` |
+  | The limit over at most 5 minutes (the largest step) ago, its step kept | four calls at once; a new limit waits the ladder's next step, not 1 minute again | `reading…`, then `waiting…` | `a_limit_after_an_earlier_one_ran_out_waits_the_next_step` |
+  | The limit over more than 5 minutes ago (#218) | four calls at once; the reading's step starts from 0, so a new limit waits 1 minute | `reading…`, then `waiting…` | `a_limit_that_ended_longer_ago_than_the_largest_wait_starts_the_next_at_one_minute` |
+  | A call succeeds after a wait | the page sent after the wait, or any page while no limit runs, puts the kept step back to the start for the next reading only, and the page sent after the wait clears the kept limit too (#218); a further limit in the same reading climbs from the reading's own step, so the ladder never restarts within a reading | `reading…` | `a_call_that_succeeds_resets_the_step_for_the_next_reading` |
   | Pages in flight when another page hit the limit answer | counted; the kept step stays | `waiting…` | `pages_in_flight_when_the_limit_hit_keep_the_step` |
   | A reading dropped by a newer one mid-wait | the limit is kept; the newer reading waits what is left | the newer reading's `waiting…` | `a_reading_dropped_mid_wait_leaves_the_rest_of_the_wait_to_the_next` |
   | A fifth limit in one reading | the reading fails and keeps the limit for the ladder's next step, so `r` waits before it calls | `could not read: …`, then `waiting…` on `r` | `a_reading_that_gives_up_keeps_the_limit_for_the_next` |
@@ -242,7 +245,11 @@ from their fragment.
   | add | another add before any end | `removed otherwise` | `an_add_followed_by_another_add_before_any_end_is_removed_otherwise` |
   | add | no end after it yet, the pull request open | `still queued` | `each_add_lands_in_the_row_of_what_ended_it` |
   | add | no end after it, the pull request closed or merged | `removed otherwise` | `a_closed_pull_request_whose_add_has_no_end_was_removed_otherwise` |
-  | add | a push after it, then a merge | `removed otherwise`, the merge skipped the queue | `a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue` |
+  | add | a force-push after it, then a merge | `removed otherwise`, the merge skipped the queue | `a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue` |
+  | add | a commit dated inside the stay, then a kick (#218: a commit ends a stay unless the next queue event after it is a removal) | `kicked` | `a_commit_made_in_the_queue_and_pushed_after_the_kick_leaves_the_kick_counted`, `commits_made_in_the_queue_before_a_kick_leave_the_stay_kicked` |
+  | add | a commit and no queue event after it | `removed otherwise` | `a_commit_with_no_queue_event_after_it_ends_its_stay_as_removed_otherwise` |
+  | add | a commit, then a merge with no removal or add between | `removed otherwise`, the merge skipped the queue | `a_commit_in_the_queue_then_a_direct_merge_ends_the_stay_and_skips_the_queue` |
+  | add | a commit inside the stay, kicked, added again, merged | `kicked`, not merged unchanged | `a_commit_made_in_a_kicked_stay_makes_the_later_merge_a_changed_one` |
   | add | kicked, then a merge with no add between | `kicked`, not merged unchanged, the merge skipped the queue | `a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged` |
   | add in the span | its end after the span ends | the end's row | `an_add_in_the_span_is_judged_by_what_ended_it_after_the_span` |
   | add before the span | a `merged` removal and a merge inside it | in no row | `a_merge_whose_add_came_before_the_span_is_in_no_row` |

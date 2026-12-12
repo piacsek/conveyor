@@ -5,8 +5,8 @@ use std::time::Duration;
 use conveyor::sources::failure::{Failure, FailureKind};
 
 use crate::health_fake::{
-    HOLD, Kept, NETWORK_DOWN, RATE_LIMITED, Searches, eight_windows, fetch_after, fetch_kept,
-    midnight, page, total, until_set, waiting,
+    HOLD, Kept, NETWORK_DOWN, NOW, RATE_LIMITED, Searches, at, eight_windows, fetch_after,
+    fetch_kept, midnight, page, total, until_set, waiting,
 };
 
 #[test]
@@ -42,7 +42,7 @@ fn a_reading_started_during_a_limit_waits_out_what_is_left_before_its_first_call
 fn a_limit_after_an_earlier_one_ran_out_waits_the_next_step() {
     let kept = Kept::new();
     dropped_when_limited(&kept);
-    kept.pass(Duration::from_secs(600));
+    kept.pass(Duration::from_secs(300));
     let gh = Searches::new(once_limited());
 
     let fetched = fetch_after(&gh, &kept, &|| true);
@@ -56,7 +56,7 @@ fn a_call_that_succeeds_resets_the_step_for_the_next_reading() {
     let kept = Kept::new();
     let first = Searches::new(once_limited());
     fetch_after(&first, &kept, &|| true);
-    kept.pass(Duration::from_secs(600));
+    kept.pass(Duration::from_secs(60));
     let gh = Searches::new(once_limited());
 
     let fetched = fetch_after(&gh, &kept, &|| true);
@@ -133,6 +133,61 @@ fn a_clock_set_back_cannot_stretch_the_kept_wait() {
 }
 
 #[test]
+fn a_page_that_answers_after_a_wait_clears_the_kept_limit_set_by_a_clock_set_back() {
+    let kept = Kept::new();
+    dropped_when_limited(&kept);
+    kept.rewind(Duration::from_secs(3600));
+    let first = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    fetch_after(&first, &kept, &|| true);
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+
+    let fetched = fetch_after(&gh, &kept, &|| true);
+
+    assert_eq!(fetched.result.unwrap().unwrap().len(), 1);
+    assert!(fetched.waits.is_empty());
+}
+
+#[test]
+fn a_page_answering_after_its_wait_keeps_a_newer_limit_met_meanwhile() {
+    let kept = Kept::new();
+    dropped_when_limited(&kept);
+    let met = AtomicBool::new(false);
+    let gh = Searches::new(|_, _| Ok(page(1, None, &[1])));
+    fetch_kept(
+        &gh,
+        &kept,
+        midnight(),
+        None,
+        &|| true,
+        &|_| {
+            if kept.now() >= at(NOW + 60) && !met.swap(true, Ordering::SeqCst) {
+                dropped_when_limited(&kept);
+            }
+        },
+        &|_| {},
+    );
+    let next = Searches::new(|_, _| Ok(page(1, None, &[1])));
+
+    let fetched = fetch_after(&next, &kept, &|| true);
+
+    assert_eq!(total(&fetched.waits), Duration::from_secs(119));
+}
+
+#[test]
+fn a_limit_that_ended_longer_ago_than_the_largest_wait_starts_the_next_at_one_minute() {
+    let kept = Kept::new();
+    let first = Searches::new(|_, _| Err(limited()));
+    fetch_after(&first, &kept, &|| true);
+    kept.pass(Duration::from_secs(3600));
+    let gh = Searches::new(once_limited());
+
+    let fetched = fetch_after(&gh, &kept, &|| true);
+
+    assert_eq!(fetched.result.unwrap().unwrap().len(), 1);
+    assert_eq!(total(&fetched.waits), Duration::from_secs(60));
+}
+
+#[test]
 fn a_reading_skipped_during_a_limit_reports_nothing() {
     let kept = Kept::new();
     dropped_when_limited(&kept);
@@ -175,7 +230,7 @@ fn pages_in_flight_when_the_limit_hit_keep_the_step() {
             }
         },
     );
-    kept.pass(Duration::from_secs(600));
+    kept.pass(Duration::from_secs(300));
     let gh = Searches::new(once_limited());
 
     let next = fetch_after(&gh, &kept, &|| true);
