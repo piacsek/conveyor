@@ -88,6 +88,12 @@ still report one as must when it shows new impact.
 - **A watch does not wait out requirements GitHub hides behind `BEHIND`**: on a merge-queue base
   it enqueues a `BEHIND` pull request whose review is `APPROVED` or empty and, when GitHub refuses, ends naming GitHub's
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
+- **A watch that updated a behind branch adopts the next new head it sees**, even one someone
+  else pushed in that window, since telling them apart needs the head's parents
+  (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #216).
+- **A watch's branch update is not pinned to a head**: `gh pr update-branch` takes none, so a
+  commit pushed in the seconds between the watch's decision and its update is merged with the
+  base, and the watch then follows that head (`plans/unphased.md`, #216).
 - **Merge queue health trusts the months it kept on disk**: a pull request deleted, or a
   repository transferred, after its month was written still counts there until `R`; a month
   written 7 days after it ended keeps an open pull request's unended add or unfollowed kick as
