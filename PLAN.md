@@ -89,18 +89,21 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 82 | [merge queue health over this quarter, this year and last year (#160)](plans/phase-82-longer-health.md) | v0.44.0 |
 | 83 | [watch a pull request: conveyor reruns its flaky checks until they pass (#164)](plans/phase-83-watch.md) | v0.45.0 |
 | 84 | [merge queue health reads its windows four at a time (#162)](plans/phase-84-health-parallel.md) | v0.46.1 |
+| 85 | no phase: swept by phase 95, which read 83 to 99 | none |
 | 86 | [a watched pull request merges itself once its checks pass (#165)](plans/phase-86-watch-merge.md) | v0.46.0 |
 | 87 | [a loading screen while k9s starts (#175)](plans/phase-87-k9s-splash.md) | v0.47.1 |
 | 88 | [sync an environment that is behind main from the Deployed column (#174)](plans/phase-88-argocd-sync.md) | v0.47.0 |
 | 89 | [merge queue health totals as a tree, with an Insights section for flaky kicks (#168)](plans/phase-89-health-insights.md) | v0.48.1 |
+| 90 | no phase: swept by phase 95, which read 83 to 99 | none |
 | 91 | [how long each environment has been behind, and how far production trails staging (#176)](plans/phase-91-gap-to-staging.md) | v0.48.0 |
 | 92 | [a Deployed card says when its environment is rolling out (#182)](plans/phase-92-rollout-progress.md) | v0.50.0 |
 | 93 | [copy the changes an environment is missing, ready to paste in Slack (#183)](plans/phase-93-copy-missing.md) | v0.49.0 |
 | 94 | [merge queue health remembers months that have ended (#207)](plans/phase-94-health-cache.md) | v0.51.0 |
+| 95 | [the sweep of phases 83 to 99 (#219)](plans/phase-95-sweep.md) | none |
 | 96 | [the merge queue health chart says what its bars count, and switches to a rate (#158)](plans/phase-96-health-chart-rate.md) | v0.52.0 |
 | 97 | [the help is a centred box of grouped keys that explains the card glyphs (#222)](plans/phase-97-grouped-help.md) | v0.53.0 |
 | 98 | [one key quiets the screen down to titles and failures (#230)](plans/phase-98-zen.md) | v0.54.0 |
-| 99 | [watching a pull request no longer ends early, waits forever or misreports (#198)](plans/phase-99-watch-gaps.md) | |
+| 99 | [watching a pull request no longer ends early, waits forever or misreports (#198)](plans/phase-99-watch-gaps.md) | v0.54.3 |
 
 ## Backlog (discussed at the sweeps and retros)
 
