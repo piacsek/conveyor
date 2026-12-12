@@ -133,7 +133,7 @@ fn a_sha_github_does_not_know_is_not_compared_again() {
     h.run(vec![
         builds(main_builds()),
         deployed(vec![deployment("prod", 7, None)]),
-        compared(7, 26, Err("gh: Not Found (HTTP 404)")),
+        compared(7, 26, Err("GitHub does not know commit 00000000")),
         deployed(vec![deployment("prod", 7, None)]),
     ])
     .unwrap();

@@ -82,33 +82,41 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `○` for a sha whose distance is unknown (below), and `✗` on error. `behind_main` is the sha's
   index in the deploy repository's Main builds tab (0 = `at <branch>`, the branch that tab
   read), so it needs that column loaded.
-  **A sha older than the loaded builds is compared** (#221): `gh api
-  repos/{r}/compare/<sha>...<oldest loaded build's sha>?per_page=1` (`fetch::fetch_compare`,
-  the `compare` worker); `↓N` is that build's index plus `ahead_by`, so it continues the
-  list's count (GitHub counts commits, the list counts runs: one run can cover several
-  commits, so only the part past the list is in commits), and the first commit's committer
-  date is the age. The answer is kept per Main builds tab and sha (two `[[repo]]` of one name on
-  two branches are two tabs) with the head it was read under, and
+  **A sha older than the loaded builds is compared** (#221, #229): `queries/history.graphql`
+  walks the oldest loaded build's history 100 commits a page (`fetch::fetch_compare`, the
+  `compare` worker, `model::history::FirstParents`), following first parents only, so a
+  merge-commit or rebase-merge repository counts its merges, not every branch commit. The REST
+  compare it replaces made GitHub build the file diff, megabytes for an old build. `↓N` is that
+  build's index plus the first-parent commits down to the sha, so it continues the list's count
+  (the list counts runs, one per push to main), and the committer date of the oldest of them
+  is the age. The walk stops at the sha, at a first-parent commit older than the sha (off the
+  branch, e.g. a preview, or newer than that build), at the end of the history, or after 10
+  pages (1 point each), where it answers `TooFar`; the query is written `repository(name:` so
+  the e2e shim's queue route misses it. The answer is kept per Main builds tab and sha (two
+  `[[repo]]` of one name on two branches are two tabs) with the head it was read under, and
   `↓N` is that head's index plus the count then, so a new build adds one without a call; it is
   asked again only when the build it was compared with leaves the list, and the old answer
   shows until the new one lands; an answer that lands after that build left is asked again at
-  once. One compare is in flight at a time, so a rate limit stops the rest. A row in error keeps
-  its answer and is never asked for.
-  `status` `ahead` or `identical` is on the branch. `○` stays for `diverged` (off the branch,
-  e.g. a preview), for `behind` (newer than the oldest loaded build but without a build of its
-  own, so not countable in runs) and for a failed compare. A failed compare is asked again
-  when that Deployed tab next lands, a `404` or `422` (a sha GitHub does not know) never, and a
-  `RateLimited` one pauses every compare for 60 s.
+  once. A `TooFar` or off-branch answer is kept when that build leaves, since such a sha only
+  falls further behind; `r` and `R` drop it. One compare is in flight at a time, so a rate limit stops the rest; an entry in flight
+  survives the prune, so a sha that changes under it waits for it. A row in error keeps its
+  answer and is never asked for. `○` stays for a sha off the first-parent line, `TooFar` and a
+  failed compare. A failed compare is asked again when that Deployed tab next lands, then after
+  1, 2, 4, 8 and 15 minutes while it keeps failing (an answer starts over); a commit or a
+  repository GitHub does not know waits for another oldest loaded build. `r` on Deployed and `R`
+  clear both. A `RateLimited` one reads `gh api rate_limit` (free): with no GraphQL call left it
+  pauses every compare until that reset, but at least 60 s (a local clock ahead of GitHub's would
+  otherwise see a reset already passed), else for 60 s, and the first tick after the pause asks
+  again.
   kubectl may itself start a teleport browser login when the session is expired; `DEADLINE` (below) returns the row to an error instead of hanging, and it kills that
   login with kubectl, so a login cannot be finished through conveyor: log in from a shell.
-  **A timed-out row on a Teleport context says how** (#203): when a fetch has a Deployment call
-  that timed out, `Kube::kubeconfig` runs `kubectl config view -o json` once for that fetch
-  (kubectl merges `KUBECONFIG` the way it does for the call itself), and
-  `model::kubeconfig::teleport_clusters` maps each context whose user's `exec.command` is named
-  `tsh` with args `kube credentials … --kube-cluster=<name>` (or `--kube-cluster <name>`) to
-  `<name>`, and an empty `context` to the `current-context`'s cluster, as kubectl does; the row's
-  `teleport_cluster` then draws `logged out? tsh kube login <name>`. Any other failure, exec
-  or unreadable kubeconfig reads as before, and a fetch with no timeout makes no extra call.
+  **A logged-out row on a Teleport context says how** (#203, #229): when a fetch has a
+  Deployment call that timed out or failed naming `Active profile expired` or `executable tsh
+  failed` (an expired `tsh` session often fails at once instead of hanging), `Kube::kubeconfig`
+  runs `kubectl config view -o json` once for that fetch (kubectl merges `KUBECONFIG` the way it
+  does for the call itself), and the row's `teleport_cluster`, read as `src/model/AGENTS.md`
+  says, draws `logged out? tsh kube login <name>`. Any other failure, or an exec or kubeconfig
+  that names no cluster, reads as before, and a fetch with neither makes no extra call.
   **The request timeout is not a limit on the call, so the process has one.**
   `--request-timeout=10s` bounds one HTTP request, and kubectl retries API discovery: against a
   proxy that stopped answering, each call took 40 s (three failed attempts 10 s apart, then the

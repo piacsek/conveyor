@@ -133,11 +133,49 @@ fn a_timed_out_row_with_an_unreadable_kubeconfig_reads_as_today() {
 }
 
 #[test]
-fn another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig() {
+fn an_expired_tsh_session_on_a_tsh_context_says_how_to_log_in_again() {
     let kube = kube(
         vec![(
             "uat",
             Err(io::Error::other("ERROR: Active profile expired.")),
+        )],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
+
+    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(
+        deployed.rows[0].error.as_ref().unwrap().message(),
+        "ERROR: Active profile expired."
+    );
+}
+
+#[test]
+fn a_failed_tsh_exec_plugin_on_a_tsh_context_says_how_to_log_in_again() {
+    let kube = kube(
+        vec![(
+            "uat",
+            Err(io::Error::other(
+                "Unable to connect to the server: getting credentials: exec: executable tsh failed with exit code 1",
+            )),
+        )],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
+
+    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+}
+
+#[test]
+fn another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig() {
+    let kube = kube(
+        vec![(
+            "uat",
+            Err(io::Error::other(
+                "Error from server (NotFound): deployments.apps \"api\" not found",
+            )),
         )],
         Ok(KUBECONFIG),
     );

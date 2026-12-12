@@ -31,31 +31,7 @@ pub enum Comparison {
     },
     Newer,
     OffBranch,
-}
-
-pub fn parse_compare(value: &serde_json::Value) -> Result<Comparison, String> {
-    let status = value
-        .get("status")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("unexpected comparison from GitHub: no status")?;
-    match status {
-        "ahead" | "identical" => Ok(Comparison::Behind {
-            by: value
-                .get("ahead_by")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|by| usize::try_from(by).ok())
-                .ok_or("unexpected comparison from GitHub: no ahead_by")?,
-            since: value
-                .pointer("/commits/0/commit/committer/date")
-                .and_then(serde_json::Value::as_str)
-                .and_then(parse_timestamp),
-        }),
-        "behind" => Ok(Comparison::Newer),
-        "diverged" => Ok(Comparison::OffBranch),
-        other => Err(format!(
-            "unexpected comparison from GitHub: status `{other}`"
-        )),
-    }
+    TooFar,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -110,7 +86,7 @@ impl Rollout {
             || self.updated < self.desired
             || self.replicas > self.updated
             || (self.available < self.updated && !crashing);
-        let held = self.done()
+        let held = self.done(pods)
             || self.paused
             || self.stalled()
             || self
@@ -120,13 +96,22 @@ impl Rollout {
         (behind && !held).then_some((self.updated.min(self.desired), self.desired))
     }
 
-    fn done(&self) -> bool {
-        self.observed_generation >= self.generation
-            && self.replicas == self.updated
-            && self.available > 0
-            && self.conditions.iter().any(|condition| {
-                condition.kind == "Progressing" && condition.reason == "NewReplicaSetAvailable"
-            })
+    fn done(&self, pods: &[Pod]) -> bool {
+        let Some(finished) = self.conditions.iter().find(|condition| {
+            condition.kind == "Progressing" && condition.reason == "NewReplicaSetAvailable"
+        }) else {
+            return false;
+        };
+        let owners: Vec<&str> = pods
+            .iter()
+            .filter(|pod| live(pod))
+            .filter_map(|pod| pod.owner.as_deref())
+            .collect();
+        let current = match replica_set_named(&finished.message) {
+            Some(name) if !owners.is_empty() => owners.contains(&name),
+            _ => self.available > 0,
+        };
+        self.observed_generation >= self.generation && self.replicas == self.updated && current
     }
 
     fn stalled(&self) -> bool {
@@ -142,6 +127,12 @@ impl Rollout {
             .iter()
             .any(|condition| condition.kind == kind && condition.status == status)
     }
+}
+
+fn replica_set_named(message: &str) -> Option<&str> {
+    let (_, rest) = message.split_once("ReplicaSet \"")?;
+    let (name, _) = rest.split_once('"')?;
+    Some(name)
 }
 
 pub fn parse_deployment(json: &str) -> Result<Rollout, String> {
@@ -226,6 +217,7 @@ pub struct Pod {
     pub stuck: Option<String>,
     pub last_exit: Option<LastExit>,
     pub terminating: bool,
+    pub owner: Option<String>,
 }
 
 impl Pod {
@@ -353,6 +345,13 @@ fn parse_pod(pod: &serde_json::Value) -> Pod {
             })
         }),
         terminating: pod.pointer("/metadata/deletionTimestamp").is_some(),
+        owner: pod
+            .pointer("/metadata/ownerReferences")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .find(|owner| text(owner, "kind") == "ReplicaSet")
+            .map(|owner| text(owner, "name")),
     }
 }
 

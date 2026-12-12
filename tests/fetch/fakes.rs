@@ -16,6 +16,7 @@ pub struct FakeGithub {
     pub rest_response: io::Result<serde_json::Value>,
     pub rest_routes: Vec<(String, serde_json::Value)>,
     pub graphql_routes: Vec<(String, serde_json::Value)>,
+    pub graphql_pages: RefCell<std::collections::VecDeque<Result<serde_json::Value, Failure>>>,
     pub cwd_repo: io::Result<String>,
     pub log_response: io::Result<String>,
     pub rerun_failures: Vec<(u64, String)>,
@@ -29,6 +30,7 @@ impl FakeGithub {
             rest_response: Ok(serde_json::json!({"workflow_runs": []})),
             rest_routes: Vec::new(),
             graphql_routes: Vec::new(),
+            graphql_pages: RefCell::default(),
             cwd_repo: Ok("acme/from-cwd".to_string()),
             log_response: Ok(String::new()),
             rerun_failures: Vec::new(),
@@ -48,6 +50,9 @@ impl Github for FakeGithub {
                 .map(|(k, v)| (k.to_string(), v.clone()))
                 .collect(),
         ));
+        if let Some(page) = self.graphql_pages.borrow_mut().pop_front() {
+            return page;
+        }
         if let Some((_, value)) = self
             .graphql_routes
             .iter()

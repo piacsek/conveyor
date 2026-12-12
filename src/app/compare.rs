@@ -1,11 +1,14 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::model::deployed::Comparison;
+use crate::model::history::UNKNOWN_COMMIT;
 use crate::sources::failure::{Failure, FailureKind};
 
 use super::{App, Request};
 
 const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(60);
+const BACKOFF_SECS: [u64; 6] = [0, 60, 120, 240, 480, 900];
+const UNKNOWN: [&str; 2] = [UNKNOWN_COMMIT, "Could not resolve to a Repository"];
 
 pub type CompareKey = (usize, String);
 
@@ -22,6 +25,7 @@ pub struct Compared {
     pub(in crate::app) answer: Option<Answered>,
     asking: Option<CompareAsk>,
     failed: Option<Retry>,
+    failures: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,10 +35,16 @@ pub struct Answered {
     pub(in crate::app) comparison: Comparison,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+impl Answered {
+    fn settled(&self) -> bool {
+        matches!(self.comparison, Comparison::TooFar | Comparison::OffBranch)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Retry {
-    NextRefresh,
-    Never,
+    Refresh { not_before: SystemTime },
+    Never { oldest: String },
 }
 
 impl App {
@@ -42,8 +52,9 @@ impl App {
         let needs: Vec<(CompareKey, Option<CompareAsk>)> = (0..self.deployed.tabs().len())
             .flat_map(|tab| self.compare_needs(tab))
             .collect();
-        self.compares
-            .retain(|key, _| needs.iter().any(|(needed, _)| needed == key));
+        self.compares.retain(|key, compared| {
+            compared.asking.is_some() || needs.iter().any(|(needed, _)| needed == key)
+        });
         if self
             .compares_paused_until
             .is_some_and(|until| self.now < until)
@@ -57,7 +68,13 @@ impl App {
         for (key, ask) in needs {
             let Some(ask) = ask else { continue };
             let compared = self.compares.entry(key).or_default();
-            if compared.failed.is_none() {
+            let due = match &compared.failed {
+                None => true,
+                Some(Retry::Never { oldest }) => *oldest != ask.oldest,
+                Some(Retry::Refresh { .. }) => false,
+            };
+            if due {
+                compared.failed = None;
                 compared.asking = Some(ask.clone());
                 self.outbox.push(Request::Compare(ask));
                 return;
@@ -66,12 +83,34 @@ impl App {
     }
 
     pub(super) fn forget_failed_compares(&mut self, tab: usize) {
+        let now = self.now;
         for (key, _) in self.compare_needs(tab) {
             if let Some(compared) = self.compares.get_mut(&key)
-                && compared.failed == Some(Retry::NextRefresh)
+                && matches!(compared.failed, Some(Retry::Refresh { not_before }) if now >= not_before)
             {
                 compared.failed = None;
             }
+        }
+    }
+
+    pub(super) fn retry_compares(&mut self) {
+        for compared in self.compares.values_mut() {
+            compared.failed = None;
+            compared.failures = 0;
+            if compared.answer.as_ref().is_some_and(Answered::settled) {
+                compared.answer = None;
+            }
+        }
+        self.ask_compares();
+    }
+
+    pub(super) fn resume_compares(&mut self) {
+        if self
+            .compares_paused_until
+            .is_some_and(|until| self.now >= until)
+        {
+            self.compares_paused_until = None;
+            self.ask_compares();
         }
     }
 
@@ -92,6 +131,7 @@ impl App {
         compared.asking = None;
         match result {
             Ok(comparison) => {
+                compared.failures = 0;
                 if let Some((anchor, offset)) = anchored {
                     compared.answer = Some(Answered {
                         anchor,
@@ -106,18 +146,20 @@ impl App {
                     });
                 }
             }
-            Err(failure) => {
-                let unknown = ["HTTP 404", "HTTP 422"]
-                    .iter()
-                    .any(|status| failure.message().contains(status));
-                compared.failed = Some(if unknown {
-                    Retry::Never
-                } else {
-                    Retry::NextRefresh
+            Err(failure) if failure.kind() == FailureKind::RateLimited => {
+                let floor = self.now + RATE_LIMIT_PAUSE;
+                self.compares_paused_until =
+                    Some(failure.resets_at().map_or(floor, |reset| reset.max(floor)));
+            }
+            Err(failure) if UNKNOWN.iter().any(|said| failure.message().contains(said)) => {
+                compared.failed = Some(Retry::Never { oldest: ask.oldest });
+            }
+            Err(_) => {
+                let wait = BACKOFF_SECS[compared.failures.min(BACKOFF_SECS.len() - 1)];
+                compared.failures += 1;
+                compared.failed = Some(Retry::Refresh {
+                    not_before: self.now + Duration::from_secs(wait),
                 });
-                if failure.kind() == FailureKind::RateLimited {
-                    self.compares_paused_until = Some(self.now + RATE_LIMIT_PAUSE);
-                }
             }
         }
     }
@@ -136,7 +178,9 @@ impl App {
                     .compares
                     .get(&key)
                     .and_then(|compared| compared.answer.as_ref())
-                    .is_none_or(|answer| context.position(&answer.oldest).is_none());
+                    .is_none_or(|answer| {
+                        !answer.settled() && context.position(&answer.oldest).is_none()
+                    });
                 let ask = (row.error.is_none() && stale)
                     .then(|| {
                         Some(CompareAsk {
