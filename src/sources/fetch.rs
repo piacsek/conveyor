@@ -461,8 +461,13 @@ impl BuildsSource {
     }
 }
 
-fn timed_out(failure: &Failure) -> bool {
+const LOGGED_OUT: [&str; 2] = ["Active profile expired", "executable tsh failed"];
+
+fn logged_out(failure: &Failure) -> bool {
     failure.kind() == crate::sources::failure::FailureKind::TimedOut
+        || LOGGED_OUT
+            .iter()
+            .any(|said| failure.message().contains(said))
 }
 
 fn teleport_clusters(
@@ -471,7 +476,7 @@ fn teleport_clusters(
 ) -> std::collections::HashMap<String, String> {
     if !read
         .iter()
-        .any(|read| read.rollout.as_ref().is_err_and(timed_out))
+        .any(|read| read.rollout.as_ref().is_err_and(logged_out))
     {
         return std::collections::HashMap::new();
     }
@@ -528,7 +533,7 @@ impl DeploySource {
             .zip(read)
             .map(|(env, read)| {
                 let mut row = self.row(gh, env, read, now);
-                if row.error.as_ref().is_some_and(timed_out) {
+                if row.error.as_ref().is_some_and(logged_out) {
                     row.teleport_cluster = clusters.get(&env.context).cloned();
                 }
                 row

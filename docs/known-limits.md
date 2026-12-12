@@ -76,10 +76,11 @@ still report one as must when it shows new impact.
   purpose (`plans/phase-92-rollout-progress.md`). A rollout of a broken image reads
   `rolling out 1/2` while its first new pod crash-loops, until `progressDeadlineSeconds` passes
   and it reads stalled (#188).
-- **A done reason can be wrong in both directions**: a steady Deployment with every pod unready
-  reads `rolling out D/D` beside its red health, and a rollback or a scale-up from zero can be
-  misread while Kubernetes keeps a stale `NewReplicaSetAvailable` (#192), since conveyor trusts
-  that reason only with the counts it can read (the #188 entry of `plans/unphased.md`).
+- **A done reason can be wrong in both directions**: with its pods not read, a steady
+  Deployment with every pod unready reads `rolling out D/D` beside its red health; a scale-up
+  from zero reads `rolling out 0/D` until its first pod is listed; and after a Recreate rollback
+  Kubernetes keeps a `NewReplicaSetAvailable` naming the ReplicaSet it left, so an unready pod
+  reads `rolling out` until the next rollout (the #188 entry of `plans/unphased.md`).
 - **On a terminal that does not answer the cursor query, keys typed while k9s starts land on the
   shell screen**: they are echoed there and stay in its scrollback, since conveyor leaves the
   alternate screen before k9s so that k9s's switch saves the shell's cursor (`src/app/AGENTS.md`,

@@ -611,6 +611,24 @@ fn a_steady_crash_loop_whose_pods_were_read_is_not_rolling_out() {
     assert_eq!(rollout.rolling_out(&pods), None);
 }
 
+#[test]
+fn a_recreate_rollback_with_one_pod_available_is_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-recreate-rollback.json")).unwrap();
+    let pods = parse_pods(include_str!("fixtures/pods-recreate-rollback.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&pods), Some((4, 4)));
+}
+
+#[test]
+fn a_scale_up_from_zero_is_not_rolling_out() {
+    let rollout =
+        parse_deployment(include_str!("fixtures/deployment-scale-from-zero.json")).unwrap();
+    let pods = parse_pods(include_str!("fixtures/pods-scale-from-zero.json")).unwrap();
+
+    assert_eq!(rollout.rolling_out(&pods), None);
+}
+
 fn in_flight(json: &str) -> Rollout {
     let mut rollout = parse_deployment(json).unwrap();
     for condition in &mut rollout.conditions {
