@@ -35,13 +35,15 @@ pub struct Watch {
     ask_at: SystemTime,
     seen: Option<Event>,
     answering: Option<Event>,
-    landed: bool,
+    landed: u8,
     wrote: bool,
     behind: bool,
     left: bool,
     merged: bool,
     failed_reads: u8,
 }
+
+const STALE_REFRESHES: u8 = 2;
 
 enum Verdict {
     Wait,
@@ -53,6 +55,7 @@ enum Verdict {
         behind: bool,
     },
     End(String, bool),
+    Landing,
     Merged,
     Left,
 }
@@ -168,7 +171,8 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
-        None if !ready || (pr.auto_merge && !queue) || watch.landed => Verdict::Wait,
+        None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
+        None if watch.landed > 0 => Verdict::Landing,
         None => write(watch.wrote),
     }
 }
@@ -230,7 +234,7 @@ impl App {
             ask_at: self.now + self.refresh_interval(),
             seen,
             answering: None,
-            landed: false,
+            landed: 0,
             wrote: false,
             behind: false,
             left: false,
@@ -309,6 +313,11 @@ impl App {
             }
             match verdict {
                 Verdict::Wait => {}
+                Verdict::Landing => self
+                    .watches
+                    .iter_mut()
+                    .filter(|watch| watch.target.key() == key)
+                    .for_each(|watch| watch.landed -= 1),
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
                 Verdict::Merge {
                     node_id,
@@ -369,7 +378,7 @@ impl App {
         watch.wrote = true;
         watch.behind = behind;
         watch.answering = answering;
-        watch.landed = false;
+        watch.landed = 0;
         let (kind, request) = if queue {
             let change = StatusChange::Enqueue {
                 node_id,
@@ -592,7 +601,7 @@ impl App {
                 .find(|watch| watch.target.key() == key)
         {
             watch.seen = watch.answering.take();
-            watch.landed = true;
+            watch.landed = STALE_REFRESHES;
         }
         if let Some(notice) = harmless {
             self.clear_failure(Stage::Prs, key);

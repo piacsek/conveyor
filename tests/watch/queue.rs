@@ -567,6 +567,30 @@ fn a_refresh_not_showing_a_landed_enqueue_yet_waits() {
 }
 
 #[test]
+fn a_landed_enqueue_still_not_shown_after_two_refreshes_is_sent_again() {
+    let mut not_yet = queued();
+    not_yet.queue_position = None;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![
+        prs(vec![not_yet.clone()]),
+        status_answer(enqueue(), Ok(())),
+        fetching(Stage::Prs),
+        prs(vec![not_yet.clone()]),
+        fetching(Stage::Prs),
+        prs(vec![not_yet.clone()]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+
+    h.run(vec![fetching(Stage::Prs), prs(vec![not_yet])])
+        .unwrap();
+
+    assert_eq!(statuses(&h).len(), 2);
+}
+
+#[test]
 fn a_new_kick_after_a_landed_re_add_is_added_back() {
     let mut h = tall();
     watched(&mut h, queued());

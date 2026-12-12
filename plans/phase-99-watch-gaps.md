@@ -55,11 +55,15 @@ Decided by the builder (the smallest option each time):
   dropped; a `GraphQL: ` prefix is kept, since gh's `api` command never writes it.
 - An identifier is letters, digits, `_` and `.` (a GraphQL path such as `enqueuePullRequest` or
   `repository.pullRequest`), followed by the end of the line or a `,`.
-- After an enqueue that landed (or was refused as already queued), a refresh with no new queue
-  event waits instead of resending: the same stale refresh resent the first enqueue too. A
-  resend after a timeout still happens, since a timed-out write did not land.
-- `WAITING` and `REQUESTED` are the approval states, as the issue names them. A check run in one
-  of them carries `Check::awaiting_approval`; a run whose suite has no conclusion and whose
+- After an enqueue that landed (or was refused as already queued), up to two refreshes with no
+  new queue event wait instead of resending: the same stale refresh resent the first enqueue
+  too. The third resends, spending a retry, so an entry that never shows up, or leaves without a
+  removal event, cannot hold the watch forever (review round 1). Two, not one: the first
+  refresh after the answer is often still stale, the `FOLLOW_UP` one after it usually not. A
+  resend after a timeout still happens at once, since a timed-out write did not land.
+- `WAITING` is the approval state. The issue named `REQUESTED` too, but review round 1 found it
+  is a check run about to start (a matrix leg or a dependent job being created), so it still
+  reads as running. A `WAITING` check run carries `Check::awaiting_approval`; a run whose suite has no conclusion and whose
   unfinished check runs all await an approval carries `Check::run_awaits_approval` on each of
   its checks.
 - A failed check whose run awaits an approval cannot be rerun (GitHub reruns only a finished
@@ -82,6 +86,7 @@ changes. Tests in `tests/watch/` unless named.
 | `CLEAN` on a merge-queue base, enqueue refused | generic line (unchanged) | the same | `refused.rs`: `a_refused_enqueue_of_a_clean_pull_request_keeps_the_generic_line` |
 | Kicked, re-added, the re-add answered OK, a refresh still shows the old kick | re-adds again, spends a retry each time | waits; `seen` is the kick | `queue.rs`: `a_refresh_still_showing_the_kick_after_the_re_add_landed_waits` |
 | Enqueued, answered OK, a refresh shows it neither queued nor with a new event | re-sends, spends a retry | waits | `queue.rs`: `a_refresh_not_showing_a_landed_enqueue_yet_waits` |
+| The same on a third refresh in a row | re-sends | re-sends, spends a retry | `queue.rs`: `a_landed_enqueue_still_not_shown_after_two_refreshes_is_sent_again` |
 | Kicked, re-add timed out, the refresh shows the same kick | re-adds, spends a retry (unchanged) | the same | `queue.rs` (unchanged) |
 | Kicked again after a landed re-add (a new event) | re-adds | the same | `queue.rs`: `a_new_kick_after_a_landed_re_add_is_added_back` |
 | A failed check in a finished run, another run's job awaits an approval | waits forever | reruns the failed run | `approval.rs`: `a_failed_run_beside_a_job_awaiting_an_approval_is_rerun` |
@@ -89,7 +94,8 @@ changes. Tests in `tests/watch/` unless named.
 | The same, another failed run can be rerun | waits forever | reruns that run | `approval.rs`: `a_held_run_leaves_another_failed_run_to_be_rerun` |
 | A failed check whose run still has a job running beside the waiting one | waits | waits (unchanged) | `approval.rs`: `a_failed_run_with_a_job_still_running_beside_the_approval_waits` |
 | No failure, a check awaits an approval | waits | waits (unchanged) | `approval.rs`: `a_green_pull_request_with_a_job_awaiting_an_approval_waits` |
-| `WAITING`, `REQUESTED` check run | pending | pending, awaiting an approval; its held run carries it | `parse_prs.rs`: `a_waiting_check_run_awaits_an_approval`, `a_requested_check_run_awaits_an_approval`, `a_run_held_open_only_by_a_waiting_job_awaits_an_approval`, `a_run_with_a_job_still_running_does_not_await_an_approval` |
+| `WAITING` check run | pending | pending, awaiting an approval; its held run carries it | `parse_prs.rs`: `a_waiting_check_run_awaits_an_approval`, `a_run_held_open_only_by_a_waiting_job_awaits_an_approval`, `a_run_with_a_job_still_running_does_not_await_an_approval` |
+| `REQUESTED` check run (about to start) | pending | pending, running; its run is not held | `parse_prs.rs`: `a_requested_check_run_does_not_await_an_approval`, `a_run_with_a_requested_job_beside_a_failure_does_not_await_an_approval` |
 | Merge or enqueue refused as already merged, watch on a hidden tab | lands the active tab only | lands the active tab and the watch's tab | `tabs.rs`: `an_already_merged_answer_on_a_hidden_tab_holds_u_back_there` |
 | Refusal whose words hold ` (text)` that is not a path | the group is dropped | kept, so `already … queue` inside it reads as queued | `refused.rs`: `a_refusal_naming_the_queue_in_parentheses_reads_as_already_queued` |
 | Refusal with an unclosed ` (` | the rest is dropped | kept | `refused.rs`: `an_unclosed_parenthesis_keeps_the_rest_of_the_refusal` |
@@ -112,8 +118,10 @@ mark.
   suffix) only for `FailureKind::Other`; any other kind and every `CLEAN` refusal keep the
   generic line.
 - `Watch::answering` holds the queue event a merge or enqueue was sent for; an enqueue that
-  lands, or is refused as already queued, moves `seen` to it and sets `Watch::landed`, and
-  `settle` then waits on a refresh with no news instead of resending.
+  lands, or is refused as already queued, moves `seen` to it and sets `Watch::landed` to
+  `STALE_REFRESHES` (2); `settle` answers `Verdict::Landing` on a refresh with no news, which
+  counts one down, and resends once none is left.
+- Only `WAITING` awaits an approval (`awaits_approval`); `REQUESTED` reads as running.
 - The already-merged branch pushes `(key, tab, false)` into `merge_landing` when the watch's tab
   is hidden, as the harmless path does.
 - `without_paths` strips only a ` (<identifier>)` per error and keeps any other parentheses and
@@ -136,4 +144,5 @@ mark.
 
 - `api-shape` the tests and the guide assumed gh's `GraphQL: <msg> (<path>)` error shape for the enqueue, but `gh api graphql` writes `gh: <msg>` per line; captured against this repository and pinned in a fixture → code
 - `api-shape` moving `seen` alone did not stop the stale re-add: a refresh with no news resent the enqueue too, so a landed enqueue now waits for news → code
+- `review-loop` round 1: `REQUESTED` (a check run about to start) was read as an approval wait, and a landed enqueue that never showed waited without a bound; only `WAITING` counts now, and two stale refreshes are the bound → code
 - `test-seam` this repository has no merge queue, so GitHub's answer for enqueueing a merged pull request could not be captured → none

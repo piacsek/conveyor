@@ -269,9 +269,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
   kick (`failed_checks`) is re-added, any other removal ends the watch; conveyor's clock is never
   compared with GitHub's. An enqueue that lands (or is refused as already queued) moves `seen` to
-  the event it answered (`Watch::answering`) and sets `Watch::landed`: until a new queue event,
-  a refresh that does not show it queued yet waits instead of sending again; a timed-out enqueue
-  did not land, so it is sent again. One budget: the first merge or enqueue is free, every later write
+  the event it answered (`Watch::answering`) and sets `Watch::landed` to two: until a new queue
+  event, up to two refreshes that do not show it queued wait instead of sending again
+  (`Verdict::Landing`), and the third resends, so an entry that never shows cannot hold the
+  watch forever; a timed-out enqueue did not land, so it is sent again at once. One budget: the first merge or enqueue is free, every later write
   (rerun, re-add, resend after a timeout) spends a retry of `prs.watch_retries`.
   `Watch::sent` is the write it waits on; `watched_write_landed` hears its answer from
   `receive_merged` and `receive_status`:

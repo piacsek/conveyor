@@ -504,7 +504,7 @@ fn parse_check(node: &serde_json::Value) -> Option<Check> {
 }
 
 fn awaits_approval(status: Option<&str>) -> bool {
-    matches!(status, Some("WAITING" | "REQUESTED"))
+    status == Some("WAITING")
 }
 
 fn held_by_approval(nodes: &[serde_json::Value]) -> Vec<u64> {
