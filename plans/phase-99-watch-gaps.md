@@ -107,4 +107,33 @@ mark.
 
 ## Outcome
 
+- `watched_write_landed` ends a behind pull request's refused enqueue with `it could not be added
+  to the merge queue: <words>` (`github_words`: the first line, without `gh: ` and the ` (<path>)`
+  suffix) only for `FailureKind::Other`; any other kind and every `CLEAN` refusal keep the
+  generic line.
+- `Watch::answering` holds the queue event a merge or enqueue was sent for; an enqueue that
+  lands, or is refused as already queued, moves `seen` to it and sets `Watch::landed`, and
+  `settle` then waits on a refresh with no news instead of resending.
+- The already-merged branch pushes `(key, tab, false)` into `merge_landing` when the watch's tab
+  is hidden, as the harmless path does.
+- `without_paths` strips only a ` (<identifier>)` per error and keeps any other parentheses and
+  an unclosed ` (`.
+- `Check::awaiting_approval` and `Check::run_awaits_approval` come from `newest_checks`
+  (`held_by_approval`); `verdict` counts neither as running and ends with `a failed run waits
+  for an approval` when nothing else can be rerun.
+- Section 4's fixture: this repository has no merge queue, so `enqueuePullRequest` on its merged
+  #234 answers `Merge queues are not enabled for piacsek/conveyor.` and the "Pull request is
+  already merged" wording stays an assumption. The capture showed the real shape of the error
+  instead (`gh: <message>`, one error per line, no suffix), kept as
+  `tests/fixtures/enqueue-refused-no-queue.txt` and read by
+  `refused.rs::the_captured_refusal_reads_without_gh_s_prefix`.
+- Tests: `tests/watch/refused.rs` and `tests/watch/approval.rs` are new; `queue.rs`, `tabs.rs`
+  and `tests/parse_prs.rs` gained tests; `queued`, `left` and `enqueue` moved to
+  `tests/watch/helpers.rs`. Guides: `src/app/AGENTS.md`, `src/model/AGENTS.md`,
+  `docs/known-limits.md` (the `BEHIND` bullet now says `APPROVED` or empty).
+
 ## Hurdles
+
+- `api-shape` the tests and the guide assumed gh's `GraphQL: <msg> (<path>)` error shape for the enqueue, but `gh api graphql` writes `gh: <msg>` per line; captured against this repository and pinned in a fixture → code
+- `api-shape` moving `seen` alone did not stop the stale re-add: a refresh with no news resent the enqueue too, so a landed enqueue now waits for news → code
+- `test-seam` this repository has no merge queue, so GitHub's answer for enqueueing a merged pull request could not be captured → none

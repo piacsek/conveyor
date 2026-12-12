@@ -1,6 +1,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod approval;
 mod behind;
 mod busy;
 mod card;

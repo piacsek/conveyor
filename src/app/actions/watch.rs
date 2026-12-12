@@ -63,6 +63,9 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
     };
     let checks = &pr.checks_detail;
     let has = |conclusion| checks.iter().any(|check| check.conclusion == conclusion);
+    let running = checks
+        .iter()
+        .any(|check| check.conclusion == CheckConclusion::Pending && !check.awaiting_approval);
     match pr.state {
         PrState::Merged => Verdict::Merged,
         PrState::Closed => Verdict::End("it was closed".to_string(), false),
@@ -83,18 +86,24 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         PrState::Open
             if busy
                 || pr.checks == CheckState::Pending
-                || has(CheckConclusion::Pending)
+                || running
                 || checks.iter().any(|check| {
                     check.conclusion == CheckConclusion::Failure
                         && check.run_id.is_some()
-                        && (!check.run_finished || check.newer_run_running)
+                        && ((!check.run_finished && !check.run_awaits_approval)
+                            || check.newer_run_running)
                 }) =>
         {
             Verdict::Wait
         }
         PrState::Open if pr.checks == CheckState::Failure || has(CheckConclusion::Failure) => {
             let runs = pr.rerunnable_runs();
-            if runs.is_empty() {
+            let held = checks.iter().any(|check| {
+                check.conclusion == CheckConclusion::Failure && check.run_awaits_approval
+            });
+            if runs.is_empty() && held {
+                Verdict::End("a failed run waits for an approval".to_string(), true)
+            } else if runs.is_empty() {
                 Verdict::End("a failing check cannot be rerun".to_string(), true)
             } else if watch.retries >= budget {
                 Verdict::End(out_of_retries(budget), true)

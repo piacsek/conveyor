@@ -7,3 +7,6 @@ kind: fix
 - A watch on a hidden My PRs tab that ends because the pull request is already merged holds `u`
   and `t` back on that tab until it catches up.
 - A merge queue refusal with text in parentheses is no longer misread as queued or not queued.
+- A watched pull request whose failed check sits beside a job waiting for an environment approval
+  gets its failed run rerun, or, when that job holds the failed run itself open, stops being
+  watched with a reason instead of waiting forever.
