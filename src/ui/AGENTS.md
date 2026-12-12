@@ -48,6 +48,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   go further: one field per line rather than a joined-and-truncated `meta()`, the PR title
   before the author, wrapped with `text::wrap` over at most `DEPLOYED_TITLE_LINES` lines. Card
   height varies per row; the list widget handles it.
+- **A PR card names at most two unhappy checks, then `+N`** (#232): `pr_checks` counts every
+  check it does not name, those cut for width included, in the colour of the worst hidden one,
+  and reserves room for `+N` by cutting the first name, since a partitioned suite filled the line.
 - **A Deployed card's marker drops its gap first, then its age, never `↓N`** (#176), except while
   rolling out (#182): the name
   says which environment the card is, so the marker shrinks before it is cut.

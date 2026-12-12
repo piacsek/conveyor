@@ -80,6 +80,25 @@ fn a_failing_check_keeps_its_red_line_in_zen_and_a_pending_one_goes() {
 }
 
 #[test]
+fn a_hidden_failing_check_keeps_its_red_count_in_zen() {
+    let mut h = Harness::new();
+    let mut failing = pr(1, "failing");
+    failing.checks = CheckState::Failure;
+    failing.checks_detail = vec![
+        check("build", CheckConclusion::Pending),
+        check("lint", CheckConclusion::Failure),
+        check("unit", CheckConclusion::Failure),
+        check("e2e", CheckConclusion::Failure),
+    ];
+
+    h.run(vec![prs(vec![failing]), zen()]).unwrap();
+
+    let screen = h.screen();
+    let rows: Vec<&str> = screen.lines().collect();
+    assert_eq!(first_column(rows[2]), "▌   ✗ lint ✗ unit +2");
+}
+
+#[test]
 fn a_main_build_puts_its_title_on_its_first_line_and_keeps_only_a_failed_job_in_zen() {
     let mut h = Harness::new();
 

@@ -19,6 +19,7 @@ use crate::ui::style::{
 
 const DEPLOYED_TITLE_LINES: usize = 2;
 const LOGIN_LINES: usize = 3;
+const NAMED_CHECKS: usize = 2;
 
 pub(crate) fn build_label(build: &Build) -> (String, String) {
     match (&build.pull, build.pr_number) {
@@ -115,22 +116,48 @@ fn pr_checks(pr: &PullRequest, width: usize) -> Vec<Span<'static>> {
     }
     let mut spans = Vec::new();
     let mut room = width.saturating_sub(INDENT);
-    for check in unhappy {
+    let mut named = 0;
+    for check in unhappy.iter().take(NAMED_CHECKS) {
+        let separator = usize::from(named > 0);
+        let count = count_width(unhappy.len() - named - 1);
+        let Some(fit) = room.checked_sub(separator + count) else {
+            break;
+        };
+        let name = if named == 0 {
+            truncate(&check.name, fit.saturating_sub(2))
+        } else {
+            check.name.clone()
+        };
         let (glyph, color) = conclusion_glyph(check.conclusion);
-        let text = format!("{glyph} {}", truncate(&check.name, room.saturating_sub(2)));
-        let separator = usize::from(!spans.is_empty());
+        let text = format!("{glyph} {name}");
         let used = display_width(&text);
-        if separator + used > room {
+        if used > fit {
             break;
         }
         if separator == 1 {
             spans.push(Span::styled(" ", dim()));
-            room -= 1;
         }
         spans.push(Span::styled(text, Style::default().fg(color)));
-        room -= used;
+        room -= separator + used;
+        named += 1;
+    }
+    if let Some(worst) = unhappy.get(named) {
+        if named > 0 {
+            spans.push(Span::styled(" ", dim()));
+        }
+        spans.push(Span::styled(
+            format!("+{}", unhappy.len() - named),
+            Style::default().fg(conclusion_glyph(worst.conclusion).1),
+        ));
     }
     spans
+}
+
+fn count_width(hidden: usize) -> usize {
+    match hidden {
+        0 => 0,
+        hidden => 2 + hidden.to_string().len(),
+    }
 }
 
 pub(crate) fn queue_row(
