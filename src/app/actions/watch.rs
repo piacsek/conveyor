@@ -34,6 +34,8 @@ pub struct Watch {
     quiet_until: Option<SystemTime>,
     ask_at: SystemTime,
     seen: Option<Event>,
+    answering: Option<Event>,
+    landed: bool,
     wrote: bool,
     behind: bool,
     left: bool,
@@ -157,7 +159,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Removed) => Verdict::End("it left the merge queue".to_string(), false),
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
-        None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
+        None if !ready || (pr.auto_merge && !queue) || watch.landed => Verdict::Wait,
         None => write(watch.wrote),
     }
 }
@@ -218,6 +220,8 @@ impl App {
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
             seen,
+            answering: None,
+            landed: false,
             wrote: false,
             behind: false,
             left: false,
@@ -345,10 +349,18 @@ impl App {
         if paid {
             self.watches[index].retries += 1;
         }
-        self.watches[index].wrote = true;
-        self.watches[index].behind = behind;
         let target = self.watches[index].target.clone();
         let tab = self.watches[index].tab;
+        let answering = self
+            .prs
+            .tab(tab)
+            .and_then(|column| column.all().iter().find(|pr| pr.key() == key))
+            .and_then(|pr| pr.queue_event.clone());
+        let watch = &mut self.watches[index];
+        watch.wrote = true;
+        watch.behind = behind;
+        watch.answering = answering;
+        watch.landed = false;
         let (kind, request) = if queue {
             let change = StatusChange::Enqueue {
                 node_id,
@@ -551,17 +563,28 @@ impl App {
         {
             self.clear_failure(Stage::Prs, key);
             self.land(key);
-            self.outbox
-                .push(if tab == self.stage(Stage::Prs).active_tab() {
-                    Request::Refresh(Stage::Prs, tab)
-                } else {
-                    Request::RefreshOnce(Stage::Prs, tab)
-                });
+            if tab == self.stage(Stage::Prs).active_tab() {
+                self.outbox.push(Request::Refresh(Stage::Prs, tab));
+            } else {
+                self.merge_landing.push((key, tab, false));
+                self.outbox.push(Request::RefreshOnce(Stage::Prs, tab));
+            }
             self.watches.retain(|watch| watch.target.key() != key);
             self.notice = Some(format!("#{number} merged"));
             return;
         }
         let harmless = refusal.and_then(|text| harmless(kind, &text));
+        let enqueued = matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
+            && (result.is_ok() || harmless.is_some());
+        if enqueued
+            && let Some(watch) = self
+                .watches
+                .iter_mut()
+                .find(|watch| watch.target.key() == key)
+        {
+            watch.seen = watch.answering.take();
+            watch.landed = true;
+        }
         if let Some(notice) = harmless {
             self.clear_failure(Stage::Prs, key);
             self.notice = Some(format!("#{number} {notice}"));
@@ -573,15 +596,11 @@ impl App {
                 self.notice = Some(format!("#{number} merged by its watch"));
             }
             Err(failure) if failure.kind() != FailureKind::TimedOut && harmless.is_none() => {
-                let reason = if behind
-                    && matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
-                {
-                    failure.to_string()
+                let enqueue = matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }));
+                let reason = if behind && enqueue && failure.kind() == FailureKind::Other {
+                    format!("{}: {}", refused(true), github_words(failure))
                 } else {
-                    refused(matches!(
-                        kind,
-                        WriteKind::Status(_, StatusChange::Enqueue { .. })
-                    ))
+                    refused(enqueue)
                 };
                 self.end_watch(key, &reason, false);
             }
@@ -594,12 +613,35 @@ impl App {
 }
 
 fn github_message(failure: &crate::sources::failure::Failure) -> String {
-    let message = failure.to_string().to_ascii_lowercase();
+    without_paths(&failure.to_string()).to_ascii_lowercase()
+}
+
+fn github_words(failure: &crate::sources::failure::Failure) -> String {
+    let message = failure.to_string();
+    let first = message.lines().next().unwrap_or_default();
+    let words = without_paths(first);
+    words.strip_prefix("gh: ").unwrap_or(&words).to_string()
+}
+
+fn without_paths(message: &str) -> String {
     let mut text = String::new();
-    let mut rest = message.as_str();
+    let mut rest = message;
     while let Some((before, after)) = rest.split_once(" (") {
         text.push_str(before);
-        rest = after.split_once(')').map_or("", |(_, tail)| tail);
+        let path = after.split_once(')').filter(|(inside, tail)| {
+            !inside.is_empty()
+                && inside
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+                && (tail.is_empty() || tail.starts_with([',', '\n']))
+        });
+        match path {
+            Some((_, tail)) => rest = tail,
+            None => {
+                text.push_str(" (");
+                rest = after;
+            }
+        }
     }
     text.push_str(rest);
     text

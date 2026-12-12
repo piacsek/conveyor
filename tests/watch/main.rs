@@ -10,4 +10,5 @@ mod left;
 mod merge;
 mod popup;
 mod queue;
+mod refused;
 mod tabs;
