@@ -2,15 +2,18 @@ use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use crate::app::{Action, App, FOLLOW_UP, Mode, Request, Row, Stage, pull_key};
+use crate::app::{Action, App, Mode, Request, Row, Stage, pull_key};
+use crate::config::UpdateMethod;
 use crate::model::health::{Event, EventKind};
 use crate::model::prs::{
     CheckConclusion, CheckState, MergeState, PrState, PullRequest, ReviewDecision, StatusChange,
 };
 use crate::sources::failure::FailureKind;
 
-use super::refusal::{github_message, github_words, harmless, refused};
 use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
+
+mod landed;
+mod update;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchTarget {
@@ -43,6 +46,7 @@ pub struct Watch {
     merged: bool,
     failed_reads: u8,
     held_since: Option<SystemTime>,
+    follow: update::Follow,
 }
 
 const STALE_REFRESHES: u8 = 2;
@@ -58,13 +62,20 @@ enum Verdict {
         behind: bool,
     },
     End(String, bool),
+    Update,
     Held,
     Landing,
     Merged,
     Left,
 }
 
-fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> Verdict {
+fn verdict(
+    watch: &Watch,
+    pr: Option<&PullRequest>,
+    busy: bool,
+    budget: u32,
+    method: UpdateMethod,
+) -> Verdict {
     let Some(pr) = pr else {
         return Verdict::Left;
     };
@@ -87,9 +98,7 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         PrState::Open if pr.review == ReviewDecision::ChangesRequested => {
             Verdict::End("changes were requested".to_string(), true)
         }
-        PrState::Open if behind_on_a_plain_base(pr) => {
-            Verdict::End("behind its base; update the branch".to_string(), true)
-        }
+        PrState::Open if behind_on_a_plain_base(pr) => update::behind(watch, busy, budget, method),
         PrState::Open
             if busy
                 || pr.checks == CheckState::Pending
@@ -141,7 +150,7 @@ fn behind_on_a_plain_base(pr: &PullRequest) -> bool {
         && matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None)
 }
 
-fn out_of_retries(budget: u32) -> String {
+pub(super) fn out_of_retries(budget: u32) -> String {
     if budget == 0 {
         "retries are off (prs.watch_retries = 0)".to_string()
     } else if budget == 1 {
@@ -245,6 +254,7 @@ impl App {
             merged: false,
             failed_reads: 0,
             held_since: None,
+            follow: update::Follow::default(),
         });
         Action::Refresh(Stage::Prs)
     }
@@ -279,6 +289,8 @@ impl App {
 
     pub(in crate::app) fn judge_watches(&mut self, tab: usize) {
         let budget = self.config.prs.watch_retries;
+        let method = self.config.prs.update_method;
+        self.follow_heads(tab);
         let verdicts: Vec<(u64, Verdict)> = self
             .watches
             .iter()
@@ -303,7 +315,7 @@ impl App {
                         .any(|(landing, _, _)| *landing == key)
                     || watch.sent.is_some()
                     || self.write_on(Stage::Prs, key).is_some();
-                (key, verdict(watch, pr, busy, budget))
+                (key, verdict(watch, pr, busy, budget, method))
             })
             .collect();
         for (key, verdict) in verdicts {
@@ -338,6 +350,7 @@ impl App {
                     behind,
                 } => self.watch_merge(key, node_id, queue, paid, behind),
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
+                Verdict::Update => self.watch_update(key),
                 Verdict::Merged => self.watch_merged(key),
                 Verdict::Left => self.watch_left(key),
             }
@@ -547,112 +560,6 @@ impl App {
                 unanswered: None,
                 at: self.now,
             });
-        }
-    }
-
-    pub(in crate::app) fn watched_rerun_landed(
-        &mut self,
-        stage: Stage,
-        subject: u64,
-        failed: bool,
-    ) {
-        if stage != Stage::Prs {
-            return;
-        }
-        let quiet = self.now + FOLLOW_UP;
-        let Some(watch) = self
-            .watches
-            .iter_mut()
-            .find(|watch| watch.target.key() == subject)
-        else {
-            return;
-        };
-        watch.quiet_until = Some(quiet);
-        let ours = matches!(watch.sent, Some(WriteKind::Rerun { .. }));
-        if ours {
-            watch.sent = None;
-        }
-        if ours && failed {
-            self.end_watch(subject, "its rerun failed", false);
-        }
-    }
-
-    pub(in crate::app) fn watched_write_landed(
-        &mut self,
-        key: u64,
-        kind: &WriteKind,
-        result: &Result<(), crate::sources::failure::Failure>,
-    ) {
-        let Some(watch) = self
-            .watches
-            .iter_mut()
-            .find(|watch| watch.target.key() == key && watch.sent.as_ref() == Some(kind))
-        else {
-            return;
-        };
-        watch.sent = None;
-        let (number, tab, behind) = (watch.target.number, watch.tab, watch.behind);
-        if watch.merged {
-            self.watches.retain(|watch| watch.target.key() != key);
-            self.clear_failure(Stage::Prs, key);
-            self.notice = Some(format!("#{number} merged"));
-            return;
-        }
-        let refusal = result.as_ref().err().map(github_message);
-        if matches!(
-            kind,
-            WriteKind::Merge(_) | WriteKind::Status(_, StatusChange::Enqueue { .. })
-        ) && refusal
-            .as_ref()
-            .is_some_and(|text| text.contains("pull request is already merged"))
-        {
-            self.clear_failure(Stage::Prs, key);
-            self.land(key);
-            if tab == self.stage(Stage::Prs).active_tab() {
-                self.outbox.push(Request::Refresh(Stage::Prs, tab));
-            } else {
-                self.merge_landing.push((key, tab, false));
-                self.outbox.push(Request::RefreshOnce(Stage::Prs, tab));
-            }
-            self.watches.retain(|watch| watch.target.key() != key);
-            self.notice = Some(format!("#{number} merged"));
-            return;
-        }
-        let harmless = refusal.and_then(|text| harmless(kind, &text));
-        let enqueued = matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
-            && (result.is_ok() || harmless.is_some());
-        if enqueued
-            && let Some(watch) = self
-                .watches
-                .iter_mut()
-                .find(|watch| watch.target.key() == key)
-        {
-            watch.seen = watch.answering.take();
-            watch.landed = STALE_REFRESHES;
-        }
-        if let Some(notice) = harmless {
-            self.clear_failure(Stage::Prs, key);
-            self.notice = Some(format!("#{number} {notice}"));
-            self.land(key);
-        }
-        match result {
-            Ok(()) if matches!(kind, WriteKind::Merge(_)) => {
-                self.watches.retain(|watch| watch.target.key() != key);
-                self.notice = Some(format!("#{number} merged by its watch"));
-            }
-            Err(failure) if failure.kind() != FailureKind::TimedOut && harmless.is_none() => {
-                let enqueue = matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }));
-                let reason = if behind && enqueue && failure.kind() == FailureKind::Other {
-                    format!("{}: {}", refused(true), github_words(failure))
-                } else {
-                    refused(enqueue)
-                };
-                self.end_watch(key, &reason, false);
-            }
-            _ if tab != self.stage(Stage::Prs).active_tab() => {
-                self.merge_landing.push((key, tab, false));
-            }
-            _ => {}
         }
     }
 }

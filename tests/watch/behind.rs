@@ -1,12 +1,44 @@
-use conveyor::app::{Request, UpdateTarget};
-use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision};
+use conveyor::app::{Input, Request, UpdateTarget};
+use conveyor::config::{Config, UpdateMethod};
+use conveyor::model::prs::{BranchUpdate, MergeState, PullRequest, ReviewDecision};
+use conveyor::sources::failure::Failure;
 
 use crate::helpers::{failing_pr, footer, reruns, still_watching, tall, watchable, watched};
-use crate::support::prs;
+use crate::support::{Harness, NOW, prs, tick_at, update_target};
 
 #[test]
-fn a_behind_pull_request_on_a_plain_base_ends_the_watch_asking_for_an_update() {
+fn a_behind_pull_request_on_a_plain_base_has_its_branch_updated() {
     let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind()])]).unwrap();
+
+    let sent = updates(&h);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].number, 4821);
+    assert_eq!(sent[0].head_oid, "8c1f2a7d4821");
+    assert_eq!(sent[0].method, UpdateMethod::Merge);
+    assert!(footer(&h).contains("updating #4821"), "{}", footer(&h));
+}
+
+#[test]
+fn a_behind_pull_request_with_a_failed_check_is_updated_before_any_rerun() {
+    let mut failing = failing_pr(&[70]);
+    failing.merge_state = MergeState::Behind;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![failing])]).unwrap();
+
+    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert_eq!(updates(&h).len(), 1);
+}
+
+#[test]
+fn with_rebase_updates_a_behind_watch_ends_with_a_mark() {
+    let mut config = Config::default();
+    config.prs.update_method = UpdateMethod::Rebase;
+    let mut h = Harness::with_config(160, 20, config);
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![prs(vec![behind()])]).unwrap();
@@ -25,6 +57,25 @@ fn a_behind_pull_request_on_a_plain_base_ends_the_watch_asking_for_an_update() {
 }
 
 #[test]
+fn with_retries_off_a_behind_watch_ends_naming_why() {
+    let mut config = Config::default();
+    config.prs.watch_retries = 0;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![prs(vec![behind()])]).unwrap();
+
+    assert!(updates(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains(
+            "stopped watching #4821: behind its base; retries are off (prs.watch_retries = 0)"
+        ),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
 fn a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits() {
     let mut waiting = behind();
     waiting.review = ReviewDecision::ReviewRequired;
@@ -38,30 +89,172 @@ fn a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits() {
 }
 
 #[test]
-fn a_behind_pull_request_with_a_failed_check_on_a_plain_base_ends_without_a_rerun() {
-    let mut failing = failing_pr(&[70]);
-    failing.merge_state = MergeState::Behind;
+fn a_result_fetched_before_the_update_answered_sends_nothing_more() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
-    h.run(vec![prs(vec![failing])]).unwrap();
+    h.run(vec![prs(vec![behind()]), prs(vec![behind()])])
+        .unwrap();
 
-    assert!(reruns(&h).is_empty(), "{:?}", h.requests);
+    assert_eq!(updates(&h).len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn an_update_that_hits_conflicts_ends_the_watch() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Conflicts)),
+    ])
+    .unwrap();
+
     assert!(
-        footer(&h).contains("stopped watching #4821: behind its base; update the branch"),
+        footer(&h).contains("stopped watching #4821: has conflicts with its base"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! update failed: has conflicts"),
+        "{}",
+        h.screen()
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn an_update_refused_ends_the_watch_with_its_own_mark() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err("Resource not accessible by integration"
+            .to_string()
+            .into())),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: its update failed"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! update failed: Resource"),
+        "{}",
+        h.screen()
+    );
+    assert!(!still_watching(&mut h));
+}
+
+#[test]
+fn stale_behind_results_after_an_up_to_date_answer_send_nothing() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn an_up_to_date_branch_is_updated_again_once_its_merge_state_moves() {
+    let mut blocked = behind();
+    blocked.merge_state = MergeState::Blocked;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![blocked]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 2);
+}
+
+#[test]
+fn an_up_to_date_answer_spends_its_retry() {
+    let mut blocked = behind();
+    blocked.merge_state = MergeState::Blocked;
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![blocked]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(
+        footer(&h).contains("stopped watching #4821: behind its base; no retries left after 1 try"),
         "{}",
         footer(&h)
     );
 }
 
-fn behind() -> PullRequest {
+#[test]
+fn the_first_result_right_after_an_update_timed_out_sends_nothing_more() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        tick_at(NOW + 9),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_timed_out_update_still_behind_after_the_wait_is_sent_again() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Err(Failure::unanswered("may be updated", 60))),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 2);
+}
+
+pub fn behind() -> PullRequest {
     let mut pull = watchable(4821, "Retry hooks");
     pull.node_id = "PR_kwDOAcme4821".to_string();
     pull.merge_state = MergeState::Behind;
     pull
 }
 
-fn updates(h: &crate::support::Harness) -> Vec<UpdateTarget> {
+pub fn updates(h: &Harness) -> Vec<UpdateTarget> {
     h.requests
         .iter()
         .filter_map(|request| match request {
@@ -69,4 +262,11 @@ fn updates(h: &crate::support::Harness) -> Vec<UpdateTarget> {
             _ => None,
         })
         .collect()
+}
+
+pub fn answer(result: Result<BranchUpdate, Failure>) -> std::io::Result<Input> {
+    Ok(Input::BranchUpdated(
+        update_target(4821, "Retry hooks", UpdateMethod::Merge),
+        result,
+    ))
 }

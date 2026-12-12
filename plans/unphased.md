@@ -145,6 +145,37 @@ from their fragment.
   | Gone from its tab while its own merge or enqueue is in flight, the read answering `OPEN` or `CLOSED`, or failing | waits for the write's answer | waits; the merge going through ends it with `#N merged by its watch` | `merge.rs`: `a_state_read_answering_open_while_the_merge_is_in_flight_waits_for_the_merge`, `failed_state_reads_while_the_merge_is_in_flight_wait_for_the_merge` |
   | Its merge or enqueue refused as already merged | ends; lands the row and refreshes its tab; footer `#N merged`; no mark, no retry | the same (was: `its merge failed` with a mark, #200) | `queue.rs` (unchanged), `merge.rs`: `a_merge_refused_as_already_merged_ends_the_watch_as_merged_without_a_mark`, `a_merge_refused_as_already_merged_refreshes_my_prs`; `queue.rs`: `an_enqueue_refused_as_already_merged_refreshes_my_prs` |
 
+- A watched pull request behind its base updates its branch and keeps watching (#216, fragment
+  `fix-216-watch-updates-behind.md`, `kind: fix`): on a base without a merge queue, with
+  `prs.update_method = "merge"`, a behind pull request whose review is approved or not required
+  gets `u`'s update instead of ending the watch, and the watch follows the head that update
+  creates. Draft #206 built it before the split; each race its review rounds 4 to 6 found has a
+  row below. Every update spends a retry, an `already up-to-date` answer included, since the
+  watch cannot tell a lagging merge state from one that flips. The update is sent before any
+  rerun, even while checks run, since it restarts them. The #197 table's plain-base `BEHIND`
+  row, replaced (open, at the watched head, not a draft, no conflicts or requested changes):
+
+  | State | Before | Now | Test in `tests/watch/` |
+  | --- | --- | --- | --- |
+  | `BEHIND`, review `APPROVED` or empty, `update_method = "merge"`, nothing of the row in flight | ends; mark `behind its base; update the branch` | sends `u`'s update pinned to the watched head, before any rerun of a failed check; a retry each | `behind.rs`: `a_behind_pull_request_on_a_plain_base_has_its_branch_updated`, `a_behind_pull_request_with_a_failed_check_is_updated_before_any_rerun` |
+  | The same, no retry left | ends, as above | ends; mark `behind its base; no retries left after N tries` (`behind its base; retries are off (prs.watch_retries = 0)`) | `behind.rs`: `each_update_spends_a_retry`, `with_retries_off_a_behind_watch_ends_naming_why` |
+  | The same, `update_method = "rebase"` | ends, as above | the same; never force-pushes | `behind.rs`: `with_rebase_updates_a_behind_watch_ends_with_a_mark` |
+  | `BEHIND`, review `REVIEW_REQUIRED` or unknown | waits | waits (unchanged) | `behind.rs`: `a_behind_pull_request_still_needing_a_review_on_a_plain_base_waits` |
+  | `BEHIND` on a merge-queue base | enqueues (#172) | the same | `queue.rs` (unchanged) |
+  | A result fetched while its update is in flight, still on the old head | | waits | `behind.rs`: `a_result_fetched_before_the_update_answered_sends_nothing_more` |
+  | Its update answered `PR branch updated` | | waits `FOLLOW_UP` and until a result of its tab shows a new head, then moves its pin there; asks `RefreshOnce` for its tab when hidden | `adopt.rs`: `an_updated_branch_moves_the_watch_to_its_new_head`, `a_result_still_on_the_old_head_after_an_update_sends_nothing_more`, `a_watch_s_update_on_a_hidden_tab_refreshes_that_tab_once` |
+  | A head it moved to, no check reported yet | | waits, even `CLEAN`; merges once a check shows and all pass, or on the second result still showing none, counted from `FOLLOW_UP` after the move (a repository without checks) | `adopt.rs`: `a_new_head_with_no_check_reported_yet_is_not_merged`, `a_head_with_no_checks_after_an_update_is_merged_on_the_second_result`, `results_right_after_the_move_do_not_count_towards_a_merge` |
+  | A new head shown while its own or a hand update is in flight (round 4) | ends, `new commits were pushed` | adopts it at once; the later `PR branch updated` does not pin again, so a push after it still ends the watch | `adopt.rs`: `a_new_head_shown_before_the_update_answered_is_the_watch_s_own`, `a_push_after_an_adopted_head_still_ends_the_watch`, `a_new_head_shown_while_a_hand_update_runs_keeps_the_watch` |
+  | Its update, or a hand one, timed out (round 5) | | keeps watching; waits `FOLLOW_UP`; asks `RefreshOnce` for its tab when hidden; adopts the next new head, until a result after `FOLLOW_UP` still shows the old head (it did not land) | `adopt.rs`: `an_update_that_timed_out_keeps_watching`, `a_timed_out_update_that_landed_keeps_the_watch_on_the_new_head`, `a_timed_out_update_that_did_not_land_stops_adopting_new_heads`, `a_hand_update_that_timed_out_keeps_the_watch_on_the_new_head` |
+  | `u` by hand on a watched pull request answered `PR branch updated` (round 4) | ends, `new commits were pushed` | moves the pin, as its own update does | `adopt.rs`: `a_branch_updated_by_hand_on_a_watched_pull_request_keeps_the_watch` |
+  | A hand update's new head, no check reported yet (round 5) | | the countdown starts from the move, not from the answer | `adopt.rs`: `a_head_moved_to_by_a_hand_update_waits_for_its_checks_from_the_move` |
+  | Its update answered `PR branch already up-to-date` (round 6) | | waits `FOLLOW_UP`; sends no update on that head while it still reads `BEHIND`; once its merge state moves and falls back to `BEHIND`, updates again, a retry each | `behind.rs`: `stale_behind_results_after_an_up_to_date_answer_send_nothing`, `an_up_to_date_branch_is_updated_again_once_its_merge_state_moves` |
+  | Its update hit conflicts | | ends; the update's own mark `! update failed: has conflicts…`; footer `stopped watching #N: has conflicts with its base` | `behind.rs`: `an_update_that_hits_conflicts_ends_the_watch` |
+  | Its update refused otherwise | | ends; the update's own mark; footer `stopped watching #N: its update failed` | `behind.rs`: `an_update_refused_ends_the_watch_with_its_own_mark` |
+  | Any other new head | ends, `new commits were pushed` | the same | `judge.rs` (unchanged) |
+  | The `w` dialog, `update_method = "merge"` and a retry or more | says what it merges and reruns | adds `On a base without a merge queue it also updates a behind branch, which spends a retry.` | `merge.rs`: `the_watch_confirm_says_it_updates_a_behind_branch` |
+  | The `w` dialog, `update_method = "rebase"` or no retries | says what it merges and reruns | adds `On a base without a merge queue it stops if its branch falls behind.` | `merge.rs`: `with_rebase_updates_the_watch_confirm_says_it_stops_on_a_behind_branch` |
+
 - Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment
   `fix-177-health-limit.md`, `kind: fix`): the health worker keeps one `RateLimit` across
   readings, the time the limit lasts until and the step reached on the 1, 2, 4, 5 minute ladder.
