@@ -247,6 +247,41 @@ fn a_timed_out_update_still_behind_after_the_wait_is_sent_again() {
     assert_eq!(updates(&h).len(), 2);
 }
 
+#[test]
+fn each_update_spends_a_retry() {
+    let mut still_behind = behind();
+    still_behind.head_oid = "5e9b0c3f4821".to_string();
+    still_behind.checks_detail = vec![conveyor::model::prs::Check {
+        name: "test".to_string(),
+        conclusion: conveyor::model::prs::CheckConclusion::Success,
+        ..conveyor::model::prs::Check::default()
+    }];
+    let mut config = Config::default();
+    config.prs.watch_retries = 1;
+    let mut h = Harness::with_config(160, 20, config);
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![still_behind]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 1);
+    assert!(
+        footer(&h).contains("stopped watching #4821: behind its base; no retries left after 1 try"),
+        "{}",
+        footer(&h)
+    );
+    assert!(
+        h.screen().contains("! watch failed: behind its base"),
+        "{}",
+        h.screen()
+    );
+}
+
 pub fn behind() -> PullRequest {
     let mut pull = watchable(4821, "Retry hooks");
     pull.node_id = "PR_kwDOAcme4821".to_string();

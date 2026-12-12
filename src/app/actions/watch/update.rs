@@ -1,14 +1,34 @@
+use std::time::SystemTime;
+
 use crate::app::actions::{UpdateTarget, WriteKind, timed_out};
 use crate::app::{App, FOLLOW_UP, Request, Row, Stage};
 use crate::config::UpdateMethod;
-use crate::model::prs::{BranchUpdate, MergeState};
+use crate::model::prs::{BranchUpdate, MergeState, PrState, PullRequest};
 use crate::sources::failure::Failure;
 
 use super::{Verdict, Watch, out_of_retries};
 
+const UNCHECKED_RESULTS: u8 = 2;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Follow {
     up_to_date: bool,
+    awaits: Option<NewHead>,
+    unchecked: u8,
+    checks_due: Option<SystemTime>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewHead {
+    Updated,
+    Maybe,
+}
+
+impl Follow {
+    pub(super) fn holds(&self, pr: Option<&PullRequest>) -> bool {
+        self.awaits == Some(NewHead::Updated)
+            || (self.unchecked > 0 && pr.is_some_and(|pr| pr.checks_detail.is_empty()))
+    }
 }
 
 pub(super) fn behind(watch: &Watch, busy: bool, budget: u32, method: UpdateMethod) -> Verdict {
@@ -25,16 +45,53 @@ pub(super) fn behind(watch: &Watch, busy: bool, budget: u32, method: UpdateMetho
 
 impl App {
     pub(super) fn follow_heads(&mut self, tab: usize) {
+        let updating: Vec<u64> = self
+            .writes
+            .iter()
+            .filter(|write| matches!(write.kind, WriteKind::Update(_)))
+            .map(|write| write.subject)
+            .collect();
         let Some(column) = self.prs.tab(tab) else {
             return;
         };
+        let now = self.now;
         for watch in self.watches.iter_mut().filter(|watch| watch.tab == tab) {
             let key = watch.target.key();
-            let Some(pr) = column.all().iter().find(|pr| pr.key() == key) else {
+            let Some(pr) = column
+                .all()
+                .iter()
+                .find(|pr| pr.key() == key && pr.state == PrState::Open)
+            else {
                 continue;
             };
+            let follow = &mut watch.follow;
+            let settled = watch.quiet_until.is_none_or(|until| now >= until);
+            if follow.awaits == Some(NewHead::Maybe)
+                && settled
+                && pr.head_oid == watch.target.head_oid
+            {
+                follow.awaits = None;
+            }
+            let moves = pr.head_oid != watch.target.head_oid
+                && (follow.awaits.is_some() || updating.contains(&key));
+            if moves {
+                watch.target.head_oid.clone_from(&pr.head_oid);
+                *follow = Follow {
+                    unchecked: UNCHECKED_RESULTS,
+                    checks_due: Some(now + FOLLOW_UP),
+                    ..Follow::default()
+                };
+            }
             if pr.merge_state != MergeState::Behind {
-                watch.follow.up_to_date = false;
+                follow.up_to_date = false;
+            }
+            if follow.unchecked > 0 && !pr.checks_detail.is_empty() {
+                follow.unchecked = 0;
+            } else if follow.unchecked > 0
+                && !moves
+                && follow.checks_due.is_none_or(|due| now >= due)
+            {
+                follow.unchecked -= 1;
             }
         }
     }
@@ -69,6 +126,7 @@ impl App {
     ) {
         let key = target.key();
         let quiet = self.now + FOLLOW_UP;
+        let shown = self.stage(Stage::Prs).active_tab();
         let Some(watch) = self
             .watches
             .iter_mut()
@@ -81,8 +139,21 @@ impl App {
             watch.sent = None;
         }
         watch.quiet_until = Some(quiet);
+        let pinned = watch.target.head_oid == target.head_oid;
+        let awaits = match result {
+            Ok(BranchUpdate::Updated) => Some(NewHead::Updated),
+            Err(_) if timed_out(result) => Some(NewHead::Maybe),
+            _ => None,
+        };
+        if pinned && awaits.is_some() {
+            watch.follow.awaits = awaits;
+        }
         if matches!(result, Ok(BranchUpdate::UpToDate)) {
             watch.follow.up_to_date = true;
+        }
+        if awaits.is_some() && watch.tab != shown {
+            self.outbox
+                .push(Request::RefreshOnce(Stage::Prs, watch.tab));
         }
         if !ours {
             return;
