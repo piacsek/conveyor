@@ -164,7 +164,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the popup is open does not redraw its offers: a dim offer that became possible stays dim until
   `S` is pressed again (nothing is sent either way). **Only sensitive actions
   ask `y` second**: merge (`m`), enabling auto-merge (`a` while off: on a merge-queue repo it
-  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns and merges) and a rebase update (`u` with `prs.update_method =
+  enqueues, which is a merge), close (`x`), approve (`v`), watch (`w`, it reruns, updates a behind branch and merges) and a rebase update (`u` with `prs.update_method =
   "rebase"`, a force-push) and a Deployed sync (`u`, it deploys to a shared environment) go to the confirm dialog; the rest act on the letter, since the popup
   already was the confirmation and each is cheap to undo. Offers per stage:
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
@@ -258,9 +258,27 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `m`'s write pinned to the watched head: `Request::Merge`, or
   `StatusChange::Enqueue` where `isMergeQueueEnabled` whatever auto-merge reads; with auto-merge
   already on and no merge queue it waits for GitHub to merge. **Behind on a base without a merge
-  queue** (`BEHIND`, review `APPROVED` or empty) it ends with the mark `behind its base; update
-  the branch` and sends nothing, before any rerun of a failed check, since GitHub refuses that merge and the watch would otherwise
-  wait silently (updating the branch itself is #216). Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
+  queue** (`BEHIND`, review `APPROVED` or empty) it sends `u`'s `WriteKind::Update` with the
+  merge method (not pinned to a head: `gh pr update-branch` takes none), before any rerun of a failed check since the update restarts the checks, one
+  retry each, an `already up-to-date` answer included (#216, `plans/unphased.md` holds the
+  states; the update half is `src/app/actions/watch/update.rs`). With `prs.update_method =
+  "rebase"` it never force-pushes and ends with the mark `behind its base; update the branch`;
+  no retry left ends with `behind its base; <the retries reason>`. Every answer to an update on
+  the row (its own or `u` by hand) quiets it for `FOLLOW_UP`, and `Updated` or a timeout asks
+  `RefreshOnce` for a hidden watch tab. `Watch::follow` moves the pin to the head an update
+  created: after `Updated` on the pinned head it waits for a result showing a new head, through at most
+  two results after `FOLLOW_UP` still on the pinned one (GitHub can fail the update after
+  answering), then judges as usual; after a timeout it adopts the next new head until a result after `FOLLOW_UP` still shows the pinned
+  one (it did not land); while an update runs on the row any new head is adopted at once, and
+  the later answer, no longer for the pinned head, pins nothing, so a push after it still ends
+  the watch. A head it moved to is not merged before it reports a check or, counted from
+  `FOLLOW_UP` after the move, two results still show none (a repository without checks).
+  `already up-to-date` for the pinned head sends no update on it until a result after
+  `FOLLOW_UP` reads a known state other than `BEHIND` (`UNKNOWN` is GitHub recomputing) or two
+  such results still read `BEHIND`, since GitHub's merge state can lag and the base can move
+  again; after an earlier `Updated` or timeout on that head it also waits for the late new head
+  and adopts it, since the answer shows that update landed. Conflicts end it with the update's own mark (`has conflicts with
+  its base`), any other refusal with `its update failed`. Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first
   failure asks again on the next result; `Watch::failed_reads` starts over when the row is back;
@@ -275,9 +293,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   event, up to two refreshes that do not show it queued wait instead of sending again
   (`Verdict::Landing`), and the third resends, so an entry that never shows cannot hold the
   watch forever; a timed-out enqueue did not land, so it is sent again at once. One budget: the first merge or enqueue is free, every later write
-  (rerun, re-add, resend after a timeout) spends a retry of `prs.watch_retries`.
+  (rerun, update, re-add, resend after a timeout) spends a retry of `prs.watch_retries`.
   `Watch::sent` is the write it waits on; `watched_write_landed` hears its answer from
-  `receive_merged` and `receive_status`:
+  `receive_merged` and `receive_status` (`watched_update_landed` from `receive_branch_update`):
   refused ends it (the write's mark stays) except an enqueue already queued, which counts as
   success, and a merge or enqueue refused with "pull request is already merged", which lands the
   row (and the watch's own tab when it is hidden, so `u` and `t` wait there too), refreshes its
