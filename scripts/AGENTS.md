@@ -34,7 +34,8 @@ scripts/sweep-report.sh       `[<first phase>]`: the sweep's data from `plans/`,
 scripts/sweep-issue.sh        the `issue` job of `.github/workflows/sweep.yml`: opens "Sweep due before phase N" once the next phase is a multiple of 5
 scripts/screenshots.sh        renders docs/details.png and one `shoot` per extra view from `conveyor --demo`; how: src/ui/AGENTS.md
 scripts/test-speed.py         `<junit.xml>...`: the `test-speed` job of `.github/workflows/ci.yml`; prints an SVG of the 15 slowest tests and the count and sum of all
-scripts/truecolor.py          converts the ANSI colours of a capture for scripts/screenshots.sh
+scripts/truecolor.py          converts the ANSI colours of a capture for scripts/screenshots.sh, reverse and strike kept
+scripts/svg-cells.py          `<svg> <advance in em>`: moves freeze's background cells onto the font's advance for scripts/screenshots.sh
 scripts/demo.sh               records docs/demo.gif from scripts/demo.tape
 ```
 

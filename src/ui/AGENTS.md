@@ -282,3 +282,14 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - It runs `conveyor --demo`, which reaches neither `gh` nor `kubectl`, with `HOME` a tempdir
   (through `env`, see the e2e trap in `tests/AGENTS.md`), so the screen shows the demo's footer
   marker too.
+- `scripts/truecolor.py` keeps reversed text (SGR 7, drawn as swapped colours, since freeze
+  ignores the code) and struck-through text (SGR 9, which freeze draws), so the active tab and a
+  struck tab show as they do in a terminal.
+- `scripts/svg-cells.py` moves freeze's background cells onto the font's advance: freeze places
+  them on a grid of `font size / 1.68` while Chrome draws FiraCode at 0.615 em a cell, so a
+  reversed tab drifted up to four cells left of its text by the right edge.
+- The cell after a CJK character shows a gap, which keeps CJK out of the demo fixture: freeze
+  puts `dx` = two of its cells minus 1 em before each wide character, and the CJK fallback font
+  draws 1 em where two FiraCode cells are 1.23 em. Giving each wide character's `tspan` a
+  `textLength` of two cells with `lengthAdjust="spacingAndGlyphs"` (and no `dx`) in
+  `svg-cells.py` would close it by stretching the glyph; not done (#163).

@@ -8,8 +8,9 @@ bin="$root/target/release/conveyor"
 cargo build --release --manifest-path "$root/Cargo.toml"
 mkdir -p "$out"
 font=()
+advance=0.602
 for f in "$HOME/Library/Fonts/FiraCodeNerdFont-Regular.ttf" /usr/share/fonts/truetype/firacode/FiraCodeNerdFont-Regular.ttf; do
-  [ -f "$f" ] && font=(--font.file "$f") && break
+  [ -f "$f" ] && font=(--font.file "$f") && advance=0.61538 && break
 done
 
 sock="conveyor-shots-$$"
@@ -40,6 +41,7 @@ render() {
   # FiraCode has no ✗ ⊘ ▸; Chrome's default fallback is wider and shifts the rest of the row, so
   # the borders jog. Menlo has them at (almost) the same advance, and DejaVu is its Linux twin.
   sed -i.bak 's/font-family="FiraCode Nerd Font"/font-family="FiraCode Nerd Font, Menlo, DejaVu Sans Mono, monospace"/' "$svg"
+  python3 "$root/scripts/svg-cells.py" "$svg" "$advance"
   local w h
   w="$(grep -o 'width="[0-9.]*"' "$svg" | sed -n 1p | grep -o '[0-9]*' | sed -n 1p)"
   h="$(grep -o 'height="[0-9.]*"' "$svg" | sed -n 1p | grep -o '[0-9]*' | sed -n 1p)"
