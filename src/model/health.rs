@@ -276,7 +276,13 @@ fn stay_end(events: &[Event], add: usize) -> Option<usize> {
             event.kind != EventKind::Committed
                 || !events[at + 1..]
                     .iter()
-                    .any(|next| !matches!(next.kind, EventKind::Committed | EventKind::Pushed))
+                    .find(|next| !matches!(next.kind, EventKind::Committed | EventKind::Pushed))
+                    .is_some_and(|next| {
+                        matches!(
+                            next.kind,
+                            EventKind::Kicked | EventKind::Removed | EventKind::LeftMerged
+                        )
+                    })
         })
         .map(|(end, _)| end)
 }
@@ -292,7 +298,7 @@ fn skipped_the_queue(events: &[Event], merge: usize) -> bool {
         end < merge
             && matches!(
                 events[end].kind,
-                EventKind::Kicked | EventKind::Removed | EventKind::Pushed
+                EventKind::Kicked | EventKind::Removed | EventKind::Pushed | EventKind::Committed
             )
     })
 }

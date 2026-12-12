@@ -333,6 +333,24 @@ fn a_commit_with_no_queue_event_after_it_ends_its_stay_as_removed_otherwise() {
 }
 
 #[test]
+fn a_commit_in_the_queue_then_a_direct_merge_ends_the_stay_and_skips_the_queue() {
+    let pulls = vec![pull(
+        1,
+        &[
+            (36_000, EventKind::Queued),
+            (36_300, EventKind::Committed),
+            (39_600, EventKind::Merged),
+        ],
+    )];
+
+    let day = totals(&pulls, at(midnight()), at(midnight() + DAY));
+
+    assert_eq!(day.removed, 1);
+    assert_eq!(day.merged, 0);
+    assert_eq!(day.skipped, 1);
+}
+
+#[test]
 fn commits_made_in_the_queue_before_a_kick_leave_the_stay_kicked() {
     let pulls = vec![pull(
         1,
