@@ -135,7 +135,7 @@ tests/dead_code.rs no unused `pub` item
   wait or block runs it as a `Gates` of `tests/scripts/gates_lock.rs`: its own process group,
   killed on drop, the test failing while any of it survives. The lock tests hold a gate open
   with `tests/fixtures/held-gate.sh` (`GATE_HELD`, released by `<GATE_HELD>.release`, exiting
-  with `GATE_STATUS`) and a ship's dev install with `tests/fixtures/held-install.sh`
+  with `GATE_STATUS`) and a `--full` ship's dev install with `tests/fixtures/held-install.sh`
   (`INSTALL_HELD`), so they wait on files the test controls, never on time; an `ln` that fails
   is `tests/fixtures/failing-ln.sh` (`LN_FAILS`, `LN_FAILS_ONCE`, `REAL_LN`) and a `sleep` that
   logs its arguments to `SLEEPS_LOG` is `tests/fixtures/recording-sleep.sh` (`REAL_SLEEP`). A

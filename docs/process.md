@@ -20,7 +20,8 @@ the root only when it must hold on every turn.
      with the sweep (see "The sweep"). The first ship also backfills the previous rows of
      `plans/metrics.md` (see "Time and tokens").
   2. `/my-tdd autonomous`: one task per red-green-refactor cycle, each shipped with
-     `scripts/ship.sh` (gates, dev install, commit, push, draft PR on the first push).
+     `scripts/ship.sh` (`cargo fmt`, the scrub checks, commit, push, draft PR on the first push;
+     the required `check` job runs the gates, and `--full` runs them locally first).
   3. The orchestrator runs the `/code-review` loop on the PR itself (see "Review before ready":
      how it runs, what counts as must or should, when to redesign, who fixes). Every must and
      should finding is fixed, TDD like any change, one ship per round, and reviewed again
@@ -43,8 +44,8 @@ the root only when it must hold on every turn.
      tap formula names the new version (see "Releasing, in full" below). Never tag by hand.
   6. Remove the worktree and report what shipped, with the release link and the times the
      branch could not record (see "Time and tokens").
-  Stop and ask instead of proceeding when: a gate fails for a reason the change did not
-  cause, CI fails twice on the same step, a review finding needs a product decision that is
+  Stop and ask instead of proceeding when: a gate or the `check` job fails for a reason the
+  change did not cause, CI fails twice on the same step, a review finding needs a product decision that is
   hard to undo or changes what the product is (dropping a feature, a breaking change, anything
   about releases or data), or the next step would force-push, push to `main` or delete a
   release. A small product decision, one a later pull request can reverse without users losing
@@ -198,8 +199,9 @@ the root only when it must hold on every turn.
   and of this file (the fragment, the screenshot of a visible change, TDD shown red, read from
   the builder's reports since the red run is not in the diff, the public-repo rule, the README
   shape) and reports a break as a finding like any other. No reviewer runs the gates:
-  `scripts/ship.sh` runs them, the scrub check included, before every push, and the required
-  `check` job tests the pull request. The loop ends on a round with no must or should finding.
+  `scripts/ship.sh` runs the scrub checks before every push, and the required `check` job runs
+  the rest on the pull request; it is the gate before `gh pr ready` and the merge, and a red one
+  goes back to the builder like a failed gate. The loop ends on a round with no must or should finding.
   When a round's only must or should finding is a failing required check, it also ends without
   another round once that check passes, but only if the fix added nothing a reviewer has not
   seen: a rerun of the check, taking a change back out of the pull request, or adding the
@@ -332,7 +334,7 @@ kind: fix
   bullet; a release made only of those reads `- v<version>: internal changes only.`
 - **No majors.** No kind produces one; a config-format break is a decision made by hand later.
 - **A fragment is required exactly when the pull request touches what feeds the binary**
-  (`scripts/feeds-binary.sh`, the same list `ship.sh` uses for the dev install). `flake.nix` and
+  (`scripts/feeds-binary.sh`, the same list `ship.sh --full` uses for the dev install). `flake.nix` and
   `flake.lock` feed the binary on purpose: they decide what a Nix user runs, and only a release
   moves `stable` to them. Such a pull
   request is always released, a refactor as an `internal` patch. One that touches only tests,

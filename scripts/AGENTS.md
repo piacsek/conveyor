@@ -7,12 +7,12 @@ The root `AGENTS.md` keeps only the gates list and the rules; the detail lives h
 
 ```
 scripts/gates.sh              the quality gates, one run at a time across the worktrees; fails loudly, never pipe it through tail
-scripts/gates-lock.sh         sourced, not run: the gates lock `scripts/gates.sh` takes, and `scripts/ship.sh` holds across its gates and its dev install
+scripts/gates-lock.sh         sourced, not run: the gates lock `scripts/gates.sh` takes, and `scripts/ship.sh --full` holds across its gates and its dev install
 scripts/docs-only.sh          exit 0 with the reason when `scripts/gates.sh` may leave out every test but the ones that read Markdown, else 1
 scripts/scrub-check.sh        denylist grep over what a commit would take (see "The scrub check")
 scripts/dev-install.sh        release build symlinked as `conveyor-dev` in the user's bin directory
-scripts/ship.sh               gates, dev install (unless skippable), stage, scrub, commit, scrub of the outgoing commits and branch name, push; the first push opens the draft PR
-scripts/dev-install-skippable.sh  exit 0 with the reason when `scripts/ship.sh` may leave `conveyor-dev` alone, else 1 with what needs the install
+scripts/ship.sh               fmt, stage, scrub, commit, scrub of the outgoing commits and branch name, push; the first push opens the draft PR; `--full` runs the gates and the dev install (unless skippable) first
+scripts/dev-install-skippable.sh  exit 0 with the reason when `scripts/ship.sh --full` may leave `conveyor-dev` alone, else 1 with what needs the install
 scripts/script-tests-skippable.sh exit 0 with the reason when `scripts/gates.sh` may leave out the `scripts` test target, else 1 with the first path that needs it
 scripts/feeds-binary.sh       reads paths on stdin, prints the ones that feed the binary; the one list of what does not
 scripts/flake-inputs.sh       reads NUL-separated paths on stdin, prints the ones the flake build reads; the one list of what the `flake` job builds for
@@ -50,9 +50,10 @@ flake.nix, flake.lock         the Nix flake: the binary built from `Cargo.toml`,
 ## The scrub check
 
 `scripts/ship.sh` runs `scripts/scrub-check.sh` against the local denylist at
-`~/.config/conveyor-dev/denylist` (or the file `CONVEYOR_DENYLIST` names) four times: as the
-first gate and again between `git add -A` and `git commit`, over the contents and the paths of
-the index and of the working tree's files that are not ignored; and between `git commit` and
+`~/.config/conveyor-dev/denylist` (or the file `CONVEYOR_DENYLIST` names) three times, four
+with `--full`: as the first gate (`--full` only) and between `git add -A` and `git commit`, over
+the contents and the paths of the index and of the working tree's files that are not ignored;
+between `git commit` and
 `git push` (`--outgoing`), over the branch name and, for every commit no remote has yet, its
 message, the paths it adds or keeps and the lines it adds (a symlink's target and a merge's
 conflict resolution included), never a removed line or a deleted path, so a branch can remove a
@@ -82,7 +83,9 @@ match says `title`. `tests/scripts/scrub_check.rs` pins each case.
 
 ## Gates, ship and install
 
-Gates, all required before a task is done, wrapped by `scripts/gates.sh`:
+Gates, wrapped by `scripts/gates.sh`, which `scripts/ship.sh --full` runs and anyone may run by
+hand; the required `check` job of CI runs all but the scrub on every pull request and is the gate
+before ready and merge:
 
 ```
 scripts/scrub-check.sh
@@ -146,9 +149,9 @@ Run `gates.sh` and `ship.sh` under their own names (not through a renamed copy o
 A lock it cannot read (a regular file or a directory at that path) is waited for like a held
 one, and the give-up line names the `rm` or `rmdir` that clears it. Outside a repository, or
 when the common directory cannot be written, it takes no lock and says so in one line; the
-uncontended path prints nothing. `ship.sh` takes the same lock after its `cargo fmt` and holds
-it across `gates.sh` and `dev-install.sh`, so the next run never starts its tests beside a
-release build; it exports `CONVEYOR_GATES_HELD`, its pid and worktree, and `gates.sh` takes no
+uncontended path prints nothing. `ship.sh --full` takes the same lock after its `cargo fmt` and
+holds it across `gates.sh` and `dev-install.sh`, so the next run never starts its tests beside a
+release build (a ship without `--full` runs no test and takes no lock); it exports `CONVEYOR_GATES_HELD`, its pid and worktree, and `gates.sh` takes no
 lock of its own only while that names its parent pid and the link still names it. A worktree
 branched before the lock reached `main` runs gates that neither take nor respect it, so it
 merges `origin/main` before its next ship.
@@ -178,8 +181,15 @@ script tests need `jq` on `PATH`, as `version-check.sh` and `release-commit.sh` 
 ships it as `/usr/bin/jq`, the GitHub runners carry it). How they stand in for `cargo` and `gh`
 is in `tests/AGENTS.md`.
 
-Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, the gates lock, gates, `dev-install.sh` (unless skipped, see Install), commit, push, all under
-`set -e`, refusing to run on `main`, opening the draft PR on the first push of a branch (title: the first line of `<message>`, scrubbed first; body: `.github/pull_request_template.md`, or empty when that file is missing). Every `git` call whose output a person reads runs with `--no-pager`, so a ship or a scrub on a terminal never stops in a pager.
+Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, stage, scrub, commit, scrub the outgoing
+commits, push, all under `set -e`, refusing to run on `main`, opening the draft PR on the first
+push of a branch (title: the first line of `<message>`, scrubbed first; body:
+`.github/pull_request_template.md`, or empty when that file is missing). It runs neither the
+gates nor the dev install, since on a machine shared with other worktrees they took minutes and
+failed on timing tests the branch never touched; the scrubs stay because CI cannot run them, and
+the required `check` job tests the push. `scripts/ship.sh --full "<message>"` runs the gates lock,
+`gates.sh` and `dev-install.sh` (unless skipped, see Install) after `cargo fmt`, as every ship
+did before #163. Every `git` call whose output a person reads runs with `--no-pager`, so a ship or a scrub on a terminal never stops in a pager.
 
 - Do not hand-roll the chain: the interactive shell here is zsh, where `PIPESTATUS` is
   undefined and `test "" -eq 0` is true, so a `gates.sh | grep` guard passes a failure.
@@ -188,27 +198,23 @@ Ship with `scripts/ship.sh "<message>"`: `cargo fmt`, the gates lock, gates, `de
   log file named for the branch. Chaining the gates with `&&` and then `;` before
   `git commit` lets a failure through the same way.
 - Do not touch the worktree while a ship runs: `ship.sh` stages with `git add -A` after its
-  gates, so an edit made meanwhile is committed without having passed them.
-- When the owner overrides `ship.sh` with plain `git` (its time is #163), each commit first passes `cargo fmt --check`,
-  `cargo clippy --all-targets -- -D warnings`, the tests the change touches and
-  `scripts/scrub-check.sh`, each push `scripts/scrub-check.sh --outgoing` first, never forced,
-  and the metrics Notes say so: CI runs neither scrub, so a push without them reaches GitHub
-  unchecked.
+  `cargo fmt` (and its gates, with `--full`), so an edit made meanwhile is committed unchecked.
+- A red `check` is fixed like a failed gate: read the failure, fix it on the branch, ship
+  again; a failure in a test the branch does not touch gets one rerun first.
 
 Install: `scripts/dev-install.sh` builds the release binary and symlinks it as
 `~/.local/bin/conveyor-dev`; `conveyor` on PATH is always the Homebrew release. Never
-`cargo install` the crate into a PATH dir. A milestone is done only after the gates pass
-**and** `ship.sh` has either run `dev-install.sh` or said why it skipped it, so `conveyor-dev`
-is the committed code of every branch that changed what the binary is built from.
+`cargo install` the crate into a PATH dir. Run it (or ship with `--full`) before trying a
+branch that changed what the binary is built from in `conveyor-dev`.
 
-`ship.sh` skips the install, printing `skipping dev-install: <reason>`, only when both hold
+`ship.sh --full` skips the install, printing `skipping dev-install: <reason>`, only when both hold
 (`scripts/dev-install-skippable.sh`): `conveyor-dev` resolves to another worktree's build, and
 nothing between the merge base with `origin/main` and the working tree, untracked files
 included, feeds the binary. `scripts/feeds-binary.sh` is the one definition of "feeds the
 binary": a path it does not list as outside (docs, tests, plans, scripts, CI, guidelines and the
 like) feeds it, and a missing or dangling `conveyor-dev`, or no `origin/main`, installs too. So
 a branch of docs, tests, scripts or CI never takes `conveyor-dev` over. Once `conveyor-dev` is
-this worktree's build every ship runs `dev-install.sh`: cargo's freshness check makes it cheap
+this worktree's build every `--full` ship runs `dev-install.sh`: cargo's freshness check makes it cheap
 when nothing changed, and it rebuilds after a merge of `main` that no diff of the commit would
 show. Embedding a file from a directory `scripts/feeds-binary.sh` lists into the binary means taking
 that directory off the list in the script.

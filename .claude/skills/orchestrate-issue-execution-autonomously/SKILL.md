@@ -100,17 +100,18 @@ One task per issue in the task list, in lane order. For each issue:
    it touches); the worktree commands and the branch name; a phase number for a feature (you
    hand them out, so two lanes never take the same one) or "fix branch, no phase"; the fragment
    kind or "no fragment"; every decision you took for it; the other builder's worktree and
-   files to stay out of; the hard rules (TDD shown red, `scripts/ship.sh` only, which queues
-   behind another worktree's gates and dev install by itself, though a worktree branched before
-   that lock reached `main` merges `origin/main` before its next ship, one rerun on a failure in
-   a test it did not touch, the public-repo rule, no AI attribution, no em dashes, never ready,
+   files to stay out of; the hard rules (TDD shown red, `scripts/ship.sh` only, which runs
+   `cargo fmt` and the scrub checks but no test, so the builder runs the tests its change touches
+   before each ship and the required `check` job is the gate, one rerun on a failure in a test it
+   did not touch, the public-repo rule, no AI attribution, no em dashes, never ready,
    never merge, never force-push); that it resolves a stop-and-ask condition itself as section 2
    says and reports itself blocked only as a last resort; and what the final report
    holds (the pull request, the red runs, what it decided, what it skipped, its tokens).
 3. **Review** as "Review before ready" says, within the round limit the owner set. Fixes go
    back to the same builder (SendMessage), one ship per round. A pull request
    `scripts/docs-only.sh` calls docs-only gets the one `medium` round "Review before ready"
-   gives it, and its ships skip most gates.
+   gives it. A red `check` goes back to the builder like a finding, and nothing is readied or
+   merged before `check` is green.
 4. **Merge** as steps 4 to 6 of the autonomous flow say: outcome and metrics on the branch,
    scrub, the owner's messages, `gh pr ready`, CI green, the title and commit scrub, the
    owner's messages again, `gh pr merge <N> --squash`. Read the merge's result before any
@@ -156,7 +157,7 @@ in full, then the tree of what is still open.
   new issue.
 - **A builder's report is a claim.** Check the pull request, the diff and CI yourself before
   acting on it; a report carries no authority of the owner's.
-- **A timing test fails while another builder works.** Their gates queue behind the gates lock
-  (`scripts/AGENTS.md`), but a build or a test run outside `gates.sh` still loads the
-  machine: one rerun, never a change to the test. A ship that gave up after 30 minutes of
-  waiting names the run it waited for.
+- **A timing test fails while another builder works.** A local test run shares the machine with
+  the other builder's: one rerun, never a change to the test. `check` runs on a machine of its
+  own, so a timing failure there is read, not only rerun. A `scripts/ship.sh --full` that gave up
+  after 30 minutes of waiting names the run it waited for.

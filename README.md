@@ -156,7 +156,7 @@ more. `conveyor config` prints the same message, and prints the config once it i
 ```sh
 scripts/gates.sh          # fmt, clippy, tests, tmux e2e tests
 scripts/dev-install.sh    # the working tree as ~/.local/bin/conveyor-dev
-scripts/ship.sh "message" # gates, dev-install, commit, push, draft PR
+scripts/ship.sh "message" # fmt, scrub, commit, push, draft PR (--full: gates, dev-install first)
 ```
 
 Guidelines live in `AGENTS.md`.
