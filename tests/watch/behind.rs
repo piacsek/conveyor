@@ -161,12 +161,55 @@ fn stale_behind_results_after_an_up_to_date_answer_send_nothing() {
         tick_at(NOW + 10),
         prs(vec![behind()]),
         prs(vec![behind()]),
-        prs(vec![behind()]),
     ])
     .unwrap();
 
     assert_eq!(updates(&h).len(), 1);
     assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_lasting_behind_after_an_up_to_date_answer_is_updated_again_on_the_third_result() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates(&h).len(), 2);
+}
+
+#[test]
+fn an_up_to_date_answer_for_a_head_the_watch_left_does_not_hold_the_new_one() {
+    let mut adopted = behind();
+    adopted.head_oid = "5e9b0c3f4821".to_string();
+    adopted.checks_detail = vec![conveyor::model::prs::Check {
+        name: "test".to_string(),
+        conclusion: conveyor::model::prs::CheckConclusion::Success,
+        ..conveyor::model::prs::Check::default()
+    }];
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        prs(vec![adopted.clone()]),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 10),
+        prs(vec![adopted]),
+    ])
+    .unwrap();
+
+    let sent = updates(&h);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].head_oid, "5e9b0c3f4821");
 }
 
 #[test]

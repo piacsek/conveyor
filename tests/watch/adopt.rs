@@ -47,6 +47,24 @@ fn a_result_still_on_the_old_head_after_an_update_sends_nothing_more() {
 }
 
 #[test]
+fn an_update_whose_head_never_shows_lets_the_watch_go_on_after_two_results() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+        prs(vec![behind()]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates_sent(&h), 2);
+}
+
+#[test]
 fn a_watch_s_update_on_a_hidden_tab_refreshes_that_tab_once() {
     let mut h = Harness::with_config(160, 20, two_tabs(false));
     watched(&mut h, watchable(4821, "Retry hooks"));

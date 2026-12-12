@@ -266,14 +266,16 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   no retry left ends with `behind its base; <the retries reason>`. Every answer to an update on
   the row (its own or `u` by hand) quiets it for `FOLLOW_UP`, and `Updated` or a timeout asks
   `RefreshOnce` for a hidden watch tab. `Watch::follow` moves the pin to the head an update
-  created: after `Updated` on the pinned head it waits for a result showing a new head; after a
-  timeout it adopts the next new head until a result after `FOLLOW_UP` still shows the pinned
+  created: after `Updated` on the pinned head it waits for a result showing a new head, through at most
+  two results after `FOLLOW_UP` still on the pinned one (GitHub can fail the update after
+  answering), then judges as usual; after a timeout it adopts the next new head until a result after `FOLLOW_UP` still shows the pinned
   one (it did not land); while an update runs on the row any new head is adopted at once, and
   the later answer, no longer for the pinned head, pins nothing, so a push after it still ends
   the watch. A head it moved to is not merged before it reports a check or, counted from
   `FOLLOW_UP` after the move, two results still show none (a repository without checks).
-  `already up-to-date` sends no update on that head until its merge state leaves `BEHIND`, since
-  GitHub's merge state can lag. Conflicts end it with the update's own mark (`has conflicts with
+  `already up-to-date` for the pinned head sends no update on it until its merge state leaves
+  `BEHIND` or two results after `FOLLOW_UP` still read it, since GitHub's merge state can lag and
+  the base can move again. Conflicts end it with the update's own mark (`has conflicts with
   its base`), any other refusal with `its update failed`. Merged by any route ends it with `#N merged` and no mark: a pull request gone from its tab
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first

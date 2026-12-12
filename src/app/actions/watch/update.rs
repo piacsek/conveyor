@@ -9,10 +9,11 @@ use crate::sources::failure::Failure;
 use super::{Verdict, Watch, out_of_retries};
 
 const UNCHECKED_RESULTS: u8 = 2;
+const STALE_RESULTS: u8 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Follow {
-    up_to_date: bool,
+    up_to_date: Option<u8>,
     awaits: Option<NewHead>,
     unchecked: u8,
     checks_due: Option<SystemTime>,
@@ -20,13 +21,13 @@ pub(super) struct Follow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NewHead {
-    Updated,
+    Updated(u8),
     Maybe,
 }
 
 impl Follow {
     pub(super) fn holds(&self, pr: Option<&PullRequest>) -> bool {
-        self.awaits == Some(NewHead::Updated)
+        matches!(self.awaits, Some(NewHead::Updated(_)))
             || (self.unchecked > 0 && pr.is_some_and(|pr| pr.checks_detail.is_empty()))
     }
 }
@@ -34,7 +35,7 @@ impl Follow {
 pub(super) fn behind(watch: &Watch, busy: bool, budget: u32, method: UpdateMethod) -> Verdict {
     if method == UpdateMethod::Rebase {
         Verdict::End("behind its base; update the branch".to_string(), true)
-    } else if busy || watch.follow.up_to_date {
+    } else if busy || watch.follow.up_to_date.is_some() {
         Verdict::Wait
     } else if watch.retries >= budget {
         Verdict::End(format!("behind its base; {}", out_of_retries(budget)), true)
@@ -66,11 +67,12 @@ impl App {
             };
             let follow = &mut watch.follow;
             let settled = watch.quiet_until.is_none_or(|until| now >= until);
-            if follow.awaits == Some(NewHead::Maybe)
-                && settled
-                && pr.head_oid == watch.target.head_oid
-            {
-                follow.awaits = None;
+            if settled && pr.head_oid == watch.target.head_oid {
+                follow.awaits = match follow.awaits {
+                    Some(NewHead::Updated(left)) if left > 0 => Some(NewHead::Updated(left - 1)),
+                    _ => None,
+                };
+                follow.up_to_date = follow.up_to_date.and_then(|left| left.checked_sub(1));
             }
             let moves = pr.head_oid != watch.target.head_oid
                 && (follow.awaits.is_some() || updating.contains(&key));
@@ -83,7 +85,7 @@ impl App {
                 };
             }
             if pr.merge_state != MergeState::Behind {
-                follow.up_to_date = false;
+                follow.up_to_date = None;
             }
             if follow.unchecked > 0 && !pr.checks_detail.is_empty() {
                 follow.unchecked = 0;
@@ -141,15 +143,15 @@ impl App {
         watch.quiet_until = Some(quiet);
         let pinned = watch.target.head_oid == target.head_oid;
         let awaits = match result {
-            Ok(BranchUpdate::Updated) => Some(NewHead::Updated),
+            Ok(BranchUpdate::Updated) => Some(NewHead::Updated(STALE_RESULTS)),
             Err(_) if timed_out(result) => Some(NewHead::Maybe),
             _ => None,
         };
         if pinned && awaits.is_some() {
             watch.follow.awaits = awaits;
         }
-        if matches!(result, Ok(BranchUpdate::UpToDate)) {
-            watch.follow.up_to_date = true;
+        if pinned && matches!(result, Ok(BranchUpdate::UpToDate)) {
+            watch.follow.up_to_date = Some(STALE_RESULTS);
         }
         if awaits.is_some() && watch.tab != shown {
             self.outbox
