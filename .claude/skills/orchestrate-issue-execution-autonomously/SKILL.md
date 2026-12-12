@@ -81,7 +81,7 @@ A stop-and-ask condition of `docs/process.md` is not a question: the orchestrato
 builders resolve it and keep going, since a parked pull request waits on an owner who is away.
 They rerun a failed step once, fix a gate failure the change did not cause in the same pull
 request or a separate one, and pick the most reversible option for a product decision that is
-hard to undo, listed under decided. Parking (step 5 of the execution) is the last resort.
+hard to undo or changes what the product is, listed under decided. Parking (step 5 of the execution) is the last resort.
 
 Never asked, never done without the owner present: a force-push, a push to `main`, a tag or a
 release moved or deleted by hand, a move of `stable`. An issue that needs one is parked.
