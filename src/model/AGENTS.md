@@ -114,7 +114,9 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   `merged` is a stay that ended merged (`LeftMerged`), any other reason, `null` included,
   is "removed otherwise"; a commit or a force-push is a change. `totals(pulls, from, to)` counts
   each add inside `[from, to)` once, by what ended its stay (the next removal, merge, add or
-  push of its pull request), wherever it falls (#211): merged (`LeftMerged` or a merge), kicked,
+  force-push of its pull request; never a commit, dated by its committer's clock and not by its
+  push, so one made in the queue and pushed after a kick would hide the kick, #218), wherever it
+  falls (#211): merged (`LeftMerged` or a merge), kicked,
   removed otherwise (an add, a push, or no end on a pull request no longer open), or still queued
   (no end yet, the pull request open), so the rows sum to queued. Kicked then merged unchanged
   counts per pull request one such kick whose next merge-or-change is a merge that went through

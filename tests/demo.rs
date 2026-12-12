@@ -578,7 +578,7 @@ fn the_demo_has_a_month_of_merge_queue_history_for_acme_webapp() {
         pulls
             .iter()
             .flat_map(|pull| &pull.events)
-            .any(|event| event.kind == EventKind::Pushed)
+            .any(|event| event.kind == EventKind::Committed)
     );
 }
 

@@ -291,6 +291,35 @@ fn a_push_ends_a_stay_and_a_later_direct_merge_skipped_the_queue() {
 }
 
 #[test]
+fn a_commit_made_in_the_queue_and_pushed_after_the_kick_leaves_the_kick_counted() {
+    let value = serde_json::json!({"data": {"search": {"issueCount": 1,
+        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "nodes": [{"number": 7, "url": "https://github.com/acme/webapp/pull/7",
+            "baseRefName": "main", "state": "MERGED", "timelineItems": {"nodes": [
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T10:00:00Z"},
+                {"__typename": "PullRequestCommit", "commit": {"committedDate": "2027-01-15T10:05:00Z"}},
+                {"__typename": "RemovedFromMergeQueueEvent", "createdAt": "2027-01-15T10:10:00Z",
+                    "reason": "FAILED_CHECKS"},
+                {"__typename": "HeadRefForcePushedEvent", "createdAt": "2027-01-15T10:15:00Z"},
+                {"__typename": "AddedToMergeQueueEvent", "createdAt": "2027-01-15T10:20:00Z"},
+                {"__typename": "MergedEvent", "createdAt": "2027-01-15T10:50:00Z"}]}}]}}});
+    let pulls = parse_page(&value).unwrap().pulls;
+
+    let day = totals(&pulls, utc(2027, 1, 15), utc(2027, 1, 16));
+
+    assert_eq!(day.queued, 2);
+    assert_eq!(day.kicked, 1);
+    assert_eq!(day.merged, 1);
+    assert_eq!(day.removed, 0);
+    assert_eq!(day.skipped, 0);
+    assert_eq!(day.unchanged, 0);
+    assert_eq!(
+        last_kick(&pulls, utc(2027, 1, 15), utc(2027, 1, 16)).map(|pull| pull.number),
+        Some(7)
+    );
+}
+
+#[test]
 fn a_kick_then_a_merge_that_skipped_the_queue_is_not_merged_unchanged() {
     let pulls = vec![pull(
         1,

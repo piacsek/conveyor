@@ -89,6 +89,7 @@ pub enum EventKind {
     LeftMerged,
     Merged,
     Pushed,
+    Committed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,7 +186,7 @@ pub(crate) fn event(item: &Value) -> Option<Event> {
         "MergedEvent" => (EventKind::Merged, created()?),
         "HeadRefForcePushedEvent" => (EventKind::Pushed, created()?),
         "PullRequestCommit" => (
-            EventKind::Pushed,
+            EventKind::Committed,
             item.pointer("/commit/committedDate")
                 .and_then(Value::as_str)?,
         ),
@@ -267,7 +268,12 @@ pub fn totals(pulls: &[Pull], from: SystemTime, to: SystemTime) -> Totals {
 }
 
 fn stay_end(events: &[Event], add: usize) -> Option<usize> {
-    events.iter().enumerate().nth(add + 1).map(|(end, _)| end)
+    events
+        .iter()
+        .enumerate()
+        .skip(add + 1)
+        .find(|(_, event)| event.kind != EventKind::Committed)
+        .map(|(end, _)| end)
 }
 
 fn skipped_the_queue(events: &[Event], merge: usize) -> bool {
@@ -316,7 +322,12 @@ fn merged_unchanged(events: &[Event], kick: usize) -> bool {
         .iter()
         .enumerate()
         .skip(kick + 1)
-        .find(|(_, event)| matches!(event.kind, EventKind::Merged | EventKind::Pushed))
+        .find(|(_, event)| {
+            matches!(
+                event.kind,
+                EventKind::Merged | EventKind::Pushed | EventKind::Committed
+            )
+        })
         .is_some_and(|(merge, event)| {
             event.kind == EventKind::Merged && !skipped_the_queue(events, merge)
         })

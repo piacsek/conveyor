@@ -214,6 +214,56 @@ fn a_month_whose_kick_was_followed_is_written_with_what_followed() {
 }
 
 #[test]
+fn a_month_whose_kick_was_followed_by_a_commit_is_written() {
+    let (_dir, cache) = cache();
+    let latest = Mutex::new(Some(last_year()));
+    let gh = Searches::new(|_, _| {
+        Ok(open_pull(&[
+            queued("2026-12-31T09:00:00Z"),
+            kicked("2026-12-31T10:00:00Z"),
+            committed("2026-12-31T11:00:00Z"),
+        ]))
+    });
+    let asked = HealthAsked::default();
+
+    read_and_write(
+        &gh,
+        last_year(),
+        &pacing_at(&latest, &asked, &cache, &jan_5),
+    );
+
+    assert!(
+        cache
+            .load("acme/webapp", month("2026-12-10T00:00:00Z"))
+            .is_some()
+    );
+}
+
+#[test]
+fn a_month_whose_open_add_was_followed_only_by_a_commit_is_left_to_a_later_reading() {
+    let (_dir, cache) = cache();
+    let latest = Mutex::new(Some(last_year()));
+    let gh = Searches::new(|_, _| {
+        Ok(open_pull(&[
+            queued("2026-12-31T09:00:00Z"),
+            committed("2026-12-31T09:30:00Z"),
+        ]))
+    });
+    let asked = HealthAsked::default();
+
+    read_and_write(
+        &gh,
+        last_year(),
+        &pacing_at(&latest, &asked, &cache, &jan_5),
+    );
+
+    assert_eq!(
+        cache.load("acme/webapp", month("2026-12-10T00:00:00Z")),
+        None
+    );
+}
+
+#[test]
 fn a_month_with_an_open_kick_not_followed_for_a_week_is_written() {
     let (_dir, cache) = cache();
     let latest = Mutex::new(Some(last_year()));
@@ -306,6 +356,26 @@ fn a_period_starting_inside_an_ended_month_a_cache_cannot_hold_is_searched_from_
     );
 }
 
+#[test]
+fn a_reading_a_cache_cannot_hold_sends_no_catch_up_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = dir.path().join("file");
+    std::fs::write(&blocked, "").unwrap();
+    let cache = HealthCache::new(blocked);
+    let gh = Searches::new(|_, _| Ok(events_page(&[])));
+
+    read(
+        &gh,
+        Some(&cache),
+        "2027-01-01T00:00:00Z",
+        None,
+        "2027-03-10T00:00:00Z",
+    )
+    .unwrap();
+
+    assert_eq!(gh.queries().len(), 1);
+}
+
 const JAN_5: u64 = 1_798_761_600 + 4 * 86_400;
 const JAN_8: u64 = 1_798_761_600 + 7 * 86_400;
 
@@ -387,6 +457,10 @@ fn queued(at: &str) -> Value {
 
 fn kicked(at: &str) -> Value {
     json!({"__typename": "RemovedFromMergeQueueEvent", "createdAt": at, "reason": "FAILED_CHECKS"})
+}
+
+fn committed(at: &str) -> Value {
+    json!({"__typename": "PullRequestCommit", "commit": {"committedDate": at}})
 }
 
 fn open_pull(items: &[Value]) -> Value {

@@ -255,9 +255,11 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   time sends its first page alone after what is left (at most the wait kept, so a clock set back
   cannot stretch it), `waiting` from its first report unless a newer reading is already asked
   for; once that page answers, after network retries too, it goes back to four calls unless it
-  was limited itself. A limit after it ran out takes the kept step; a page sent after a wait
-  answering, or any page while no limit runs, puts the kept step back to 1 minute for the next
-  reading only (a page in flight when the limit hit does not): a further limit in the same
+  was limited itself. A limit after it ran out takes the kept step, unless it ended more than
+  the largest step (5 minutes) before the reading started, which starts from 1 minute (#218); a
+  page sent after a wait answering clears the kept limit, so a clock set back during it costs
+  one wait, not one per reading; that page, or any page while no limit runs, puts the kept step
+  back to 1 minute for the next reading only (a page in flight when the limit hit does not): a further limit in the same
   reading climbs from the reading's own step, so the ladder never restarts within a reading. A
   reading that fails on its fifth limit still keeps the wait it would have taken. Each report
   is one `Progress { done, total, waiting }`, `waiting` true from the limit until the probe
@@ -297,7 +299,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   holds while it checks it is still going and stores, so a write never lands after the files
   were deleted. A month file is written to `<yyyy-mm>.json.<pid>.tmp` beside it and renamed
   over it, so a reader never sees half a file and a link planted there is replaced, not
-  written through. A month file keeps the whole
+  written through; `forget` also deletes every `.tmp` file of the repository, which a quit
+  during a save leaves behind. A cache that cannot be written gets no save, so a reading sends
+  no catch-up search for it. A month file keeps the whole
   timeline and the base of every pull request with an event in it, so a stay's end, a merge
   after a kick and the add before a merge read the same from disk as live; a pull request read
   from disk only is closed (`open` false), a live one gives its own state and base. A month
