@@ -66,7 +66,6 @@ a memory of it exists:
 
 | Question | Recommended |
 | --- | --- |
-| A stop-and-ask condition of `docs/process.md` is met (a gate fails for a reason the change did not cause, CI fails twice on the same step, a finding needs a product decision that is hard to undo or changes what the product is) | park that pull request as a draft with a note, hold what depends on it, continue the rest |
 | A limit on review rounds per pull request | 3 rounds; then merge when no must finding is left and log the remaining should findings as issues; a must finding still open parks it |
 | How many builders at once | 2 |
 | The sweeps the coming phases open with | run them, write `### Sweep`, turn every finding into an issue, change no rule |
@@ -77,6 +76,12 @@ vague to build. Do not ask what the issue already decides, what has a convention
 a small product decision a later pull request can reverse without users losing anything
 (layout, wording, which of a few options, where a line shows): pick the smallest option and
 list it under decided, with its reason.
+
+A stop-and-ask condition of `docs/process.md` is not a question: the orchestrator and its
+builders resolve it and keep going, since a parked pull request waits on an owner who is away.
+They rerun a failed step once, fix a gate failure the change did not cause in the same pull
+request or a separate one, and pick the most reversible option for a product decision that is
+hard to undo, listed under decided. Parking (step 5 of the execution) is the last resort.
 
 Never asked, never done without the owner present: a force-push, a push to `main`, a tag or a
 release moved or deleted by hand, a move of `stable`. An issue that needs one is parked.
@@ -99,7 +104,8 @@ One task per issue in the task list, in lane order. For each issue:
    behind another worktree's gates and dev install by itself, though a worktree branched before
    that lock reached `main` merges `origin/main` before its next ship, one rerun on a failure in
    a test it did not touch, the public-repo rule, no AI attribution, no em dashes, never ready,
-   never merge, never force-push); when to stop and report instead of choosing; and what the final report
+   never merge, never force-push); that it resolves a stop-and-ask condition itself as section 2
+   says and reports itself blocked only as a last resort; and what the final report
    holds (the pull request, the red runs, what it decided, what it skipped, its tokens).
 3. **Review** as "Review before ready" says, within the round limit the owner set. Fixes go
    back to the same builder (SendMessage), one ship per round. A pull request
@@ -117,11 +123,11 @@ One task per issue in the task list, in lane order. For each issue:
    gh issue list --state open --author app/github-actions --json number,title
    gh issue close <N>
    ```
-5. **Park** when a stop-and-ask condition is met (a product decision only when it is hard to
-   undo or changes what the product is; decide a small one and list it under decided) or the
-   round limit leaves a must finding: the pull request stays a draft, its body says what it
-   waits for, the issues it blocks are held, and the lane moves to its next issue that is not
-   blocked.
+5. **Park, as a last resort,** when nothing the orchestrator or a builder can do moves the
+   pull request forward (a stop-and-ask condition is first resolved as section 2 says), when the
+   round limit leaves a must finding, or when the next step needs one of the bans of section 2:
+   the pull request stays a draft, its body says what it waits for, the issues it blocks are
+   held, and the lane moves to its next issue that is not blocked.
 6. **Log what turns up.** A finding outside the pull request, a remaining should finding, a
    sweep finding: each becomes an issue, linked to what it blocks. It joins this run's queue
    only when it blocks an issue already in it.
