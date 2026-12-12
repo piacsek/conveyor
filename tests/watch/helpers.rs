@@ -126,3 +126,30 @@ pub fn statuses(h: &crate::support::Harness) -> Vec<conveyor::app::StatusTarget>
         })
         .collect()
 }
+
+pub fn queued() -> PullRequest {
+    let mut pull = watchable(4821, "Retry hooks");
+    pull.node_id = "PR_kwDOAcme4821".to_string();
+    pull.merge_state = conveyor::model::prs::MergeState::Clean;
+    pull.merge_queue_enabled = true;
+    pull.queue_position = Some(1);
+    pull
+}
+
+pub fn left(kind: conveyor::model::health::EventKind, at: u64) -> PullRequest {
+    let mut pull = queued();
+    pull.queue_position = None;
+    pull.queue_event = Some(conveyor::model::health::Event {
+        at: std::time::UNIX_EPOCH + std::time::Duration::from_secs(at),
+        kind,
+    });
+    pull
+}
+
+pub fn enqueue() -> conveyor::model::prs::StatusChange {
+    conveyor::model::prs::StatusChange::Enqueue {
+        node_id: "PR_kwDOAcme4821".to_string(),
+        head_oid: "8c1f2a7d4821".to_string(),
+        jump: false,
+    }
+}

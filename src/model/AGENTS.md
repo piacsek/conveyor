@@ -31,6 +31,10 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   after its replacement passed. `prs::overall` reads the deduplicated checks: any failure, else
   any pending, else any unknown, else success; the rollup only answers when there are no
   contexts. The card can therefore read `✓` while GitHub's page still shows a red cross.
+  **A check run `WAITING` awaits an approval** (`Check::awaiting_approval`; it still reads
+  pending; `REQUESTED` is a check run about to start, so it reads as running), and every check of a run whose suite has no conclusion and whose
+  unfinished check runs all await one carries `Check::run_awaits_approval` (#198), so the watch
+  can tell a run held open by an environment approval from one still running.
   **Each check line carries its time.** `CheckRun.startedAt`/`completedAt` feed `Check::took`:
   finished checks show how long they took, running ones the time since they started (redrawn
   on every tick). A check with no `startedAt`, a `StatusContext` (no timing in the schema) and

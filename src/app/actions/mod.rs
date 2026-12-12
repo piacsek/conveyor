@@ -10,6 +10,7 @@ mod copy;
 mod failures;
 mod k9s;
 mod merge;
+mod refusal;
 mod rerun;
 mod status;
 mod sync;

@@ -9,6 +9,7 @@ use crate::model::prs::{
 };
 use crate::sources::failure::FailureKind;
 
+use super::refusal::{github_message, github_words, harmless, refused};
 use super::{Choice, Failure, MergeTarget, Offer, StatusTarget, WriteKind, offer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,12 +35,18 @@ pub struct Watch {
     quiet_until: Option<SystemTime>,
     ask_at: SystemTime,
     seen: Option<Event>,
+    answering: Option<Event>,
+    landed: u8,
     wrote: bool,
     behind: bool,
     left: bool,
     merged: bool,
     failed_reads: u8,
+    held_since: Option<SystemTime>,
 }
+
+const STALE_REFRESHES: u8 = 2;
+const HELD_FOR: Duration = Duration::from_secs(30 * 60);
 
 enum Verdict {
     Wait,
@@ -51,6 +58,8 @@ enum Verdict {
         behind: bool,
     },
     End(String, bool),
+    Held,
+    Landing,
     Merged,
     Left,
 }
@@ -61,6 +70,9 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
     };
     let checks = &pr.checks_detail;
     let has = |conclusion| checks.iter().any(|check| check.conclusion == conclusion);
+    let running = checks
+        .iter()
+        .any(|check| check.conclusion == CheckConclusion::Pending && !check.awaiting_approval);
     match pr.state {
         PrState::Merged => Verdict::Merged,
         PrState::Closed => Verdict::End("it was closed".to_string(), false),
@@ -81,18 +93,24 @@ fn verdict(watch: &Watch, pr: Option<&PullRequest>, busy: bool, budget: u32) -> 
         PrState::Open
             if busy
                 || pr.checks == CheckState::Pending
-                || has(CheckConclusion::Pending)
+                || running
                 || checks.iter().any(|check| {
                     check.conclusion == CheckConclusion::Failure
                         && check.run_id.is_some()
-                        && (!check.run_finished || check.newer_run_running)
+                        && ((!check.run_finished && !check.run_awaits_approval)
+                            || check.newer_run_running)
                 }) =>
         {
             Verdict::Wait
         }
         PrState::Open if pr.checks == CheckState::Failure || has(CheckConclusion::Failure) => {
             let runs = pr.rerunnable_runs();
-            if runs.is_empty() {
+            let held = checks.iter().any(|check| {
+                check.conclusion == CheckConclusion::Failure && check.run_awaits_approval
+            });
+            if runs.is_empty() && held {
+                Verdict::Held
+            } else if runs.is_empty() {
                 Verdict::End("a failing check cannot be rerun".to_string(), true)
             } else if watch.retries >= budget {
                 Verdict::End(out_of_retries(budget), true)
@@ -158,6 +176,7 @@ fn settle(watch: &Watch, pr: &PullRequest, budget: u32) -> Verdict {
         Some(EventKind::Kicked) if ready => write(true),
         Some(_) => Verdict::Wait,
         None if !ready || (pr.auto_merge && !queue) => Verdict::Wait,
+        None if watch.landed > 0 => Verdict::Landing,
         None => write(watch.wrote),
     }
 }
@@ -218,11 +237,14 @@ impl App {
             quiet_until: None,
             ask_at: self.now + self.refresh_interval(),
             seen,
+            answering: None,
+            landed: 0,
             wrote: false,
             behind: false,
             left: false,
             merged: false,
             failed_reads: 0,
+            held_since: None,
         });
         Action::Refresh(Stage::Prs)
     }
@@ -285,6 +307,12 @@ impl App {
             })
             .collect();
         for (key, verdict) in verdicts {
+            if !matches!(verdict, Verdict::Held) {
+                self.watches
+                    .iter_mut()
+                    .filter(|watch| watch.target.key() == key)
+                    .for_each(|watch| watch.held_since = None);
+            }
             if !matches!(verdict, Verdict::Left) {
                 self.watches
                     .iter_mut()
@@ -296,6 +324,12 @@ impl App {
             }
             match verdict {
                 Verdict::Wait => {}
+                Verdict::Held => self.watch_held(key),
+                Verdict::Landing => self
+                    .watches
+                    .iter_mut()
+                    .filter(|watch| watch.target.key() == key)
+                    .for_each(|watch| watch.landed -= 1),
                 Verdict::Rerun(run_ids) => self.watch_rerun(key, run_ids),
                 Verdict::Merge {
                     node_id,
@@ -345,10 +379,18 @@ impl App {
         if paid {
             self.watches[index].retries += 1;
         }
-        self.watches[index].wrote = true;
-        self.watches[index].behind = behind;
         let target = self.watches[index].target.clone();
         let tab = self.watches[index].tab;
+        let answering = self
+            .prs
+            .tab(tab)
+            .and_then(|column| column.all().iter().find(|pr| pr.key() == key))
+            .and_then(|pr| pr.queue_event.clone());
+        let watch = &mut self.watches[index];
+        watch.wrote = true;
+        watch.behind = behind;
+        watch.answering = answering;
+        watch.landed = 0;
         let (kind, request) = if queue {
             let change = StatusChange::Enqueue {
                 node_id,
@@ -381,6 +423,21 @@ impl App {
         self.watches[index].sent = Some(kind.clone());
         self.start_write_in(Stage::Prs, tab, key, kind);
         self.outbox.push(request);
+    }
+
+    fn watch_held(&mut self, key: u64) {
+        let now = self.now;
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return;
+        };
+        let since = *watch.held_since.get_or_insert(now);
+        if now >= since + HELD_FOR {
+            self.end_watch(key, "a failed run waits for an approval", true);
+        }
     }
 
     fn watch_left(&mut self, key: u64) {
@@ -551,17 +608,28 @@ impl App {
         {
             self.clear_failure(Stage::Prs, key);
             self.land(key);
-            self.outbox
-                .push(if tab == self.stage(Stage::Prs).active_tab() {
-                    Request::Refresh(Stage::Prs, tab)
-                } else {
-                    Request::RefreshOnce(Stage::Prs, tab)
-                });
+            if tab == self.stage(Stage::Prs).active_tab() {
+                self.outbox.push(Request::Refresh(Stage::Prs, tab));
+            } else {
+                self.merge_landing.push((key, tab, false));
+                self.outbox.push(Request::RefreshOnce(Stage::Prs, tab));
+            }
             self.watches.retain(|watch| watch.target.key() != key);
             self.notice = Some(format!("#{number} merged"));
             return;
         }
         let harmless = refusal.and_then(|text| harmless(kind, &text));
+        let enqueued = matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
+            && (result.is_ok() || harmless.is_some());
+        if enqueued
+            && let Some(watch) = self
+                .watches
+                .iter_mut()
+                .find(|watch| watch.target.key() == key)
+        {
+            watch.seen = watch.answering.take();
+            watch.landed = STALE_REFRESHES;
+        }
         if let Some(notice) = harmless {
             self.clear_failure(Stage::Prs, key);
             self.notice = Some(format!("#{number} {notice}"));
@@ -573,15 +641,11 @@ impl App {
                 self.notice = Some(format!("#{number} merged by its watch"));
             }
             Err(failure) if failure.kind() != FailureKind::TimedOut && harmless.is_none() => {
-                let reason = if behind
-                    && matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }))
-                {
-                    failure.to_string()
+                let enqueue = matches!(kind, WriteKind::Status(_, StatusChange::Enqueue { .. }));
+                let reason = if behind && enqueue && failure.kind() == FailureKind::Other {
+                    format!("{}: {}", refused(true), github_words(failure))
                 } else {
-                    refused(matches!(
-                        kind,
-                        WriteKind::Status(_, StatusChange::Enqueue { .. })
-                    ))
+                    refused(enqueue)
                 };
                 self.end_watch(key, &reason, false);
             }
@@ -591,36 +655,4 @@ impl App {
             _ => {}
         }
     }
-}
-
-fn github_message(failure: &crate::sources::failure::Failure) -> String {
-    let message = failure.to_string().to_ascii_lowercase();
-    let mut text = String::new();
-    let mut rest = message.as_str();
-    while let Some((before, after)) = rest.split_once(" (") {
-        text.push_str(before);
-        rest = after.split_once(')').map_or("", |(_, tail)| tail);
-    }
-    text.push_str(rest);
-    text
-}
-
-fn harmless(kind: &WriteKind, text: &str) -> Option<&'static str> {
-    match kind {
-        WriteKind::Status(_, StatusChange::Enqueue { .. })
-            if text.contains("already") && text.contains("queue") =>
-        {
-            Some("is in the merge queue already")
-        }
-        _ => None,
-    }
-}
-
-fn refused(enqueue: bool) -> String {
-    if enqueue {
-        "it could not be added to the merge queue"
-    } else {
-        "its merge failed"
-    }
-    .to_string()
 }

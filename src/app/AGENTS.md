@@ -231,7 +231,13 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   rerun through the same `WriteKind::Rerun` write `f` sends (`start_write_in`, with the watch's
   stage and tab, not the focus), one retry per rerun, at most `prs.watch_retries`, and only
   once nothing runs, so one retry covers every failed run; a failed check whose run is not
-  concluded, or under a newer run still running, counts as running. It waits while any write on
+  concluded, or under a newer run still running, counts as running. A check awaiting an
+  approval (`Check::awaiting_approval`) does not, nor does a failed check whose run only such a
+  check holds open (`Check::run_awaits_approval`): GitHub cannot rerun that run, so with nothing
+  else to rerun the watch waits, and ends with the mark `a failed run waits for an approval`
+  once the run has been held for 30 minutes (`HELD_FOR`, `Watch::held_since`, cleared by any
+  other verdict), since `WAITING` is also a wait timer or a rule an app clears (#198,
+  `plans/phase-99-watch-gaps.md` holds the states). It waits while any write on
   the row is in flight and for `FOLLOW_UP` after any rerun on the row answered (one sent by hand
   too), since the first refresh after a rerun often still lacks its checks. While a write runs
   on a watched row, `S` offers `w  unwatch` alone, so a watch can always be stopped. A popup letter and a confirm `y` are refused with the busy line while any write runs on their row (unwatch excepted), and the watch starts no write while the popup or the dialog is open on its row, so a background write never runs beside the user's. A push, a merge, a close or leaving the tab ends it with a
@@ -246,7 +252,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   will do below the question. Green and mergeable (`CLEAN`,
   `HAS_HOOKS`, `UNSTABLE`, and on a merge-queue base `BEHIND` with `reviewDecision` `APPROVED`
   or empty, since the queue does not need the branch up to date, #172; a refused enqueue of it
-  ends the watch with GitHub's own reason, since `BEHIND` can hide other requirements), it sends
+  ends the watch with `it could not be added to the merge queue: <GitHub's words>`, the first
+  line without gh's `gh: `, since `BEHIND` can hide other requirements; a failure that is not a
+  refusal, an offline or signed-out `gh` or a crash, reads only the generic line), it sends
   `m`'s write pinned to the watched head: `Request::Merge`, or
   `StatusChange::Enqueue` where `isMergeQueueEnabled` whatever auto-merge reads; with auto-merge
   already on and no merge queue it waits for GitHub to merge. **Behind on a base without a merge
@@ -262,14 +270,22 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   watching a queued pull request. History is not news: `Watch::seen` is the last queue event
   (`PullRequest::queue_event`) at `y`, and only a different one, on a queue base, is news: a
   kick (`failed_checks`) is re-added, any other removal ends the watch; conveyor's clock is never
-  compared with GitHub's. One budget: the first merge or enqueue is free, every later write
+  compared with GitHub's. An enqueue that lands (or is refused as already queued) moves `seen` to
+  the event it answered (`Watch::answering`) and sets `Watch::landed` to two: until a new queue
+  event, up to two refreshes that do not show it queued wait instead of sending again
+  (`Verdict::Landing`), and the third resends, so an entry that never shows cannot hold the
+  watch forever; a timed-out enqueue did not land, so it is sent again at once. One budget: the first merge or enqueue is free, every later write
   (rerun, re-add, resend after a timeout) spends a retry of `prs.watch_retries`.
   `Watch::sent` is the write it waits on; `watched_write_landed` hears its answer from
   `receive_merged` and `receive_status`:
   refused ends it (the write's mark stays) except an enqueue already queued, which counts as
   success, and a merge or enqueue refused with "pull request is already merged", which lands the
-  row, refreshes its tab and ends it with `#N merged` and no mark (all matched without any of gh's
-  `(<mutation>)` suffixes, since `(enqueuePullRequest)` holds "queue"); the merge going through
+  row (and the watch's own tab when it is hidden, so `u` and `t` wait there too), refreshes its
+  tab and ends it with `#N merged` and no mark (all matched without a ` (<path>)` suffix per
+  error, letters, digits, `_` and `.` before the end of a line or a `,`, since
+  `(enqueuePullRequest)` holds "queue"; other parentheses are kept). `gh api graphql`, which
+  sends the enqueue, writes `gh: <message>` and each further error on a line of its own, with no
+  suffix (`tests/fixtures/enqueue-refused-no-queue.txt`); the suffix is the shape of `gh pr`. The merge going through
   ends it with `#N merged by its watch` (`gh pr merge` on a pull request it reads as merged
   exits 0, gh v2.103.3 source). It waits while its row is in `merge_landing`, which for a watch
   on a hidden tab also needs a fetch of that tab. Unwatch acts on the row's key alone, busy or

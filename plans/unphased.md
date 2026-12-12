@@ -105,7 +105,9 @@ from their fragment.
   and an enqueue GitHub refuses ends the watch with GitHub's own words in the footer
   (`docs/known-limits.md`). A plain base asking for an up-to-date branch refuses the merge, so
   there `BEHIND` waits as before. `CHANGES_REQUESTED` ends the watch before the merge state is
-  read, as before. The merge states the watch sees, once green and not queued:
+  read, as before. Phase 99 (#198) adds the states of a failed enqueue, a landed re-add, an
+  approval wait and a hidden tab: [plans/phase-99-watch-gaps.md](phase-99-watch-gaps.md). The
+  merge states the watch sees, once green and not queued:
 
   | Merge state | On a merge-queue base | On a plain base | Test in `tests/watch/` |
   | --- | --- | --- | --- |
