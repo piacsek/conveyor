@@ -99,7 +99,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 94 | [merge queue health remembers months that have ended (#207)](plans/phase-94-health-cache.md) | v0.51.0 |
 | 96 | [the merge queue health chart says what its bars count, and switches to a rate (#158)](plans/phase-96-health-chart-rate.md) | v0.52.0 |
 | 97 | [the help is a centred box of grouped keys that explains the card glyphs (#222)](plans/phase-97-grouped-help.md) | v0.53.0 |
-| 98 | [one key quiets the screen down to titles and failures (#230)](plans/phase-98-zen.md) | |
+| 98 | [one key quiets the screen down to titles and failures (#230)](plans/phase-98-zen.md) | v0.54.0 |
+| 99 | [watching a pull request no longer ends early, waits forever or misreports (#198)](plans/phase-99-watch-gaps.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

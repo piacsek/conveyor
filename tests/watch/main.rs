@@ -1,6 +1,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod approval;
 mod behind;
 mod busy;
 mod card;
@@ -10,4 +11,5 @@ mod left;
 mod merge;
 mod popup;
 mod queue;
+mod refused;
 mod tabs;

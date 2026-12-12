@@ -1,8 +1,10 @@
-use conveyor::app::{Request, Stage};
+use conveyor::app::{Input, Request, Stage};
+use conveyor::model::health::EventKind;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
-    failing_pr, fetched_once, reruns, still_watching, two_tabs, watchable, watched,
+    enqueue, failing_pr, fetched_once, left, queued, reruns, status_answer, still_watching,
+    two_tabs, watchable, watched,
 };
 use crate::support::{Harness, NOW, key, prs_in, tick_at};
 
@@ -122,5 +124,28 @@ fn a_watch_s_rerun_on_a_hidden_tab_refreshes_that_tab_once() {
         h.requests.contains(&Request::RefreshOnce(Stage::Prs, 0)),
         "{:?}",
         h.requests
+    );
+}
+
+#[test]
+fn an_already_merged_answer_on_a_hidden_tab_holds_u_back_there() {
+    let mut h = Harness::with_config(160, 20, two_tabs(true));
+    watched(&mut h, queued());
+    h.run(vec![
+        key(KeyCode::Tab),
+        prs_in(0, vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(enqueue(), Err("gh: Pull request is already merged")),
+        Ok(Input::Fetching(Stage::Prs, 1)),
+        prs_in(1, vec![watchable(4830, "Other")]),
+        key(KeyCode::Char('1')),
+        key(KeyCode::Char('S')),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen()
+            .contains("u  update branch · waiting for My PRs to catch up with"),
+        "{}",
+        h.screen()
     );
 }

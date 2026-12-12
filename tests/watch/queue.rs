@@ -1,13 +1,12 @@
-use std::time::{Duration, UNIX_EPOCH};
-
 use conveyor::config::Config;
-use conveyor::model::health::{Event, EventKind};
-use conveyor::model::prs::{MergeState, PullRequest, ReviewDecision, StatusChange};
+use conveyor::model::health::EventKind;
+use conveyor::model::prs::{MergeState, ReviewDecision};
 use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
-    failing_pr, footer, reruns, status_answer, statuses, still_watching, tall, watchable, watched,
+    enqueue, failing_pr, footer, left, queued, reruns, status_answer, statuses, still_watching,
+    tall, watchable, watched,
 };
 use crate::support::{Harness, NOW, fetching, key, prs, tick_at};
 use conveyor::app::Stage;
@@ -487,7 +486,9 @@ fn a_refused_enqueue_of_a_behind_pull_request_ends_the_watch_with_github_s_reaso
     .unwrap();
 
     assert!(
-        footer(&h).contains("stopped watching #4821: GraphQL: A conversation must be resolved"),
+        footer(&h).contains(
+            "stopped watching #4821: it could not be added to the merge queue: GraphQL: A conversation must be resolved "
+        ),
         "{}",
         footer(&h)
     );
@@ -529,37 +530,88 @@ fn watching_an_unapproved_behind_pull_request_on_a_merge_queue_base_sends_nothin
     assert!(statuses(&h).is_empty(), "{:?}", h.requests);
 }
 
+#[test]
+fn a_refresh_still_showing_the_kick_after_the_re_add_landed_waits() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(enqueue(), Ok(())),
+        fetching(Stage::Prs),
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_refresh_not_showing_a_landed_enqueue_yet_waits() {
+    let mut not_yet = queued();
+    not_yet.queue_position = None;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![not_yet.clone()]),
+        status_answer(enqueue(), Ok(())),
+        fetching(Stage::Prs),
+        prs(vec![not_yet]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+    assert!(still_watching(&mut h));
+}
+
+#[test]
+fn a_landed_enqueue_still_not_shown_after_two_refreshes_is_sent_again() {
+    let mut not_yet = queued();
+    not_yet.queue_position = None;
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    h.run(vec![
+        prs(vec![not_yet.clone()]),
+        status_answer(enqueue(), Ok(())),
+        fetching(Stage::Prs),
+        prs(vec![not_yet.clone()]),
+        fetching(Stage::Prs),
+        prs(vec![not_yet.clone()]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 1);
+
+    h.run(vec![fetching(Stage::Prs), prs(vec![not_yet])])
+        .unwrap();
+
+    assert_eq!(statuses(&h).len(), 2);
+}
+
+#[test]
+fn a_new_kick_after_a_landed_re_add_is_added_back() {
+    let mut h = tall();
+    watched(&mut h, queued());
+
+    h.run(vec![
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        status_answer(enqueue(), Ok(())),
+        fetching(Stage::Prs),
+        prs(vec![left(EventKind::Kicked, NOW + 60)]),
+        fetching(Stage::Prs),
+        prs(vec![left(EventKind::Kicked, NOW + 180)]),
+    ])
+    .unwrap();
+
+    assert_eq!(statuses(&h).len(), 2);
+}
+
 fn with_retries(retries: u32) -> Harness {
     let mut config = Config::default();
     config.prs.watch_retries = retries;
     Harness::with_config(160, 20, config)
-}
-
-fn queued() -> PullRequest {
-    let mut pull = watchable(4821, "Retry hooks");
-    pull.node_id = "PR_kwDOAcme4821".to_string();
-    pull.merge_state = MergeState::Clean;
-    pull.merge_queue_enabled = true;
-    pull.queue_position = Some(1);
-    pull
-}
-
-fn left(kind: EventKind, at: u64) -> PullRequest {
-    let mut pull = queued();
-    pull.queue_position = None;
-    pull.queue_event = Some(Event {
-        at: UNIX_EPOCH + Duration::from_secs(at),
-        kind,
-    });
-    pull
-}
-
-fn enqueue() -> StatusChange {
-    StatusChange::Enqueue {
-        node_id: "PR_kwDOAcme4821".to_string(),
-        head_oid: "8c1f2a7d4821".to_string(),
-        jump: false,
-    }
 }
 
 fn enqueue_timed_out() -> std::io::Result<conveyor::app::Input> {

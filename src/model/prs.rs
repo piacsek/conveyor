@@ -34,6 +34,8 @@ pub struct Check {
     pub run_id: Option<u64>,
     pub run_finished: bool,
     pub newer_run_running: bool,
+    pub awaiting_approval: bool,
+    pub run_awaits_approval: bool,
 }
 
 impl Check {
@@ -321,6 +323,7 @@ fn overall(checks: &[Check]) -> Option<CheckState> {
 fn newest_checks(nodes: &[serde_json::Value]) -> Vec<Check> {
     let newest_runs = newest_runs(nodes);
     let running_runs = running_runs(nodes);
+    let held = held_by_approval(nodes);
     let mut newest: Vec<(CheckKey, u64, Check)> = Vec::new();
     for node in nodes {
         let Some(mut check) = parse_check(node) else {
@@ -334,6 +337,8 @@ fn newest_checks(nodes: &[serde_json::Value]) -> Vec<Check> {
             .pointer("/checkSuite/conclusion")
             .is_some_and(|v| !v.is_null());
         check.newer_run_running = newer_run_in(node, &key, &running_runs);
+        check.run_awaits_approval =
+            !check.run_finished && check.run_id.is_some_and(|run| held.contains(&run));
         let id = node.get("databaseId").and_then(|v| v.as_u64()).unwrap_or(0);
         match newest.iter_mut().find(|(kept, _, _)| *kept == key) {
             Some(kept) if id > kept.1 => *kept = (key, id, check),
@@ -480,6 +485,7 @@ fn parse_check(node: &serde_json::Value) -> Option<Check> {
             started_at: timestamp(node, "startedAt"),
             completed_at: timestamp(node, "completedAt"),
             run_id: run_id(node),
+            awaiting_approval: awaits_approval(status),
             ..Check::default()
         });
     }
@@ -495,6 +501,30 @@ fn parse_check(node: &serde_json::Value) -> Option<Check> {
         url: text(node, "targetUrl"),
         ..Check::default()
     })
+}
+
+fn awaits_approval(status: Option<&str>) -> bool {
+    status == Some("WAITING")
+}
+
+fn held_by_approval(nodes: &[serde_json::Value]) -> Vec<u64> {
+    let mut held: Vec<u64> = Vec::new();
+    let mut running: Vec<u64> = Vec::new();
+    for node in nodes {
+        let open = node
+            .pointer("/checkSuite/conclusion")
+            .is_none_or(|v| v.is_null());
+        let (Some(run), true) = (run_id(node), open) else {
+            continue;
+        };
+        match node.get("status").and_then(|v| v.as_str()) {
+            Some("COMPLETED") => {}
+            status if awaits_approval(status) => held.push(run),
+            _ => running.push(run),
+        }
+    }
+    held.retain(|run| !running.contains(run));
+    held
 }
 
 fn check_run_conclusion(status: Option<&str>, conclusion: Option<&str>) -> CheckConclusion {

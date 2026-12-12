@@ -561,3 +561,65 @@ fn a_pull_request_without_a_state_is_open() {
     use conveyor::model::prs::PrState;
     assert_eq!(one(r#"{"number": 7}"#).state, PrState::Open);
 }
+
+#[test]
+fn a_waiting_check_run_awaits_an_approval() {
+    let pr = with_checks(&[ci_check("deploy", "WAITING", "null", 1, 70, RUNNING)]);
+
+    assert!(pr.checks_detail[0].awaiting_approval);
+}
+
+#[test]
+fn a_requested_check_run_does_not_await_an_approval() {
+    let pr = with_checks(&[ci_check("matrix", "REQUESTED", "null", 1, 70, RUNNING)]);
+
+    assert!(!pr.checks_detail[0].awaiting_approval);
+}
+
+#[test]
+fn a_run_with_a_requested_job_beside_a_failure_does_not_await_an_approval() {
+    let pr = with_checks(&[
+        ci_check("test", "COMPLETED", FAILED, 1, 70, RUNNING),
+        ci_check("matrix", "REQUESTED", "null", 2, 70, RUNNING),
+    ]);
+
+    let test = pr.checks_detail.iter().find(|c| c.name == "test").unwrap();
+    assert!(!test.run_awaits_approval);
+}
+
+#[test]
+fn a_running_check_run_does_not_await_an_approval() {
+    let pr = with_checks(&[ci_check("test", "IN_PROGRESS", "null", 1, 70, RUNNING)]);
+
+    assert!(!pr.checks_detail[0].awaiting_approval);
+}
+
+#[test]
+fn a_run_held_open_only_by_a_waiting_job_awaits_an_approval() {
+    let pr = with_checks(&[
+        ci_check("test", "COMPLETED", FAILED, 1, 70, RUNNING),
+        ci_check("deploy", "WAITING", "null", 2, 70, RUNNING),
+    ]);
+
+    let test = pr.checks_detail.iter().find(|c| c.name == "test").unwrap();
+    assert!(test.run_awaits_approval);
+}
+
+#[test]
+fn a_run_with_a_job_still_running_does_not_await_an_approval() {
+    let pr = with_checks(&[
+        ci_check("test", "COMPLETED", FAILED, 1, 70, RUNNING),
+        ci_check("deploy", "WAITING", "null", 2, 70, RUNNING),
+        ci_check("lint", "IN_PROGRESS", "null", 3, 70, RUNNING),
+    ]);
+
+    let test = pr.checks_detail.iter().find(|c| c.name == "test").unwrap();
+    assert!(!test.run_awaits_approval);
+}
+
+#[test]
+fn a_finished_run_does_not_await_an_approval() {
+    let pr = with_checks(&[ci_check("test", "COMPLETED", FAILED, 1, 70, FAILED)]);
+
+    assert!(!pr.checks_detail[0].run_awaits_approval);
+}
