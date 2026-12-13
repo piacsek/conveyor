@@ -202,7 +202,7 @@ fn an_up_to_date_answer_for_a_head_the_watch_left_does_not_hold_the_new_one() {
         prs(vec![behind()]),
         prs(vec![adopted.clone()]),
         answer(Ok(BranchUpdate::UpToDate)),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
         prs(vec![adopted]),
     ])
     .unwrap();
@@ -320,7 +320,7 @@ fn a_timed_out_update_still_behind_after_the_wait_is_sent_again() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Err(Failure::unanswered("may be updated", 60))),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
         prs(vec![behind()]),
     ])
     .unwrap();
@@ -345,7 +345,9 @@ fn each_update_spends_a_retry() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
+        prs(vec![still_behind.clone()]),
+        tick_at(NOW + 120),
         prs(vec![still_behind]),
     ])
     .unwrap();
