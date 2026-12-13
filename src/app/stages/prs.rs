@@ -19,12 +19,12 @@ pub struct PrsStage {
     active: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Paging {
     total: usize,
     more: bool,
     pages: usize,
-    read: usize,
+    kept: Vec<u64>,
     asked: Option<usize>,
     user: Option<u64>,
 }
@@ -88,12 +88,10 @@ impl PrsStage {
     }
 
     pub fn read_in(&self, tab: usize, key: u64) -> Option<&PullRequest> {
-        let read = self.paging.get(tab)?.read;
-        self.tabs
-            .get(tab)?
-            .all()
-            .iter()
-            .find(|pr| pr.key() == key && pr.page < read)
+        if self.paging.get(tab)?.kept.contains(&key) {
+            return None;
+        }
+        self.tabs.get(tab)?.all().iter().find(|pr| pr.key() == key)
     }
 
     pub fn column(&self) -> &Column<PullRequest> {
@@ -144,7 +142,8 @@ impl StageView for PrsStage {
         {
             let before: Vec<u64> = column.all().iter().map(Row::key).collect();
             let partial = prs.failure.is_some();
-            column.receive_keeping(prs.prs, now, |old| partial && old.page >= prs.pages);
+            let fresh: Vec<u64> = prs.prs.iter().map(Row::key).collect();
+            column.receive_keeping(prs.prs, now, |old| partial && old.page + 1 >= prs.pages);
             let landed =
                 prs.failure.is_some() || paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
             if let Some(failure) = prs.failure {
@@ -169,7 +168,12 @@ impl StageView for PrsStage {
                 } else {
                     prs.pages
                 },
-                read: prs.pages,
+                kept: column
+                    .all()
+                    .iter()
+                    .map(Row::key)
+                    .filter(|key| !fresh.contains(key))
+                    .collect(),
                 asked: paging.asked.filter(|_| !landed),
                 user: paging.user.filter(|_| !landed),
             };
