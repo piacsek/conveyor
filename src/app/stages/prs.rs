@@ -90,10 +90,16 @@ impl PrsStage {
     }
 
     pub fn read_in(&self, tab: usize, key: u64) -> Option<&PullRequest> {
-        if self.paging.get(tab)?.kept.contains(&key) {
+        if self.kept_in(tab, key) {
             return None;
         }
         self.tabs.get(tab)?.all().iter().find(|pr| pr.key() == key)
+    }
+
+    pub fn kept_in(&self, tab: usize, key: u64) -> bool {
+        self.paging
+            .get(tab)
+            .is_some_and(|paging| paging.kept.contains(&key))
     }
 
     pub fn column(&self) -> &Column<PullRequest> {

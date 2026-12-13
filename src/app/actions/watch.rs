@@ -43,6 +43,7 @@ pub struct Watch {
     wrote: bool,
     behind: bool,
     left: bool,
+    kept: bool,
     missed: bool,
     merged: bool,
     failed_reads: u8,
@@ -69,6 +70,7 @@ enum Verdict {
     Landing,
     Merged,
     Left,
+    Kept,
 }
 
 fn verdict(
@@ -253,6 +255,7 @@ impl App {
             wrote: false,
             behind: false,
             left: false,
+            kept: false,
             missed: false,
             merged: false,
             failed_reads: 0,
@@ -301,6 +304,9 @@ impl App {
             .filter(|watch| watch.tab == tab)
             .map(|watch| {
                 let key = watch.target.key();
+                if self.prs.kept_in(tab, key) {
+                    return (key, Verdict::Kept);
+                }
                 let pr = self.prs.read_in(tab, key);
                 let quiet = watch.quiet_until.is_some_and(|until| self.now < until);
                 let asking = match &self.mode {
@@ -327,7 +333,11 @@ impl App {
                     .filter(|watch| watch.target.key() == key)
                     .for_each(|watch| watch.held_since = None);
             }
-            if !matches!(verdict, Verdict::Left) {
+            self.watches
+                .iter_mut()
+                .filter(|watch| watch.target.key() == key)
+                .for_each(|watch| watch.kept = matches!(verdict, Verdict::Kept));
+            if !matches!(verdict, Verdict::Left | Verdict::Kept) {
                 self.watches
                     .iter_mut()
                     .filter(|watch| watch.target.key() == key)
@@ -357,6 +367,7 @@ impl App {
                 Verdict::Update => self.watch_update(key),
                 Verdict::Merged => self.watch_merged(key),
                 Verdict::Left => self.watch_left(key, tab),
+                Verdict::Kept => self.read_watched_state(key),
             }
         }
     }
@@ -467,6 +478,10 @@ impl App {
             watch.missed = true;
             return;
         }
+        self.read_watched_state(key);
+    }
+
+    fn read_watched_state(&mut self, key: u64) {
         if let Some(watch) = self
             .watches
             .iter_mut()
@@ -514,13 +529,20 @@ impl App {
                 else {
                     return;
                 };
-                watch.failed_reads += 1;
                 watch.left = false;
+                if watch.kept {
+                    return;
+                }
+                watch.failed_reads += 1;
                 if watch.failed_reads > 1 {
                     self.end_watch(key, "it left My PRs", false);
                 }
             }
+            Ok(PrState::Open) if self.watch_waits_for_its_page(key) => {}
             Ok(PrState::Open) if self.watch_pages_on(key) => {}
+            Ok(PrState::Open) if self.watch_walks_failed(key) => {
+                self.end_watch(key, "its page of My PRs keeps failing", false);
+            }
             Ok(_) => self.end_watch(key, "it left My PRs", false),
         }
     }
@@ -552,6 +574,20 @@ impl App {
             self.outbox.push(Request::MorePrs(tab));
         }
         true
+    }
+
+    fn watch_waits_for_its_page(&mut self, key: u64) -> bool {
+        self.watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key && watch.kept)
+            .map(|watch| watch.left = false)
+            .is_some()
+    }
+
+    fn watch_walks_failed(&self, key: u64) -> bool {
+        self.watches
+            .iter()
+            .any(|watch| watch.target.key() == key && watch.failed_walks > 1)
     }
 
     fn watch_writing(&self, key: u64) -> bool {

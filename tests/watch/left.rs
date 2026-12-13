@@ -1,4 +1,4 @@
-use conveyor::app::{Input, Request};
+use conveyor::app::{Input, Request, pull_key};
 use conveyor::model::prs::PrState;
 use conveyor::sources::failure::Failure;
 
@@ -344,7 +344,7 @@ fn a_watch_on_a_refresh_whose_later_page_failed_asks_for_no_page_while_open() {
 }
 
 #[test]
-fn an_open_watch_whose_page_keeps_failing_ends_after_the_second_failed_walk() {
+fn an_open_watch_whose_page_keeps_failing_ends_after_the_second_failed_walk_saying_so() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
     let clean = || prs_paged(0, vec![watchable(4830, "Other")], 46, 1);
@@ -364,7 +364,7 @@ fn an_open_watch_whose_page_keeps_failing_ends_after_the_second_failed_walk() {
     .unwrap();
 
     assert!(
-        footer(&h).contains("stopped watching #4821: it left My PRs"),
+        footer(&h).contains("stopped watching #4821: its page of My PRs keeps failing"),
         "{}",
         footer(&h)
     );
@@ -374,6 +374,79 @@ fn an_open_watch_whose_page_keeps_failing_ends_after_the_second_failed_walk() {
         .filter(|request| **request == Request::MorePrs(0))
         .count();
     assert_eq!(more, 2);
+}
+
+#[test]
+fn an_open_watch_on_a_row_kept_from_a_page_that_keeps_failing_keeps_watching() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let both = vec![watchable(4830, "Other"), watchable(4821, "Retry hooks")];
+    let partly = || prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504");
+
+    h.run(vec![
+        prs_paged(0, both, 46, 2),
+        partly(),
+        state(Ok(PrState::Open)),
+        partly(),
+        state(Ok(PrState::Open)),
+        partly(),
+        state(Ok(PrState::Open)),
+        partly(),
+        state(Ok(PrState::Open)),
+    ])
+    .unwrap();
+
+    assert_eq!(asked(&h), 4);
+    assert!(
+        !h.requests.contains(&Request::MorePrs(0)),
+        "{:?}",
+        h.requests
+    );
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+    assert!(h.app.watching(pull_key("acme/webapp", 4821)));
+}
+
+#[test]
+fn a_watch_on_a_kept_row_reads_its_state_on_the_first_result_that_keeps_it() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let both = vec![watchable(4830, "Other"), watchable(4821, "Retry hooks")];
+
+    h.run(vec![
+        prs_paged(0, both, 46, 2),
+        prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504"),
+        state(Ok(PrState::Closed)),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it left My PRs"),
+        "{}",
+        footer(&h)
+    );
+}
+
+#[test]
+fn failed_state_reads_on_a_kept_row_do_not_end_the_watch() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let both = vec![watchable(4830, "Other"), watchable(4821, "Retry hooks")];
+    let partly = || prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504");
+    let failed = || state(Err("gh: HTTP 502".to_string().into()));
+
+    h.run(vec![
+        prs_paged(0, both, 46, 2),
+        partly(),
+        failed(),
+        partly(),
+        failed(),
+        partly(),
+        failed(),
+    ])
+    .unwrap();
+
+    assert_eq!(asked(&h), 3);
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
 }
 
 fn asked(h: &crate::support::Harness) -> usize {
