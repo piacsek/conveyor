@@ -35,6 +35,7 @@ path named in the Layout block of this file or of a directory's guide does not e
 src/                 the binary and its library; its map and its guides in src/AGENTS.md
 tests/               outside-in tests and the ones that hold the repo to its rules; tests/AGENTS.md
 scripts/             gates, ship, scrub, dev install, release and sweep scripts; scripts/AGENTS.md
+examples/            examples/ratknife.rs runs the shared ratknife dev toolkit (`cargo run --example ratknife`)
 docs/                screenshots, the docs rule (docs/AGENTS.md), docs/process.md, docs/known-limits.md
 changes/             one fragment per pull request that feeds the binary; add-only, see Releasing
 plans/               one plan per phase, plans/metrics.md, plans/unphased.md
