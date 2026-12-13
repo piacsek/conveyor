@@ -164,7 +164,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `k` (move up in Normal mode) opens k9s.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
-  older than they look), on the selected row while a write started on it is in flight (the
+  older than they look; in My PRs, after a later page failed, only on the rows that result kept,
+  `Paging::kept`, since a page that keeps failing would otherwise refuse every row for good), on the selected row while a write started on it is in flight (the
   footer repeats that write's progress line, `marking #N ready…`; a write on a pull request
   holds it busy in both My PRs and the Merge queue, `Stage::pull_group`, and both cards show
   its word), and with no row selected (`nothing selected`). Every other row opens the popup, so several
@@ -537,7 +538,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   when (1) `start_write` starts a new write on that row, (2) `Esc` is pressed with the marked
   card selected, or (3) a successful fetch of its column no longer holds the row
   (`prune_failures` after `receive`, asking `Listing::holds`, all rows, not just the filtered
-  ones; a result whose later page failed prunes nothing, so a mark stays with its kept row).
+  ones; a result whose later page failed holds its kept rows, so their marks stay, and prunes
+  the marks of rows gone from the pages it read).
   A failed fetch and a fetch that still holds the row keep it: clearing on refresh
   would bring the lost failure back on the refresh interval. How it is drawn: see
   `src/ui/AGENTS.md`.

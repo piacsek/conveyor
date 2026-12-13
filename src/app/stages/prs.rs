@@ -24,6 +24,7 @@ struct Paging {
     total: usize,
     more: bool,
     pages: usize,
+    partial: bool,
     kept: Vec<u64>,
     asked: Option<usize>,
     user: Option<u64>,
@@ -80,10 +81,11 @@ impl PrsStage {
         asked.then_some(self.active)
     }
 
-    pub fn forget_ask(&mut self, tab: usize) {
+    pub fn fetch_failed(&mut self, tab: usize) {
         if let Some(paging) = self.paging.get_mut(tab) {
             paging.asked = None;
             paging.user = None;
+            paging.partial = false;
         }
     }
 
@@ -168,6 +170,7 @@ impl StageView for PrsStage {
                 } else {
                     prs.pages
                 },
+                partial,
                 kept: column
                     .all()
                     .iter()
@@ -224,7 +227,13 @@ impl StageView for PrsStage {
     }
 
     fn menu(&self, context: &Context) -> Result<Menu, String> {
-        if self.column().error.is_some() {
+        let paging = &self.paging[self.active];
+        let brought_back = paging.partial
+            && self
+                .column()
+                .selected()
+                .is_some_and(|pr| !paging.kept.contains(&pr.key()));
+        if self.column().error.is_some() && !brought_back {
             return Err("the last refresh failed; press r and try again".to_string());
         }
         let pr = self.column().selected().ok_or("nothing selected")?;
