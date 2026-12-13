@@ -346,6 +346,8 @@ fn each_update_spends_a_retry() {
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::Updated)),
         tick_at(NOW + 60),
+        prs(vec![still_behind.clone()]),
+        tick_at(NOW + 120),
         prs(vec![still_behind]),
     ])
     .unwrap();

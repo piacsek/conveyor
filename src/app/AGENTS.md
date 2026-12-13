@@ -269,13 +269,15 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   watch's own update created (#242): a new head after a `u` by hand, with either update method,
   ends the watch with `new commits were pushed` as before #216, so the dialog's rebase line
   stays true. After its own `Updated` or timeout on the pinned head it holds every write and
-  adopts the next new head until a result on the pinned head comes a minute or more after the
-  answer (`LANDS_WITHIN`; it did not land, or GitHub failed it after answering), then judges as
-  usual; while its own update runs any new head is adopted at once, and the later answer, no
-  longer for the pinned head, pins nothing, so a push after it still ends the watch. A head it
-  moved to gets no write until a minute after the answer, and two minutes while it shows no
-  check (`NO_CHECKS_AFTER`, a repository without checks), so a fast bot status does not open
-  the merge before CI queues, unless CI takes longer than that (`docs/known-limits.md`).
+  adopts the next new head until the first result on the pinned head that comes a minute or
+  more after the answer (`LANDS_WITHIN`; it did not land, or GitHub failed it after answering),
+  so the window can last a refresh interval or longer, then judges as usual; an `already
+  up-to-date` answer reopens it only for its own update. While its own update runs any new head
+  is adopted at once, and the later answer, no longer for the pinned head, pins nothing, so a
+  push after it still ends the watch. A head it moved to gets no write until a minute after the
+  move, and two minutes while it shows no check (`NO_CHECKS_AFTER`, a repository without
+  checks), so a fast bot status does not open the merge before CI queues, unless CI takes
+  longer than that (`docs/known-limits.md`).
   `already up-to-date` for the pinned head sends no update on it until a result after
   `FOLLOW_UP` reads a known state other than `BEHIND` (`UNKNOWN` is GitHub recomputing) or two
   such results still read `BEHIND`, since GitHub's merge state can lag and the base can move

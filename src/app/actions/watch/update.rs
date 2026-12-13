@@ -17,7 +17,7 @@ pub(super) struct Follow {
     up_to_date: Option<u8>,
     updated: bool,
     awaits: bool,
-    moved: bool,
+    moved: Option<SystemTime>,
     answered: Option<SystemTime>,
 }
 
@@ -28,7 +28,7 @@ impl Follow {
         } else {
             LANDS_WITHIN
         };
-        self.awaits || (self.moved && self.answered.is_some_and(|at| now < at + wait))
+        self.awaits || self.moved.is_some_and(|at| now < at + wait)
     }
 }
 
@@ -73,7 +73,7 @@ impl App {
             } else if follow.awaits || updating {
                 watch.target.head_oid.clone_from(&pr.head_oid);
                 *follow = Follow {
-                    moved: true,
+                    moved: Some(now),
                     answered: follow.answered,
                     ..Follow::default()
                 };
@@ -136,7 +136,7 @@ impl App {
         }
         if pinned && matches!(result, Ok(BranchUpdate::UpToDate)) {
             watch.follow.up_to_date = Some(STALE_RESULTS);
-            if watch.follow.updated {
+            if ours && watch.follow.updated {
                 watch.follow.awaits = true;
                 watch.follow.answered = Some(self.now);
             }

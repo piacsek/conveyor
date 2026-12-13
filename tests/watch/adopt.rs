@@ -20,6 +20,8 @@ fn an_updated_branch_moves_the_watch_to_its_new_head() {
         answer(Ok(BranchUpdate::Updated)),
         tick_at(NOW + 60),
         prs(vec![new_head(true)]),
+        tick_at(NOW + 120),
+        prs(vec![new_head(true)]),
     ])
     .unwrap();
 
@@ -92,7 +94,7 @@ fn an_update_whose_head_shows_late_is_still_adopted() {
 }
 
 #[test]
-fn a_status_reported_right_after_an_update_does_not_open_the_merge() {
+fn a_status_reported_right_after_the_move_does_not_open_the_merge() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
@@ -101,21 +103,21 @@ fn a_status_reported_right_after_an_update_does_not_open_the_merge() {
         answer(Ok(BranchUpdate::Updated)),
         tick_at(NOW + 10),
         prs(vec![new_head(true)]),
-        tick_at(NOW + 59),
+        tick_at(NOW + 69),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
 
     assert!(merges(&h).is_empty(), "{:?}", h.requests);
 
-    h.run(vec![tick_at(NOW + 60), prs(vec![new_head(true)])])
+    h.run(vec![tick_at(NOW + 70), prs(vec![new_head(true)])])
         .unwrap();
 
     assert_eq!(merges(&h).len(), 1);
 }
 
 #[test]
-fn a_head_with_no_checks_after_an_update_waits_two_minutes_for_its_merge() {
+fn a_head_with_no_checks_after_an_update_waits_two_minutes_from_the_move_for_its_merge() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
@@ -126,17 +128,61 @@ fn a_head_with_no_checks_after_an_update_waits_two_minutes_for_its_merge() {
         prs(vec![new_head(false)]),
         tick_at(NOW + 60),
         prs(vec![new_head(false)]),
-        tick_at(NOW + 119),
+        tick_at(NOW + 129),
         prs(vec![new_head(false)]),
     ])
     .unwrap();
 
     assert!(merges(&h).is_empty(), "{:?}", h.requests);
 
-    h.run(vec![tick_at(NOW + 120), prs(vec![new_head(false)])])
+    h.run(vec![tick_at(NOW + 130), prs(vec![new_head(false)])])
         .unwrap();
 
     assert_eq!(merges(&h).len(), 1);
+}
+
+#[test]
+fn a_head_first_shown_long_after_the_update_is_not_merged_on_that_result() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 130),
+        prs(vec![new_head(false)]),
+    ])
+    .unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+}
+
+#[test]
+fn a_hand_update_answered_up_to_date_after_the_window_adopts_no_new_head() {
+    let mut pushed = waiting();
+    pushed.head_oid = "77aa01de4821".to_string();
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 60),
+        prs(vec![waiting()]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        answer(Ok(BranchUpdate::UpToDate)),
+        tick_at(NOW + 70),
+        prs(vec![pushed]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates_sent(&h), 2);
+    assert!(
+        footer(&h).contains("stopped watching #4821: new commits were pushed"),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]
@@ -152,7 +198,7 @@ fn an_up_to_date_answer_after_a_timed_out_update_adopts_the_late_head() {
         answer(Ok(BranchUpdate::UpToDate)),
         tick_at(NOW + 70),
         prs(vec![new_head(true)]),
-        tick_at(NOW + 120),
+        tick_at(NOW + 130),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
@@ -176,7 +222,7 @@ fn an_up_to_date_answer_after_an_update_whose_head_showed_late_adopts_it() {
         answer(Ok(BranchUpdate::UpToDate)),
         tick_at(NOW + 70),
         prs(vec![new_head(true)]),
-        tick_at(NOW + 120),
+        tick_at(NOW + 130),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
@@ -240,7 +286,7 @@ fn a_new_head_with_no_check_reported_yet_is_not_merged() {
 
     assert!(merges(&h).is_empty(), "{:?}", h.requests);
 
-    h.run(vec![tick_at(NOW + 60), prs(vec![new_head(true)])])
+    h.run(vec![tick_at(NOW + 70), prs(vec![new_head(true)])])
         .unwrap();
 
     let sent = merges(&h);
