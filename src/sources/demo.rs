@@ -53,7 +53,7 @@ impl Demo {
     fn answer(&self, fixture: &str) -> Result<Value, Failure> {
         let mut value: Value = serde_json::from_str(fixture)
             .map_err(|err| Failure::from(format!("demo fixture is invalid JSON: {err}")))?;
-        aged(&mut value, SystemTime::now());
+        aged(&mut value, crate::events::now());
         Ok(value)
     }
 
@@ -160,7 +160,7 @@ fn history(base: &str, oldest: &str) -> Value {
         "base": {"committedDate": "ago:370000"},
         "oldest": {"history": {"pageInfo": {"hasNextPage": false}, "nodes": nodes}},
     }}});
-    aged(&mut value, SystemTime::now());
+    aged(&mut value, crate::events::now());
     value
 }
 
@@ -185,7 +185,7 @@ impl Github for Demo {
             }
             QUEUE_QUERY => self.answer(EMPTY_QUEUE),
             HEALTH_QUERY if asks(vars, "repo:acme/webapp ") => Ok(health::search(
-                SystemTime::now(),
+                crate::events::now(),
                 text(vars, "q").unwrap_or_default(),
                 text(vars, "after"),
             )),

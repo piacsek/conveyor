@@ -349,6 +349,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `updated:` window and created by the `created:<=` bound, 100 a page, the cursor being the
   offset, so `fetch_health` splits and pages it as it would a real queue. Every pull request,
   its number and its events come from its UTC hour alone, so two calls of one reading agree.
+- **`CONVEYOR_DEMO_NOW` (RFC 3339) stops the demo's clock** at that time: `events::now`, which
+  the fetchers, the ticks and `Demo` read, returns it for the whole run, so the screenshots never
+  drift; a value that is not a time exits 1. Outside `--demo` it is never read.
 - **`demo::config` keeps the user's config and replaces `[prs]` and `[[repo]]`** with
   `demo/config.toml`; `[ui]` and `[keys]` still apply. The demo runs with `Log::default()`: no
   log file is opened, rotated or written.

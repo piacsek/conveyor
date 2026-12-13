@@ -1,7 +1,7 @@
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -21,6 +21,16 @@ struct Running {
 }
 
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+
+static PINNED: OnceLock<SystemTime> = OnceLock::new();
+
+pub fn pin_clock(at: SystemTime) {
+    let _ = PINNED.set(at);
+}
+
+pub fn now() -> SystemTime {
+    PINNED.get().copied().unwrap_or_else(SystemTime::now)
+}
 
 fn running() -> MutexGuard<'static, Option<Running>> {
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
@@ -98,7 +108,7 @@ impl Clock for SystemClock {
     }
 
     fn system(&self) -> SystemTime {
-        SystemTime::now()
+        now()
     }
 }
 

@@ -281,7 +281,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   shifted and the borders jogged.
 - It runs `conveyor --demo`, which reaches neither `gh` nor `kubectl`, with `HOME` a tempdir
   (through `env`, see the e2e trap in `tests/AGENTS.md`), so the screen shows the demo's footer
-  marker too.
+  marker too. It sets `TZ=UTC` and `CONVEYOR_DEMO_NOW`, so an unchanged view renders the same
+  bytes on every run (`tests/scripts/screenshots.rs`).
 - `scripts/truecolor.py` keeps reversed text (SGR 7, drawn as swapped colours, since freeze
   ignores the code) and struck-through text (SGR 9, which freeze draws), so the active tab and a
   struck tab show as they do in a terminal.

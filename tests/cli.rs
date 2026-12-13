@@ -56,6 +56,24 @@ fn an_argument_after_the_first_prints_usage_on_stderr_and_exits_one() {
 }
 
 #[test]
+fn a_demo_clock_that_is_not_a_time_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_conveyor"))
+        .arg("--demo")
+        .env("HOME", dir.path())
+        .env_remove("CONVEYOR_CONFIG")
+        .env_remove("XDG_CONFIG_HOME")
+        .env("CONVEYOR_DEMO_NOW", "yesterday")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "conveyor: CONVEYOR_DEMO_NOW is not an RFC 3339 time: yesterday\n"
+    );
+}
+
+#[test]
 fn config_prints_the_effective_defaults_as_toml() {
     let out = binary(&["config"]);
     assert!(out.status.success());

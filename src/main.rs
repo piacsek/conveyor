@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use conveyor::app::{
     App, CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MergeTarget, Request, Rows,
@@ -81,21 +81,36 @@ fn main() -> ExitCode {
                 false,
             )
         }
-        Command::Demo => tui(
-            (demo::config(config), config_error),
-            Log::default(),
-            Demo::default,
-            Demo::default,
-            Demo,
-            DemoOpener::default(),
-            true,
-        ),
+        Command::Demo => {
+            if let Err(err) = pin_demo_clock() {
+                return fail(&err);
+            }
+            tui(
+                (demo::config(config), config_error),
+                Log::default(),
+                Demo::default,
+                Demo::default,
+                Demo,
+                DemoOpener::default(),
+                true,
+            )
+        }
         Command::Help | Command::Version | Command::Log => Ok(()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => fail(&err.to_string()),
     }
+}
+
+fn pin_demo_clock() -> Result<(), String> {
+    let Ok(text) = env::var("CONVEYOR_DEMO_NOW") else {
+        return Ok(());
+    };
+    let at = chrono::DateTime::parse_from_rfc3339(&text)
+        .map_err(|_| format!("CONVEYOR_DEMO_NOW is not an RFC 3339 time: {text}"))?;
+    events::pin_clock(at.into());
+    Ok(())
 }
 
 fn config_path() -> PathBuf {
@@ -129,7 +144,7 @@ fn health_writer(
             let pacing = worker::Pacing {
                 latest: &latest,
                 rate_limit: &rate_limit,
-                now: &SystemTime::now,
+                now: &events::now,
                 wait: &thread::sleep,
                 cache: cache.as_ref(),
                 asked: &asked,
@@ -278,7 +293,7 @@ where
         let pacing = worker::Pacing {
             latest: &latest,
             rate_limit: &rate_limit,
-            now: &SystemTime::now,
+            now: &events::now,
             wait: &thread::sleep,
             cache: health_cache.as_ref(),
             asked: &asked,
@@ -422,7 +437,7 @@ fn spawn_builds_fetchers<G: Github + Send + 'static>(
             let source = source
                 .as_mut()
                 .ok_or_else(|| "no repository to watch".to_string())?;
-            let builds = source.fetch(&gh, SystemTime::now())?;
+            let builds = source.fetch(&gh, events::now())?;
             Ok(Rows::Builds(source.into_builds(builds)))
         }
     })
@@ -454,6 +469,6 @@ where
         let kube = kube();
         let (repo, deploy) = deploys[tab].clone();
         let mut source = DeploySource::new(repo, deploy);
-        move || Ok(Rows::Deployed(source.fetch(&gh, &kube, SystemTime::now())))
+        move || Ok(Rows::Deployed(source.fetch(&gh, &kube, events::now())))
     }))
 }
