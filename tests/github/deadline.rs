@@ -19,7 +19,7 @@ fn a_fetch_whose_gh_never_answers_shows_the_timeout_on_its_column_instead_of_a_s
     let gh = shim(&dir, "exec sleep 5").with_deadlines(SHORT, LONG);
     let mut h = Harness::new();
 
-    let fetched = fetch_prs(&gh, &Config::default(), 0).map(Rows::Prs);
+    let fetched = fetch_prs(&gh, &Config::default(), 0, 1).map(Rows::Prs);
     h.run(vec![
         fetching(Stage::Prs),
         Ok(Input::Data(Stage::Prs, 0, fetched)),

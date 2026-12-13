@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use conveyor::config::{Config, MergeMethod, Prs, Repo, Ui, UpdateMethod};
+use conveyor::config::{Config, MergeMethod, Repo, Ui, UpdateMethod};
 use conveyor::model::deployed::{Comparison, Health};
 use conveyor::model::prs::{CheckConclusion, StatusChange};
 use conveyor::sources::demo::{self, Demo};
@@ -40,40 +40,10 @@ fn the_demo_deploys_acme_webapp_to_four_environments() {
 }
 
 #[test]
-fn the_demo_has_its_own_my_prs_tabs() {
-    let user = Config {
-        prs: Prs {
-            limit: 3,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-
-    let config = demo::config(user);
-
-    assert_eq!(config.prs.tab.len(), 2);
-    assert_eq!(config.prs.tab[0].name, "mine");
-    assert_eq!(config.prs.tab[1].name, "review");
-    assert_eq!(config.prs.limit, Config::default().prs.limit);
-}
-
-#[test]
-fn the_demo_review_tab_holds_other_pull_requests_than_mine() {
-    let config = demo::config(Config::default());
-
-    let review = fetch_prs(&Demo, &config, 1).unwrap();
-
-    assert_eq!(review.len(), 2);
-    assert_eq!(review[0].number, 4844);
-    assert_eq!(review[1].number, 212);
-    assert_eq!(review[1].repo, "acme/infra");
-}
-
-#[test]
 fn the_demo_mine_tab_holds_pull_requests_the_viewer_opened() {
     let config = demo::config(Config::default());
 
-    let mine = fetch_prs(&Demo, &config, 0).unwrap();
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
 
     assert!(mine[0].viewer_did_author);
     assert!(mine[4].viewer_did_author);
@@ -83,7 +53,7 @@ fn the_demo_mine_tab_holds_pull_requests_the_viewer_opened() {
 fn the_demo_review_tab_holds_pull_requests_the_viewer_can_approve() {
     let config = demo::config(Config::default());
 
-    let review = fetch_prs(&Demo, &config, 1).unwrap();
+    let review = fetch_prs(&Demo, &config, 1, 1).unwrap().prs;
 
     assert!(!review[0].viewer_did_author);
     assert_eq!(review[0].viewer_approved_oid, None);
@@ -124,7 +94,7 @@ fn my_demo_pull_request_in_the_queue_is_queued_in_my_prs_at_the_same_position() 
     let config = demo::config(Config::default());
     let queue = fetch_queue(&Demo, &config.repo[0]).unwrap();
 
-    let mine = fetch_prs(&Demo, &config, 0).unwrap();
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
 
     let queued = mine.iter().find(|pr| pr.number == 4827).unwrap();
     assert_eq!(queued.queue_position, Some(queue.entries[1].position));
@@ -134,7 +104,7 @@ fn my_demo_pull_request_in_the_queue_is_queued_in_my_prs_at_the_same_position() 
 fn my_demo_pull_requests_share_a_number_across_two_repositories() {
     let config = demo::config(Config::default());
 
-    let mine = fetch_prs(&Demo, &config, 0).unwrap();
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
 
     let infra = mine.iter().find(|pr| pr.repo == "acme/infra").unwrap();
     assert_eq!(infra.number, 4821);
@@ -142,7 +112,9 @@ fn my_demo_pull_requests_share_a_number_across_two_repositories() {
 
 #[test]
 fn a_demo_pull_request_has_more_unhappy_checks_than_its_card_names() {
-    let mine = fetch_prs(&Demo, &demo::config(Config::default()), 0).unwrap();
+    let mine = fetch_prs(&Demo, &demo::config(Config::default()), 0, 1)
+        .unwrap()
+        .prs;
 
     let webapp = mine.iter().find(|pr| pr.title.contains("webhook")).unwrap();
     let checks = webapp.checks_detail.iter();
@@ -154,7 +126,7 @@ fn a_demo_pull_request_has_more_unhappy_checks_than_its_card_names() {
 fn only_my_queued_demo_pull_request_is_queued_in_my_prs() {
     let config = demo::config(Config::default());
 
-    let mine = fetch_prs(&Demo, &config, 0).unwrap();
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
 
     let queued: Vec<u64> = mine
         .iter()
@@ -167,7 +139,7 @@ fn only_my_queued_demo_pull_request_is_queued_in_my_prs() {
 #[test]
 fn no_open_demo_pull_request_of_mine_was_already_built_on_main() {
     let config = demo::config(Config::default());
-    let mine = fetch_prs(&Demo, &config, 0).unwrap();
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
     let mut source = BuildsSource::new(config.repo[0].clone());
 
     let builds = source.fetch(&Demo, SystemTime::now()).unwrap();

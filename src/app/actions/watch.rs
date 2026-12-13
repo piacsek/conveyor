@@ -43,8 +43,10 @@ pub struct Watch {
     wrote: bool,
     behind: bool,
     left: bool,
+    missed: bool,
     merged: bool,
     failed_reads: u8,
+    failed_walks: u8,
     held_since: Option<SystemTime>,
     follow: update::Follow,
 }
@@ -251,8 +253,10 @@ impl App {
             wrote: false,
             behind: false,
             left: false,
+            missed: false,
             merged: false,
             failed_reads: 0,
+            failed_walks: 0,
             held_since: None,
             follow: update::Follow::default(),
         });
@@ -332,7 +336,9 @@ impl App {
                     .filter(|watch| watch.target.key() == key)
                     .for_each(|watch| {
                         watch.left = false;
+                        watch.missed = false;
                         watch.failed_reads = 0;
+                        watch.failed_walks = 0;
                     });
             }
             match verdict {
@@ -353,7 +359,7 @@ impl App {
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
                 Verdict::Update => self.watch_update(key),
                 Verdict::Merged => self.watch_merged(key),
-                Verdict::Left => self.watch_left(key),
+                Verdict::Left => self.watch_left(key, tab),
             }
         }
     }
@@ -454,7 +460,16 @@ impl App {
         }
     }
 
-    fn watch_left(&mut self, key: u64) {
+    fn watch_left(&mut self, key: u64, tab: usize) {
+        let paged = self.prs.pages_in(tab) > 1;
+        if let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key && paged && !watch.missed)
+        {
+            watch.missed = true;
+            return;
+        }
         if let Some(watch) = self
             .watches
             .iter_mut()
@@ -508,8 +523,38 @@ impl App {
                     self.end_watch(key, "it left My PRs", false);
                 }
             }
+            Ok(PrState::Open) if self.watch_pages_on(key) => {}
             Ok(_) => self.end_watch(key, "it left My PRs", false),
         }
+    }
+
+    fn watch_pages_on(&mut self, key: u64) -> bool {
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return false;
+        };
+        let tab = watch.tab;
+        if !self.prs.more_in(tab) {
+            return false;
+        }
+        let failed = self
+            .prs
+            .tab(tab)
+            .is_some_and(|column| column.error.is_some());
+        if failed {
+            watch.failed_walks += 1;
+            if watch.failed_walks > 1 {
+                return false;
+            }
+        }
+        watch.left = false;
+        if !failed && self.prs.ask_more_in(tab) {
+            self.outbox.push(Request::MorePrs(tab));
+        }
+        true
     }
 
     fn watch_writing(&self, key: u64) -> bool {

@@ -2,7 +2,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::config::Key;
 
-use super::{Action, App, Mode, Stage};
+use super::{Action, App, Mode, Request, Stage};
 
 impl App {
     pub fn handle_key(&mut self, key: KeyEvent) -> Action {
@@ -173,14 +173,31 @@ impl App {
             KeyCode::Char('Z') => self.zen = !self.zen,
             KeyCode::Char('l') if self.focus != Stage::Deployed => self.refocus(Stage::next),
             KeyCode::Char('h') if self.focus != Stage::Prs => self.refocus(Stage::previous),
-            KeyCode::Char('j') | KeyCode::Down => self.with_focused(|c| c.next()),
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.with_focused(|c| c.next());
+                self.ask_more();
+            }
             KeyCode::Char('k') | KeyCode::Up => self.with_focused(|c| c.previous()),
-            KeyCode::Char('G') => self.with_focused(|c| c.last()),
+            KeyCode::Char('G') => {
+                self.with_focused(|c| c.last());
+                self.ask_more();
+            }
             KeyCode::Char('g') if pending_g => self.with_focused(|c| c.first()),
             KeyCode::Char('g') => self.pending_g = true,
             _ => {}
         }
         Action::Continue
+    }
+}
+
+impl App {
+    fn ask_more(&mut self) {
+        if self.focus != Stage::Prs {
+            return;
+        }
+        if let Some(tab) = self.prs.ask_more() {
+            self.outbox.push(Request::MorePrs(tab));
+        }
     }
 }
 

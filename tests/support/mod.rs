@@ -14,7 +14,7 @@ use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
 use conveyor::model::deployed::{Comparison, Condition, Deployed, Deployment, Waiting};
 use conveyor::model::health::{Event, EventKind, Period};
 use conveyor::model::jobs::Job;
-use conveyor::model::prs::{CheckState, PullRequest, StatusChange};
+use conveyor::model::prs::{CheckState, Prs, PullRequest, StatusChange};
 use conveyor::model::queue::{Queue, QueueEntry, QueueState};
 use conveyor::open::{Handover, Opener};
 use ratatui::Terminal;
@@ -99,7 +99,48 @@ pub fn prs(prs: Vec<PullRequest>) -> io::Result<Input> {
 }
 
 pub fn prs_in(tab: usize, prs: Vec<PullRequest>) -> io::Result<Input> {
-    Ok(Input::Data(Stage::Prs, tab, Ok(Rows::Prs(prs))))
+    let total = prs.len();
+    prs_paged(tab, prs, total, 1)
+}
+
+pub fn prs_partly(
+    tab: usize,
+    prs: Vec<PullRequest>,
+    total: usize,
+    pages: usize,
+    message: &str,
+) -> io::Result<Input> {
+    Ok(Input::Data(
+        Stage::Prs,
+        tab,
+        Ok(Rows::Prs(Prs {
+            prs,
+            total,
+            more: true,
+            pages,
+            failure: Some(message.to_string().into()),
+        })),
+    ))
+}
+
+pub fn prs_paged(
+    tab: usize,
+    prs: Vec<PullRequest>,
+    total: usize,
+    pages: usize,
+) -> io::Result<Input> {
+    let more = total > prs.len();
+    Ok(Input::Data(
+        Stage::Prs,
+        tab,
+        Ok(Rows::Prs(Prs {
+            prs,
+            total,
+            more,
+            pages,
+            failure: None,
+        })),
+    ))
 }
 
 pub fn queue(entries: Vec<QueueEntry>) -> io::Result<Input> {

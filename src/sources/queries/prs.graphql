@@ -1,6 +1,7 @@
-query($q: String!, $first: Int!) {
-  search(query: $q, type: ISSUE_ADVANCED, first: $first) {
+query($q: String!, $first: Int!, $after: String) {
+  search(query: $q, type: ISSUE_ADVANCED, first: $first, after: $after) {
     issueCount
+    pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
         id

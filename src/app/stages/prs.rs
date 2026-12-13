@@ -15,15 +15,74 @@ use super::{Context, Rows, StageView};
 pub struct PrsStage {
     names: Vec<String>,
     tabs: Vec<Column<PullRequest>>,
+    paging: Vec<Paging>,
     active: usize,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Paging {
+    total: usize,
+    more: bool,
+    pages: usize,
+    asked: Option<usize>,
+    user: Option<u64>,
 }
 
 impl PrsStage {
     pub fn new(names: Vec<String>) -> Self {
         Self {
             tabs: names.iter().map(|_| Column::default()).collect(),
+            paging: names.iter().map(|_| Paging::default()).collect(),
             names,
             active: 0,
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.paging[self.active].total
+    }
+
+    pub fn more_in(&self, tab: usize) -> bool {
+        self.paging.get(tab).is_some_and(|paging| paging.more)
+    }
+
+    pub fn pages_in(&self, tab: usize) -> usize {
+        self.paging.get(tab).map_or(0, |paging| paging.pages)
+    }
+
+    pub fn ask_more_in(&mut self, tab: usize) -> bool {
+        let Some(paging) = self.paging.get_mut(tab) else {
+            return false;
+        };
+        let asks = paging.more && paging.asked.is_none();
+        if asks {
+            paging.asked = Some(paging.pages);
+        }
+        asks
+    }
+
+    pub fn loading(&self) -> bool {
+        self.paging[self.active].asked.is_some()
+    }
+
+    pub fn ask_more(&mut self) -> Option<usize> {
+        let column = &self.tabs[self.active];
+        let last = column.visible().len().checked_sub(1)?;
+        if column.filter.is_some() || column.list.selected() != Some(last) {
+            return None;
+        }
+        let picked = column.selected().map(Row::key);
+        let asked = self.ask_more_in(self.active);
+        if asked {
+            self.paging[self.active].user = picked;
+        }
+        asked.then_some(self.active)
+    }
+
+    pub fn forget_ask(&mut self, tab: usize) {
+        if let Some(paging) = self.paging.get_mut(tab) {
+            paging.asked = None;
+            paging.user = None;
         }
     }
 
@@ -70,8 +129,34 @@ impl StageView for PrsStage {
     }
 
     fn receive(&mut self, tab: usize, rows: Rows, now: SystemTime) {
-        if let (Rows::Prs(prs), Some(column)) = (rows, self.tabs.get_mut(tab)) {
-            column.receive(prs, now);
+        if let (Rows::Prs(prs), Some(column), Some(paging)) =
+            (rows, self.tabs.get_mut(tab), self.paging.get_mut(tab))
+        {
+            let before: Vec<u64> = column.all().iter().map(Row::key).collect();
+            column.receive(prs.prs, now);
+            let landed =
+                prs.failure.is_some() || paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
+            if let Some(failure) = prs.failure {
+                column.fail(failure);
+            } else if landed
+                && paging.user.is_some()
+                && column.selected().map(Row::key) == paging.user
+            {
+                let added = column
+                    .visible()
+                    .iter()
+                    .position(|pr| !before.contains(&pr.key()));
+                if added.is_some() {
+                    column.list.select(added);
+                }
+            }
+            *paging = Paging {
+                total: prs.total,
+                more: prs.more,
+                pages: prs.pages,
+                asked: paging.asked.filter(|_| !landed),
+                user: paging.user.filter(|_| !landed),
+            };
         }
     }
 

@@ -2,7 +2,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use conveyor::app::{Input, Stage};
-use conveyor::refresh::{Ask, Schedule, Wake, spawn, spawn_each, wait};
+use conveyor::refresh::{Ask, Pages, Schedule, Wake, spawn, spawn_each, wait};
 use conveyor::sources::failure::Failure;
 
 #[test]
@@ -448,6 +448,136 @@ fn a_one_off_ask_beside_a_watched_ask_fetches_both_and_keeps_watching_the_watche
     assert_eq!(schedule.next(Wake::Due, start + secs(1)), Some(0));
     schedule.fetched(start + secs(1));
     assert_eq!(schedule.next(Wake::Due, start + secs(3)), Some(1));
+}
+
+#[test]
+fn every_tab_starts_at_one_page() {
+    let pages = Pages::new(2);
+
+    assert_eq!(pages.start(0), 1);
+    assert_eq!(pages.start(1), 1);
+}
+
+#[test]
+fn an_ask_for_more_makes_the_next_fetch_read_one_page_more() {
+    let pages = Pages::new(1);
+
+    assert!(pages.ask(0));
+
+    assert_eq!(pages.start(0), 2);
+}
+
+#[test]
+fn a_second_ask_before_the_page_loaded_asks_for_nothing() {
+    let pages = Pages::new(1);
+    assert!(pages.ask(0));
+
+    assert!(!pages.ask(0));
+
+    assert_eq!(pages.start(0), 2);
+}
+
+#[test]
+fn a_page_that_loaded_is_read_again_by_every_refresh_and_opens_the_next_ask() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    let read = pages.start(0);
+    pages.finish(0, read, Some(read));
+
+    assert_eq!(pages.start(0), 2);
+    assert!(pages.ask(0));
+    assert_eq!(pages.start(0), 3);
+}
+
+#[test]
+fn a_failed_new_page_is_dropped_so_a_refresh_reads_what_loaded_and_the_next_move_asks_again() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    let read = pages.start(0);
+
+    pages.finish(0, read, None);
+
+    assert_eq!(pages.start(0), 1);
+    assert!(pages.ask(0));
+}
+
+#[test]
+fn a_refresh_that_fails_while_an_ask_waits_keeps_the_ask() {
+    let pages = Pages::new(1);
+    let refresh = pages.start(0);
+    pages.ask(0);
+
+    pages.finish(0, refresh, None);
+
+    assert_eq!(pages.start(0), 2);
+}
+
+#[test]
+fn a_refresh_that_lands_while_an_ask_waits_keeps_the_ask() {
+    let pages = Pages::new(1);
+    let refresh = pages.start(0);
+    pages.ask(0);
+
+    pages.finish(0, refresh, Some(refresh));
+
+    assert_eq!(pages.start(0), 2);
+    assert!(!pages.ask(0));
+}
+
+#[test]
+fn a_refresh_whose_later_page_failed_drops_back_to_the_pages_that_loaded() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(2));
+
+    pages.finish(0, 2, Some(1));
+
+    assert_eq!(pages.start(0), 1);
+    assert!(pages.ask(0));
+}
+
+#[test]
+fn a_tab_that_shrank_to_fewer_pages_wants_only_those() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(2));
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(3));
+
+    pages.finish(0, pages.start(0), Some(1));
+
+    assert_eq!(pages.start(0), 1);
+}
+
+#[test]
+fn an_ask_made_while_a_refresh_failed_on_a_later_page_is_dropped() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(2));
+    let refresh = pages.start(0);
+    pages.ask(0);
+
+    pages.finish(0, refresh, Some(1));
+
+    assert_eq!(pages.start(0), 1);
+}
+
+#[test]
+fn each_tab_keeps_its_own_pages() {
+    let pages = Pages::new(2);
+
+    pages.ask(1);
+
+    assert_eq!(pages.start(0), 1);
+    assert_eq!(pages.start(1), 2);
+}
+
+#[test]
+fn a_tab_past_the_last_reads_one_page_and_asks_nothing() {
+    let pages = Pages::new(1);
+
+    assert!(!pages.ask(3));
+    assert_eq!(pages.start(3), 1);
 }
 
 fn secs(n: u64) -> Duration {

@@ -5,31 +5,32 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 
 use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
-use crate::text::{cells, display_width, short_repo, take_width};
+use crate::text::{cells, display_width, short_repo, take_width, truncate};
 use crate::ui::card::quiet;
 use crate::ui::help::{column_name, custom_title};
 use crate::ui::link::link;
 use crate::ui::rows::{Position, PrIcons, build_row, deployed_row, pr_row, queue_row};
-use crate::ui::style::{ACCENT, dim};
+use crate::ui::style::{ACCENT, INDENT, dim};
 
 type Pull = Option<(u64, String)>;
 
-fn titled<T: Row>(base: &str, column: &Column<T>, marks: usize, counted: bool) -> String {
+fn titled<T: Row>(base: &str, column: &Column<T>, marks: usize, counted: Option<usize>) -> String {
     let marks = match marks {
         0 => String::new(),
         marks => format!(" !{marks}"),
     };
     let warning = if column.error.is_some() { " ⚠" } else { "" };
-    if column.is_loading() || !counted {
-        format!("{base}{marks}{warning}")
-    } else if column.filter.is_some() {
+    let Some(total) = counted.filter(|_| !column.is_loading()) else {
+        return format!("{base}{marks}{warning}");
+    };
+    if column.filter.is_some() {
         format!(
             "{base} ({}/{}){marks}{warning}",
             column.visible().len(),
             column.all().len()
         )
     } else {
-        format!("{base} ({}){marks}{warning}", column.all().len())
+        format!("{base} ({total}){marks}{warning}")
     }
 }
 
@@ -40,7 +41,7 @@ pub(crate) fn column_title(app: &App, stage: Stage) -> String {
             column_name(stage, &app.config.ui.titles),
             app.prs.column(),
             marks,
-            true,
+            Some(app.prs.total()),
         ),
         Stage::Queue => titled(
             &named(
@@ -51,7 +52,7 @@ pub(crate) fn column_title(app: &App, stage: Stage) -> String {
             ),
             app.queue.column(),
             marks,
-            !app.queue.absent(),
+            (!app.queue.absent()).then(|| app.queue.column().all().len()),
         ),
         Stage::Builds => titled(
             &named(
@@ -67,7 +68,7 @@ pub(crate) fn column_title(app: &App, stage: Stage) -> String {
             ),
             &app.builds.active().column,
             marks,
-            true,
+            Some(app.builds.active().column.all().len()),
         ),
         Stage::Deployed => titled(
             &named(
@@ -82,7 +83,7 @@ pub(crate) fn column_title(app: &App, stage: Stage) -> String {
             ),
             &app.deployed.active().column,
             marks,
-            true,
+            Some(app.deployed.active().column.all().len()),
         ),
     }
 }
@@ -175,6 +176,8 @@ pub(crate) fn draw_column(
                 .map(|pr| app.watching(pr.key()))
                 .collect();
             let failures = marks(app, Stage::Prs, app.prs.column());
+            let loading = loading_line(app);
+            let last = app.prs.column().visible().len().saturating_sub(1);
             draw_list(
                 frame,
                 app.prs.column_mut(),
@@ -191,7 +194,14 @@ pub(crate) fn draw_column(
                         set: icons,
                         watched: watched.get(i).copied().unwrap_or(false),
                     };
-                    (look(pr_row(pr, icons, busy, failure, now, on, w)), pull)
+                    let mut card = look(pr_row(pr, icons, busy, failure, now, on, w));
+                    if let Some(text) = loading.as_deref().filter(|_| i == last) {
+                        card.push(Line::from(vec![
+                            Span::raw(" ".repeat(INDENT)),
+                            Span::styled(truncate(text, w.saturating_sub(INDENT)), dim()),
+                        ]));
+                    }
+                    (card, pull)
                 },
             )
         }
@@ -337,6 +347,26 @@ pub(crate) fn draw_column(
         }
     }
     app.jobs = jobs;
+}
+
+fn loading_line(app: &App) -> Option<String> {
+    if !app.prs.loading() {
+        return None;
+    }
+    let limit = app
+        .config
+        .prs
+        .tabs()
+        .get(app.prs.active_tab())
+        .and_then(|tab| tab.limit)
+        .unwrap_or(app.config.prs.limit);
+    let loaded = app.prs.column().all().len();
+    let total = app.prs.total();
+    Some(format!(
+        "loading {}–{} of {total}…",
+        loaded + 1,
+        (loaded + limit).min(total)
+    ))
 }
 
 fn tab_bar(view: &dyn StageView, width: u16) -> Option<Line<'static>> {

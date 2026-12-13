@@ -130,6 +130,10 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   included, like the `/total` half of the title. `column_title` feeds the column bar of the narrow layout too, so
   a mark behind it still shows. With My PRs tabs, `!N` counts the marked rows of the active tab. No mark, no suffix. What marks and what clears: see
   `src/app/AGENTS.md`.
+- **My PRs counts what its search matches.** Its title reads `issueCount` (`PrsStage::total`),
+  not the rows loaded, so `My PRs (46)` while 20 show; with a filter it reads `(visible/loaded)`.
+  While an ask for more waits, a dim `loading <a>–<b> of <total>…` closes the last card, `a` the
+  row after the loaded ones and `b` a page further, at most the total, cut to the card width.
 - **A column's name comes from `[ui.titles]`, else the fixed one.** `help::column_name` is the
   one source for the column border, the narrow layout's bar and the help header; with a repo or
   system known, `column_title` puts it after the custom name, or after the short fixed one

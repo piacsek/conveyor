@@ -1,5 +1,6 @@
 use std::io;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -38,6 +39,49 @@ pub fn wait(rx: &Receiver<Ask>, timeout: Duration) -> Wake {
         }
     }
     Wake::Asked { watch, once }
+}
+
+#[derive(Debug, Clone)]
+pub struct Pages(Arc<Mutex<Vec<(usize, usize)>>>);
+
+impl Pages {
+    pub fn new(tabs: usize) -> Self {
+        Self(Arc::new(Mutex::new(vec![(1, 1); tabs])))
+    }
+
+    pub fn ask(&self, tab: usize) -> bool {
+        self.with(tab, false, |pages| {
+            let asked = pages.1 == pages.0;
+            if asked {
+                pages.1 += 1;
+            }
+            asked
+        })
+    }
+
+    pub fn start(&self, tab: usize) -> usize {
+        self.with(tab, 1, |pages| pages.1)
+    }
+
+    pub fn finish(&self, tab: usize, read: usize, loaded: Option<usize>) {
+        self.with(tab, (), |pages| {
+            if let Some(loaded) = loaded.filter(|loaded| *loaded < read) {
+                *pages = (loaded, loaded);
+            } else if loaded.is_some() {
+                pages.0 = read;
+            } else if pages.1 == read && read > pages.0 {
+                pages.1 = pages.0;
+            }
+        });
+    }
+
+    fn with<T>(&self, tab: usize, missing: T, act: impl FnOnce(&mut (usize, usize)) -> T) -> T {
+        let mut tabs = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tabs.get_mut(tab).map_or(missing, act)
+    }
 }
 
 pub struct Schedule {

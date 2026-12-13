@@ -9,6 +9,7 @@ mod footer;
 mod help;
 mod helpers;
 mod navigation;
+mod paging;
 mod refresh;
 mod rerun;
 mod tabs;

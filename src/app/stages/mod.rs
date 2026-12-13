@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use crate::config::{Config, Repo};
 use crate::model::builds::{Build, Builds};
 use crate::model::deployed::{Comparison, Deployed, Deployment};
-use crate::model::prs::PullRequest;
+use crate::model::prs::Prs;
 use crate::model::queue::Queue;
 use crate::sources::failure::Failure;
 
@@ -66,13 +66,17 @@ impl Stage {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Rows {
-    Prs(Vec<PullRequest>),
+    Prs(Prs),
     Queue(Queue),
     Builds(Builds),
     Deployed(Deployed),
 }
 
 impl Rows {
+    fn partial(&self) -> bool {
+        matches!(self, Rows::Prs(prs) if prs.failure.is_some())
+    }
+
     pub fn stage(&self) -> Stage {
         match self {
             Rows::Prs(_) => Stage::Prs,
@@ -296,9 +300,12 @@ impl App {
         match data {
             Ok(rows) if rows.stage() == stage => {
                 let now = self.now;
+                let partial = rows.partial();
                 self.stage_mut(stage).receive(tab, rows, now);
                 self.age_jobs(stage, tab);
-                self.prune_failures(stage);
+                if !partial {
+                    self.prune_failures(stage);
+                }
                 if stage == Stage::Prs {
                     self.judge_watches(tab);
                 }
@@ -309,6 +316,9 @@ impl App {
             }
             Ok(_) => {}
             Err(failure) => {
+                if stage == Stage::Prs {
+                    self.prs.forget_ask(tab);
+                }
                 if let Some(listing) = self.stage_mut(stage).listing_in_mut(tab) {
                     listing.fail(failure);
                 }

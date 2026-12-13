@@ -251,6 +251,6 @@ fn my_prs_failed_by(script: &str) -> App {
 fn fetched_prs(gh: CliGh) -> Result<Rows, Failure> {
     let config = Config::default();
     fetched(Stage::Prs, move |tab| {
-        fetch_prs(&gh, &config, tab).map(Rows::Prs)
+        fetch_prs(&gh, &config, tab, 1).map(Rows::Prs)
     })
 }
