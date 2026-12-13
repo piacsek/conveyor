@@ -49,6 +49,17 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   merge wait like any other. A hidden tab's error stays in that tab. The footer spinner reads
   the active tab only, so a hidden tab's fetch does not spin it. With the key off only the
   active tab is fetched, and the other tabs keep their last rows until you switch back.
+- **My PRs loads one more page at the end of its list** (#259, `plans/phase-100-prs-paging.md`
+  holds the states). `j`/`↓` or `G` ending on the last visible row asks for one, as
+  `Request::MorePrs(tab)`, when no filter is on, the tab's last result said more exist and no ask
+  of that tab waits (`PrsStage::ask_more`). The ask waits until a result that read more pages than
+  when it was sent lands, a result says no more exist, or the tab's fetch fails; staying on the
+  row asks nothing. `main` hands it to `refresh::Pages`, which keeps per tab the pages loaded
+  and the pages wanted beside the fetcher: `ask` raises wanted by one only while the two are
+  equal, and only then is `Ask::Once(tab)` sent, so a burst or a second ask costs no second fetch
+  and the interval does not move. Every fetch reads wanted pages, so a refresh keeps every page
+  loaded; one that fails on the new page puts wanted back, so the next move asks again. Each tab
+  keeps its pages for the session. New rows join their group by `Row::ORDER`.
 - **Merge queue has tabs, one per `[[repo]]`,** in config order, named by the short repo name;
   no `[[repo]]` is one tab, the current directory's repository. Same keys and per-tab state as
   My PRs (`QueueStage` holds a `Column` and a `repo` per tab); the queue fetcher fetches
@@ -287,6 +298,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first
   failure asks again on the next result; `Watch::failed_reads` starts over when the row is back;
+  `OPEN` while its tab has more pages unread keeps the watch (`Watch::beyond`), since the row may
+  sit on a page not loaded, with no read again until the row is back or the tab has no more pages;
   an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write
   in flight (`Watch::sent`) a read answering `CLOSED` or `OPEN`, or failing, waits for that write's answer. A result reading merged while its own merge is in
   flight keeps `#N merged` when that merge answers (`Watch::merged`). It keeps

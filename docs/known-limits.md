@@ -129,3 +129,7 @@ still report one as must when it shows new impact.
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
   leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
   `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).
+- **My PRs pages of more than about 35 pull requests time out on busy repositories**: GitHub
+  answers the search `HTTP 504` past about 35 a page where pull requests carry many checks (20
+  took 4 s, 40 hit the 10 s server timeout), so keep `limit` near its default and let the list
+  page (`src/sources/AGENTS.md`, My PRs; #259).

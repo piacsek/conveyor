@@ -111,6 +111,30 @@ fn the_demo_draws_from_the_clock_conveyor_demo_now_names() {
     server.wait_for_screen("read at 14:23:00");
 }
 
+#[test]
+#[ignore]
+fn a_demo_page_of_two_counts_all_five_and_loads_the_rest_as_the_end_is_reached() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join(".config").join("conveyor");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("config.toml"), "[prs]\nlimit = 2\n").unwrap();
+    let server = Server::sized("demo-pages", "40");
+    demo(&server, home.path());
+    let screen = server.wait_for_screen("PRs (5)");
+    assert!(!screen.contains("Pin the ingress chart"), "{screen}");
+
+    server.send_keys(&["G"]);
+    server.wait_for_screen("Pin the ingress chart");
+    server.send_keys(&["G"]);
+    server.wait_for_screen("Spike: parallel");
+
+    server.send_keys(&["r"]);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let screen = server.wait_for_screen("Spike: parallel");
+    assert!(screen.contains("Pin the ingress chart"), "{screen}");
+    assert!(screen.contains("PRs (5)"), "{screen}");
+}
+
 fn demo(server: &Server, home: &std::path::Path) {
     let empty = home.join("empty-bin");
     fs::create_dir_all(&empty).unwrap();

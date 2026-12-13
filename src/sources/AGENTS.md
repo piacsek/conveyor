@@ -23,9 +23,16 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `pageInfo.hasNextPage` with `queries/pr_checks.graphql` (`node(id:)`, so the e2e shim's
   `repository(owner` route never catches it), up to `MAX_CHECK_PAGES` extra pages per pull
   request, before parsing. A failed page fails the column, which keeps its last rows.
-- **My PRs fetches one tab at a time.** `fetch_prs(gh, config, tab)` runs the query and limit
+- **My PRs fetches one tab at a time.** `fetch_prs(gh, config, tab, pages)` runs the query and limit
   of `config.prs.tabs()[tab]` (a tab without a `limit` takes `[prs].limit`; with no
-  `[[prs.tab]]`, `[prs].query` is tab 0). `refresh::spawn` takes the number of tabs to sweep:
+  `[[prs.tab]]`, `[prs].query` is tab 0).
+  **`limit` is the page size, and a fetch reads `pages` pages** chained by `after` and
+  `pageInfo.endCursor` (`src/sources/fetch/prs.rs`, #259), stopping at `hasNextPage: false`, since
+  GitHub answers `HTTP 504` past about 35 pull requests a page on repositories with many checks.
+  It returns `model::prs::Prs`: the rows (one repeated on two pages kept once), `issueCount` of
+  the first page (the row count when missing), whether more exist, and the pages read for. A
+  failed page fails the fetch. The page count per tab is `refresh::Pages` (see the My PRs pages
+  bullet of `src/app/AGENTS.md`). `refresh::spawn` takes the number of tabs to sweep:
   My PRs passes every tab when `[prs] background_tabs` is on (the default), else one. Each
   sweep fetches the tab last asked for, then the others in config order, so one fetch per tab
   per `refresh_secs` (a fetch can take more than one call, see the pages of checks above); with it off the number of `gh` calls does not grow with the tabs. The
@@ -320,7 +327,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `src/sources/demo/` (`include_str!`), which `scripts/screenshots.sh` also draws. A
   string `ago:<secs>` becomes the UTC time that many seconds before the call, so ages stay alive
   across refreshes. `graphql` matches `PRS_QUERY` (`review.json` when `q` holds
-  `review-requested`, else `prs.json`) and `QUEUE_QUERY` (the queue only for
+  `review-requested`, else `prs.json`), paged by `first` and `after` (the cursor is the offset,
+  `issueCount` the number of all its nodes), and `QUEUE_QUERY` (the queue only for
   `name = "webapp"`, `mergeQueue: null` for `name = "docs"`, an empty queue for any other
   repository) and answers any other query with
   a `repository` holding no commits, so `Pulls::prefetch` falls through to REST
@@ -353,7 +361,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   the fetchers, the ticks and `Demo` read, returns it for the whole run, so the screenshots never
   drift; a value that is not a time exits 1. Outside `--demo` it is never read.
 - **`demo::config` keeps the user's config and replaces `[prs]` and `[[repo]]`** with
-  `demo/config.toml`; `[ui]` and `[keys]` still apply. The demo runs with `Log::default()`: no
+  `demo/config.toml`; `[ui]`, `[keys]` and `[prs] limit` still apply, the last so a small page
+  walks the demo's pages (the demo tabs set none). The demo runs with `Log::default()`: no
   log file is opened, rotated or written.
 
 ## Behaviour that is easy to break

@@ -211,6 +211,29 @@ impl PullRequest {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Prs {
+    pub prs: Vec<PullRequest>,
+    pub total: usize,
+    pub more: bool,
+    pub pages: usize,
+}
+
+pub fn page(value: &serde_json::Value) -> (Option<usize>, Option<String>) {
+    let search = value.pointer("/data/search");
+    let total = search
+        .and_then(|search| search.get("issueCount"))
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|total| usize::try_from(total).ok());
+    let next = search
+        .and_then(|search| search.get("pageInfo"))
+        .filter(|info| info.get("hasNextPage") == Some(&serde_json::Value::Bool(true)))
+        .and_then(|info| info.get("endCursor"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    (total, next)
+}
+
 pub fn parse(value: &serde_json::Value) -> Result<Vec<PullRequest>, String> {
     let nodes = value
         .pointer("/data/search/nodes")

@@ -15,15 +15,58 @@ use super::{Context, Rows, StageView};
 pub struct PrsStage {
     names: Vec<String>,
     tabs: Vec<Column<PullRequest>>,
+    paging: Vec<Paging>,
     active: usize,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Paging {
+    total: usize,
+    more: bool,
+    pages: usize,
+    asked: Option<usize>,
 }
 
 impl PrsStage {
     pub fn new(names: Vec<String>) -> Self {
         Self {
             tabs: names.iter().map(|_| Column::default()).collect(),
+            paging: names.iter().map(|_| Paging::default()).collect(),
             names,
             active: 0,
+        }
+    }
+
+    pub fn total(&self) -> usize {
+        self.paging[self.active].total
+    }
+
+    pub fn more_in(&self, tab: usize) -> bool {
+        self.paging.get(tab).is_some_and(|paging| paging.more)
+    }
+
+    pub fn loading(&self) -> bool {
+        self.paging[self.active].asked.is_some()
+    }
+
+    pub fn ask_more(&mut self) -> Option<usize> {
+        let column = &self.tabs[self.active];
+        let paging = &mut self.paging[self.active];
+        let last = column.visible().len().checked_sub(1)?;
+        if column.filter.is_some()
+            || column.list.selected() != Some(last)
+            || !paging.more
+            || paging.asked.is_some()
+        {
+            return None;
+        }
+        paging.asked = Some(paging.pages);
+        Some(self.active)
+    }
+
+    pub fn forget_ask(&mut self, tab: usize) {
+        if let Some(paging) = self.paging.get_mut(tab) {
+            paging.asked = None;
         }
     }
 
@@ -70,8 +113,17 @@ impl StageView for PrsStage {
     }
 
     fn receive(&mut self, tab: usize, rows: Rows, now: SystemTime) {
-        if let (Rows::Prs(prs), Some(column)) = (rows, self.tabs.get_mut(tab)) {
-            column.receive(prs, now);
+        if let (Rows::Prs(prs), Some(column), Some(paging)) =
+            (rows, self.tabs.get_mut(tab), self.paging.get_mut(tab))
+        {
+            column.receive(prs.prs, now);
+            let landed = paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
+            *paging = Paging {
+                total: prs.total,
+                more: prs.more,
+                pages: prs.pages,
+                asked: paging.asked.filter(|_| !landed),
+            };
         }
     }
 

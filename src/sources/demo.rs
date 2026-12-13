@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-use crate::config::{Config, DeployEnv, MergeMethod, UpdateMethod};
+use crate::config::{Config, DeployEnv, MergeMethod, Prs, UpdateMethod};
 use crate::model::prs::{BranchUpdate, PrState, StatusChange};
 use crate::sources::argocd::Argocd;
 use crate::sources::failure::Failure;
@@ -40,7 +40,10 @@ const NO_QUEUE: &str = r#"{"data":{"repository":{"mergeQueue":null}}}"#;
 pub fn config(config: Config) -> Config {
     let demo: Config = toml::from_str(CONFIG).unwrap_or_default();
     Config {
-        prs: demo.prs,
+        prs: Prs {
+            limit: config.prs.limit,
+            ..demo.prs
+        },
         repo: demo.repo,
         ..config
     }
@@ -140,6 +143,31 @@ fn text<'a>(vars: &'a [(&str, Variable)], name: &str) -> Option<&'a str> {
     })
 }
 
+fn paged(mut value: Value, vars: &[(&str, Variable)]) -> Value {
+    let first = vars
+        .iter()
+        .find_map(|(key, value)| match value {
+            Variable::Number(number) if *key == "first" => usize::try_from(*number).ok(),
+            _ => None,
+        })
+        .unwrap_or(usize::MAX);
+    let after: usize = text(vars, "after")
+        .and_then(|cursor| cursor.parse().ok())
+        .unwrap_or(0);
+    if let Some(search) = value.pointer_mut("/data/search") {
+        let nodes = search["nodes"].as_array().cloned().unwrap_or_default();
+        let end = after.saturating_add(first).min(nodes.len());
+        let page = nodes.get(after.min(end)..end).unwrap_or_default().to_vec();
+        search["issueCount"] = nodes.len().into();
+        search["nodes"] = Value::Array(page);
+        search["pageInfo"] = serde_json::json!({
+            "hasNextPage": end < nodes.len(),
+            "endCursor": end.to_string(),
+        });
+    }
+    value
+}
+
 fn history(base: &str, oldest: &str) -> Value {
     let chain: Vec<String> = std::iter::once(oldest.to_string())
         .chain((1..=10).map(|step| format!("{step:040x}")))
@@ -175,8 +203,8 @@ fn no_fixture(what: &str) -> Failure {
 impl Github for Demo {
     fn graphql(&self, query: &str, vars: &[(&str, Variable)]) -> Result<Value, Failure> {
         match query {
-            PRS_QUERY if asks(vars, "review-requested") => self.answer(REVIEW),
-            PRS_QUERY => self.answer(PRS),
+            PRS_QUERY if asks(vars, "review-requested") => Ok(paged(self.answer(REVIEW)?, vars)),
+            PRS_QUERY => Ok(paged(self.answer(PRS)?, vars)),
             QUEUE_QUERY if vars.iter().any(|(_, v)| *v == Variable::from("webapp")) => {
                 self.answer(QUEUE)
             }

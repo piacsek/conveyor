@@ -98,6 +98,7 @@ pub enum Action {
 pub enum Request {
     Refresh(Stage, usize),
     RefreshOnce(Stage, usize),
+    MorePrs(usize),
     Jobs {
         repo: String,
         run_id: u64,

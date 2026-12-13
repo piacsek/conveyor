@@ -43,6 +43,7 @@ pub struct Watch {
     wrote: bool,
     behind: bool,
     left: bool,
+    beyond: bool,
     merged: bool,
     failed_reads: u8,
     held_since: Option<SystemTime>,
@@ -251,6 +252,7 @@ impl App {
             wrote: false,
             behind: false,
             left: false,
+            beyond: false,
             merged: false,
             failed_reads: 0,
             held_since: None,
@@ -332,6 +334,7 @@ impl App {
                     .filter(|watch| watch.target.key() == key)
                     .for_each(|watch| {
                         watch.left = false;
+                        watch.beyond = false;
                         watch.failed_reads = 0;
                     });
             }
@@ -353,7 +356,7 @@ impl App {
                 Verdict::End(reason, marks) => self.end_watch(key, &reason, marks),
                 Verdict::Update => self.watch_update(key),
                 Verdict::Merged => self.watch_merged(key),
-                Verdict::Left => self.watch_left(key),
+                Verdict::Left => self.watch_left(key, tab),
             }
         }
     }
@@ -454,7 +457,16 @@ impl App {
         }
     }
 
-    fn watch_left(&mut self, key: u64) {
+    fn watch_left(&mut self, key: u64, tab: usize) {
+        let more = self.prs.more_in(tab);
+        if let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key && watch.beyond && !more)
+        {
+            watch.beyond = false;
+            watch.left = false;
+        }
         if let Some(watch) = self
             .watches
             .iter_mut()
@@ -508,8 +520,23 @@ impl App {
                     self.end_watch(key, "it left My PRs", false);
                 }
             }
+            Ok(PrState::Open) if self.beyond_loaded_pages(key) => {
+                if let Some(watch) = self
+                    .watches
+                    .iter_mut()
+                    .find(|watch| watch.target.key() == key)
+                {
+                    watch.beyond = true;
+                }
+            }
             Ok(_) => self.end_watch(key, "it left My PRs", false),
         }
+    }
+
+    fn beyond_loaded_pages(&self, key: u64) -> bool {
+        self.watches
+            .iter()
+            .any(|watch| watch.target.key() == key && self.prs.more_in(watch.tab))
     }
 
     fn watch_writing(&self, key: u64) -> bool {

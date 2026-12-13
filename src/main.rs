@@ -198,9 +198,10 @@ where
     panic::set_hook(crash::hook(log.clone(), panic::take_hook()));
     let (tx, rx) = mpsc::channel::<io::Result<Input>>();
     let mut refreshers: HashMap<Stage, mpsc::Sender<refresh::Ask>> = HashMap::new();
+    let pages = refresh::Pages::new(config.prs.tabs().len());
     refreshers.insert(
         Stage::Prs,
-        spawn_prs_fetcher(gh(), config.clone(), tx.clone()),
+        spawn_prs_fetcher(gh(), config.clone(), pages.clone(), tx.clone()),
     );
     refreshers.insert(
         Stage::Queue,
@@ -328,6 +329,11 @@ where
                     let _ = refresh.send(refresh::Ask::Once(tab));
                 }
             }
+            Request::MorePrs(tab) => {
+                if let Some(refresh) = refreshers.get(&Stage::Prs).filter(|_| pages.ask(tab)) {
+                    let _ = refresh.send(refresh::Ask::Once(tab));
+                }
+            }
             Request::Jobs { repo, run_id } => {
                 let _ = jobs.send((repo, run_id));
             }
@@ -381,6 +387,7 @@ where
 fn spawn_prs_fetcher(
     gh: impl Github + Send + 'static,
     config: Config,
+    pages: refresh::Pages,
     tx: Inputs,
 ) -> mpsc::Sender<refresh::Ask> {
     let interval = Duration::from_secs(config.prs.refresh_secs);
@@ -390,7 +397,10 @@ fn spawn_prs_fetcher(
         1
     };
     refresh::spawn(Stage::Prs, interval, tabs, tx, move |tab| {
-        fetch_prs(&gh, &config, tab).map(Rows::Prs)
+        let read = pages.start(tab);
+        let fetched = fetch_prs(&gh, &config, tab, read);
+        pages.finish(tab, read, fetched.is_ok());
+        fetched.map(Rows::Prs)
     })
 }
 
