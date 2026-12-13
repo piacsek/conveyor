@@ -202,7 +202,9 @@ from their fragment.
   line true. A check that queues later than the minute (two with no check at all) on a base
   that does not require checks is still not waited for (`docs/known-limits.md`). The
   `already up-to-date` hold stays a count of results: it spends a retry at worst and opens no
-  merge. Hurdles: `review-loop` a third patch to the counts would have been the third hole in
+  merge. An update GitHub shows more than a minute after its answer costs the watch a retry (a
+  re-send that answers `already up-to-date`) and ends the watch when no retry is left
+  (review round 2, `docs/known-limits.md`). Hurdles: `review-loop` a third patch to the counts would have been the third hole in
   one mechanism, so the rule was redesigned in time instead → code.
 
 - Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment

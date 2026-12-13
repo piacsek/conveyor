@@ -94,6 +94,10 @@ still report one as must when it shows new impact.
   window lasts a refresh interval or longer; telling them apart needs the head's parents, and
   ending the window by time alone would end a watch whose own update GitHub showed late
   (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #216 and #242).
+- **An update GitHub shows more than a minute after its answer costs a watch a retry**: the old
+  head still reads `BEHIND`, so the watch sends the update again, which answers
+  `already up-to-date`, and with no retry left it ends with `behind its base; no retries left`
+  though the update landed (`plans/unphased.md`, #242).
 - **A watch merges its updated branch before CI that queues late**: on a base that does not
   require checks, a check run queued more than a minute after the watch first saw the updated
   head (two minutes while the head shows no check at all) is not waited for, since nothing on the pull
