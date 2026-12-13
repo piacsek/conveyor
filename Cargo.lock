@@ -199,6 +199,7 @@ dependencies = [
  "chrono",
  "insta",
  "ratatui",
+ "ratknife",
  "serde",
  "serde_json",
  "signal-hook",
@@ -1162,6 +1163,11 @@ dependencies = [
  "unicode-segmentation",
  "unicode-width",
 ]
+
+[[package]]
+name = "ratknife"
+version = "0.0.2"
+source = "git+https://github.com/piacsek/ratknife?tag=v0.0.2#7eb05512fab511edf1d31ac1430d10e86a11cb68"
 
 [[package]]
 name = "redox_syscall"
