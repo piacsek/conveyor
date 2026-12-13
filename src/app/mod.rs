@@ -186,7 +186,7 @@ pub struct App {
 
 impl App {
     pub fn new(config: Config) -> Self {
-        Self::at(SystemTime::now(), config)
+        Self::at(crate::events::now(), config)
     }
 
     pub fn at(now: SystemTime, config: Config) -> Self {

@@ -19,8 +19,10 @@ sentences (the help view is the single source: change `KEYS`, then the table). F
 card line, glyph, bar, title, column or footer element. Extend the demo fixture under
 `src/sources/demo/` until the change appears on screen, rerun the screenshots, and commit the
 image in the same pull request; a reviewer reports a missing or stale screenshot as a should.
-Run `scripts/screenshots.sh` (needs `brew install charmbracelet/tap/freeze`, Google Chrome, and
-the FiraCode Nerd Font in `~/Library/Fonts`) and commit the new images. `docs/details.png`
+Run `scripts/screenshots.sh --only <name>` (needs `brew install charmbracelet/tap/freeze`, Google
+Chrome, and the FiraCode Nerd Font in `~/Library/Fonts`) with one `--only` per image the change
+draws, and commit those images: the demo draws from a fixed clock there, so an image whose view
+did not change comes out the same bytes and needs no sorting. `docs/details.png`
 keeps the Nerd Font icons and `docs/plain.png` shows the default plain ones; how the script
 renders them is in `src/ui/AGENTS.md`. Fixture SHAs look real (`8c1f2a7d…`), not `33333333`.
 `docs/demo.gif` is recorded from `scripts/demo.tape` by `scripts/demo.sh` (needs `brew install

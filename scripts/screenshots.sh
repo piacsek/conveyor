@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# Usage: scripts/screenshots.sh [out-dir]   (needs tmux, freeze, Google Chrome, cargo build --release)
+# Usage: scripts/screenshots.sh [--only <name>]... [out-dir]   (needs tmux, freeze, Google Chrome, cargo build --release)
 set -euo pipefail
 
+only=" "
+while [ "$#" -gt 0 ] && [ "$1" = --only ]; do
+  [ "$#" -ge 2 ] || { echo "screenshots: --only needs an image name" >&2; exit 1; }
+  only="$only$2 "
+  shift 2
+done
 out="${1:-docs}"
+shot=" "
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$root/target/release/conveyor"
 cargo build --release --manifest-path "$root/Cargo.toml"
@@ -51,8 +58,9 @@ render() {
 
 shoot() {
   local name="$1" width="$2" height="$3" keys="$4"
+  [ "$only" = " " ] || [[ "$only" == *" $name "* ]] || return 0
   t resize-window -t "$shot_window" -x "$width" -y "$height"
-  t respawn-pane -k -t "$shot_window" "env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u XDG_CACHE_HOME -u CONVEYOR_LOG HOME='$home' '$bin' --demo"
+  t respawn-pane -k -t "$shot_window" "env -u XDG_CONFIG_HOME -u CONVEYOR_CONFIG -u XDG_STATE_HOME -u XDG_CACHE_HOME -u CONVEYOR_LOG HOME='$home' TZ=UTC CONVEYOR_DEMO_NOW=2026-11-18T14:23:00Z '$bin' --demo"
   sleep 1.5
   local key
   set -f
@@ -67,36 +75,27 @@ shoot() {
   [ -n "$keys" ] && sleep 0.5
   t capture-pane -e -p -t "$shot_window" | python3 "$home/truecolor.py" >"$home/$name.ansi"
   render "$name" --padding 20,64,20,20 --window
+  shot="$shot$name "
+  echo "wrote $out/$name.png"
 }
 
 mkdir -p "$home/.config/conveyor"
 printf '[ui]\nicons = "nerd"\n' >"$home/.config/conveyor/config.toml"
 shoot details 160 35 "j S w y d"
-echo "wrote $out/details.png"
 shoot help 160 26 "?"
-echo "wrote $out/help.png"
 shoot confirm 160 26 "jSm"
-echo "wrote $out/confirm.png"
 shoot infra 160 26 "l Tab"
-echo "wrote $out/infra.png"
 shoot no-queue 160 26 "l 3"
-echo "wrote $out/no-queue.png"
 shoot approve 160 26 "2 S"
-echo "wrote $out/approve.png"
 shoot worker 160 26 "l l l Tab"
-echo "wrote $out/worker.png"
 shoot queue-actions 160 26 "l j S"
-echo "wrote $out/queue-actions.png"
 shoot queue-failure 160 26 "l j S e y"
-echo "wrote $out/queue-failure.png"
 shoot k9s 160 26 "l l l S"
-echo "wrote $out/k9s.png"
 shoot sync 160 26 "l l l j S u"
-echo "wrote $out/sync.png"
 shoot queue-health 160 34 "l H Right Right Right Right pause h h h h h"
-echo "wrote $out/queue-health.png"
 shoot zen 160 26 "Z"
-echo "wrote $out/zen.png"
 rm "$home/.config/conveyor/config.toml"
 shoot plain 160 26 "j S w y"
-echo "wrote $out/plain.png"
+for name in $only; do
+  [[ "$shot" == *" $name "* ]] || { echo "screenshots: no image named $name" >&2; exit 1; }
+done

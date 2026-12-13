@@ -26,6 +26,9 @@ tests/dead_code.rs no unused `pub` item
   gives a different answer: select or filter to a row other than the first (a reset to 0 passes
   otherwise), and assert the whole notice, not a prefix (`contains("copied #1")` matched a row
   hash starting with 1).
+- **`tests/scripts/screenshots.rs` is `#[ignore]` and returns early** without freeze, Google
+  Chrome or the FiraCode Nerd Font, since CI runs ignored tests too and has no freeze; run it
+  with `cargo nextest run --test scripts --run-ignored only screenshots`.
 - tmux is a test harness, not a dependency: only the `#[ignore]` e2e tests use it, they panic
   with an install hint when it is missing, and `gates.sh` skips them without tmux (CI has it).
 - `tests/kube.rs` shim tests take the same kind of mutex as `tests/github/` (fork race).

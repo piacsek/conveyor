@@ -17,6 +17,7 @@ mod release_commit_cargo;
 mod release_rewrite;
 mod release_tag;
 mod release_unfinished;
+mod screenshots;
 mod script_tests_skippable;
 mod scrub_check;
 mod scrub_list;

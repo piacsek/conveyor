@@ -87,6 +87,30 @@ fn opening_a_pull_request_in_the_demo_opens_nothing() {
     server.wait_for_screen("demo: acme/* is made up, so nothing was opened");
 }
 
+#[test]
+#[ignore]
+fn the_demo_draws_from_the_clock_conveyor_demo_now_names() {
+    let home = tempfile::tempdir().unwrap();
+    let server = Server::sized("demo-clock", "34");
+    let empty = home.path().join("empty-bin");
+    fs::create_dir_all(&empty).unwrap();
+    server.respawn_with_args(
+        &[
+            ("HOME", &home.path().display().to_string()),
+            ("PATH", &empty.display().to_string()),
+            ("TZ", "UTC"),
+            ("CONVEYOR_DEMO_NOW", "2026-11-18T14:23:00Z"),
+        ],
+        env!("CARGO_BIN_EXE_conveyor"),
+        &["--demo"],
+    );
+    server.wait_for_screen("🔁 Retry webhook");
+
+    server.send_keys(&["l", "H"]);
+
+    server.wait_for_screen("read at 14:23:00");
+}
+
 fn demo(server: &Server, home: &std::path::Path) {
     let empty = home.join("empty-bin");
     fs::create_dir_all(&empty).unwrap();
