@@ -25,7 +25,7 @@ struct Paging {
     more: bool,
     pages: usize,
     asked: Option<usize>,
-    user: bool,
+    user: Option<u64>,
 }
 
 impl PrsStage {
@@ -71,15 +71,18 @@ impl PrsStage {
         if column.filter.is_some() || column.list.selected() != Some(last) {
             return None;
         }
+        let picked = column.selected().map(Row::key);
         let asked = self.ask_more_in(self.active);
-        self.paging[self.active].user |= asked;
+        if asked {
+            self.paging[self.active].user = picked;
+        }
         asked.then_some(self.active)
     }
 
     pub fn forget_ask(&mut self, tab: usize) {
         if let Some(paging) = self.paging.get_mut(tab) {
             paging.asked = None;
-            paging.user = false;
+            paging.user = None;
         }
     }
 
@@ -135,7 +138,10 @@ impl StageView for PrsStage {
                 prs.failure.is_some() || paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
             if let Some(failure) = prs.failure {
                 column.fail(failure);
-            } else if landed && paging.user {
+            } else if landed
+                && paging.user.is_some()
+                && column.selected().map(Row::key) == paging.user
+            {
                 let added = column
                     .visible()
                     .iter()
@@ -149,7 +155,7 @@ impl StageView for PrsStage {
                 more: prs.more,
                 pages: prs.pages,
                 asked: paging.asked.filter(|_| !landed),
-                user: paging.user && !landed,
+                user: paging.user.filter(|_| !landed),
             };
         }
     }

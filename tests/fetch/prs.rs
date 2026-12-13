@@ -227,6 +227,37 @@ fn a_failed_later_page_delivers_the_pages_that_loaded_with_its_failure() {
 }
 
 #[test]
+fn a_later_page_that_does_not_parse_delivers_the_pages_that_loaded_with_its_failure() {
+    let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    gh.graphql_pages.borrow_mut().extend([
+        Ok(page(46, &[1, 2], Some("c2"))),
+        Ok(serde_json::json!({"data": {}})),
+    ]);
+
+    let listed = fetch_prs(&gh, &Config::default(), 0, 2).unwrap();
+
+    assert_eq!(listed.prs.len(), 2);
+    assert_eq!(listed.pages, 1);
+    assert!(listed.more);
+    assert_eq!(
+        listed.failure.map(|failure| failure.to_string()),
+        Some("gh response has no data.search.nodes".to_string())
+    );
+}
+
+#[test]
+fn a_first_page_that_does_not_parse_fails_the_fetch() {
+    let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    gh.graphql_pages
+        .borrow_mut()
+        .push_back(Ok(serde_json::json!({"data": {}})));
+
+    let err = fetch_prs(&gh, &Config::default(), 0, 2).unwrap_err();
+
+    assert_eq!(err.to_string(), "gh response has no data.search.nodes");
+}
+
+#[test]
 fn a_failed_first_page_fails_the_fetch() {
     let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
     gh.graphql_pages

@@ -46,7 +46,7 @@ last loaded row loads the next page, and every refresh reads every page loaded s
    tab's last result said more exist and no ask of that tab is waiting. The ask waits until a
    result that read more pages than when it was sent lands, a result says no more exist, or the
    tab's fetch fails. Staying on the row asks nothing. The page lands with the first row it added
-   selected, in on-screen order, since its rows can sort above the row the move ended on (review
+   selected, in on-screen order, unless the user moved since asking, since its rows can sort above the row the move ended on (review
    round 2); a refresh or a page a watch asked for keeps the selection. `End` stays unbound: the issue names it,
    but it is no key today, and adding one changes the help and the README; a later PR can add it.
 4. The result (`model::prs::Prs`) carries the rows, `issueCount`, whether more exist and the

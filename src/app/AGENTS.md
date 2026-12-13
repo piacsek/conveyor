@@ -62,7 +62,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   drop back to them, so page 1 keeps refreshing; a first page that fails fails the fetch and,
   when it was the new page, puts wanted back. Either way the next move asks again. Each tab
   keeps its pages for the session. New rows join their group by `Row::ORDER`. A page the user
-  asked for selects the first row it added in on-screen order (`Paging::user`), since the rows
+  asked for selects the first row it added in on-screen order while the row asked from is still
+  selected (`Paging::user`), since the rows
   it adds can sort above the row the move ended on; a refresh or a page a watch asked for keeps
   the selection.
 - **Merge queue has tabs, one per `[[repo]]`,** in config order, named by the short repo name;

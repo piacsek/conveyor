@@ -30,8 +30,10 @@ pub fn fetch_prs(
         if let Some(cursor) = &after {
             vars.push(("after", cursor.as_str().into()));
         }
-        let value = match read_page(gh, &vars) {
-            Ok(value) => value,
+        let read =
+            read_page(gh, &vars).and_then(|value| Ok((crate::model::prs::parse(&value)?, value)));
+        let (rows, value) = match read {
+            Ok(read) => read,
             Err(failure) if page > 0 => {
                 listed.pages = page;
                 listed.more = true;
@@ -40,7 +42,7 @@ pub fn fetch_prs(
             }
             Err(failure) => return Err(failure),
         };
-        for pr in crate::model::prs::parse(&value)? {
+        for pr in rows {
             if !listed
                 .prs
                 .iter()

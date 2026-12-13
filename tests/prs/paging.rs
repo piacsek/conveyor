@@ -186,6 +186,21 @@ fn a_page_the_user_asked_for_selects_its_first_row_in_screen_order() {
 }
 
 #[test]
+fn a_page_the_user_moved_away_from_keeps_the_row_moved_to() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, three(), 46, 1),
+        key(KeyCode::Char('G')),
+        key(KeyCode::Char('k')),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_paged(0, six(), 46, 2)]).unwrap();
+
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 2);
+}
+
+#[test]
 fn a_refresh_that_brings_more_rows_keeps_the_selection() {
     let mut h = Harness::with_size(160, 30);
     h.run(vec![prs_paged(0, three(), 46, 1), key(KeyCode::Char('j'))])
