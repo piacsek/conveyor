@@ -458,19 +458,6 @@ impl App {
     }
 
     fn watch_left(&mut self, key: u64, tab: usize) {
-        if self
-            .prs
-            .tab(tab)
-            .is_some_and(|column| column.error.is_some())
-        {
-            return;
-        }
-        if self.prs.more_in(tab) {
-            if self.prs.ask_more_in(tab) {
-                self.outbox.push(Request::MorePrs(tab));
-            }
-            return;
-        }
         let paged = self.prs.pages_in(tab) > 1;
         if let Some(watch) = self
             .watches
@@ -533,8 +520,32 @@ impl App {
                     self.end_watch(key, "it left My PRs", false);
                 }
             }
+            Ok(PrState::Open) if self.watch_pages_on(key) => {}
             Ok(_) => self.end_watch(key, "it left My PRs", false),
         }
+    }
+
+    fn watch_pages_on(&mut self, key: u64) -> bool {
+        let Some(watch) = self
+            .watches
+            .iter_mut()
+            .find(|watch| watch.target.key() == key)
+        else {
+            return false;
+        };
+        let tab = watch.tab;
+        if !self.prs.more_in(tab) {
+            return false;
+        }
+        watch.left = false;
+        let failed = self
+            .prs
+            .tab(tab)
+            .is_some_and(|column| column.error.is_some());
+        if !failed && self.prs.ask_more_in(tab) {
+            self.outbox.push(Request::MorePrs(tab));
+        }
+        true
     }
 
     fn watch_writing(&self, key: u64) -> bool {

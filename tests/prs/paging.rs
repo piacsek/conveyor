@@ -1,9 +1,9 @@
-use conveyor::app::{Request, Stage};
+use conveyor::app::{Input, Request, Stage};
 use conveyor::config::{Config, PrsTab};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{highlighted_row, three};
-use crate::support::{Harness, failed, key, pr, prs_in, prs_paged, prs_partly};
+use crate::support::{Harness, checkout_target, failed, key, pr, prs_in, prs_paged, prs_partly};
 
 #[test]
 fn the_title_counts_every_pull_request_the_search_matches() {
@@ -111,15 +111,15 @@ fn staying_on_the_last_row_while_the_page_lands_asks_nothing_more() {
 }
 
 #[test]
-fn the_page_lands_under_the_row_selected_and_the_next_move_onto_the_last_asks_again() {
+fn a_page_the_user_asked_for_selects_its_first_row_and_the_next_move_onto_the_last_asks_again() {
     let mut h = Harness::with_size(160, 30);
     h.run(vec![prs_paged(0, three(), 46, 1), key(KeyCode::Char('G'))])
         .unwrap();
 
     h.run(vec![prs_paged(0, six(), 46, 2)]).unwrap();
 
-    assert_eq!(h.app.prs.column().selected().unwrap().number, 3);
-    assert_eq!(highlighted_row(&h.screen()), 7);
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 4);
+    assert_eq!(highlighted_row(&h.screen()), 10);
     h.run(vec![key(KeyCode::Char('G'))]).unwrap();
     assert_eq!(h.requests, vec![Request::MorePrs(0), Request::MorePrs(0)]);
 }
@@ -166,6 +166,62 @@ fn a_refresh_whose_later_page_failed_drops_the_waiting_ask() {
     .unwrap();
 
     assert_eq!(h.requests, vec![Request::MorePrs(0), Request::MorePrs(0)]);
+}
+
+#[test]
+fn a_page_the_user_asked_for_selects_its_first_row_in_screen_order() {
+    let mut h = Harness::with_size(160, 30);
+    let first = vec![pr(1, "a"), draft(2, "b"), draft(3, "c")];
+    h.run(vec![
+        prs_paged(0, first.clone(), 46, 1),
+        key(KeyCode::Char('G')),
+    ])
+    .unwrap();
+
+    let mut both = first;
+    both.extend([draft(5, "e"), pr(4, "d")]);
+    h.run(vec![prs_paged(0, both, 46, 2)]).unwrap();
+
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 4);
+}
+
+#[test]
+fn a_refresh_that_brings_more_rows_keeps_the_selection() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![prs_paged(0, three(), 46, 1), key(KeyCode::Char('j'))])
+        .unwrap();
+
+    h.run(vec![prs_paged(0, six(), 46, 2)]).unwrap();
+
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 2);
+}
+
+#[test]
+fn a_mark_on_a_row_of_a_page_that_failed_comes_back_with_its_row() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, vec![pr(1, "a"), pr(2, "b")], 46, 2),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('c')),
+        Ok(Input::CheckedOut(
+            checkout_target(2, None),
+            Err("not a clone".to_string().into()),
+        )),
+    ])
+    .unwrap();
+
+    h.run(vec![
+        prs_partly(0, vec![pr(1, "a")], 46, 1, "gh: HTTP 504"),
+        prs_paged(0, vec![pr(1, "a"), pr(2, "b")], 46, 2),
+    ])
+    .unwrap();
+
+    assert!(
+        h.screen().contains("! check out failed: not a clone"),
+        "{}",
+        h.screen()
+    );
 }
 
 #[test]
@@ -268,6 +324,12 @@ fn the_loading_line_goes_when_the_page_fails() {
     h.run(vec![failed(Stage::Prs, "gh: HTTP 504")]).unwrap();
 
     assert!(!h.screen().contains("loading"), "{}", h.screen());
+}
+
+fn draft(number: u64, title: &str) -> conveyor::model::prs::PullRequest {
+    let mut row = pr(number, title);
+    row.is_draft = true;
+    row
 }
 
 fn six() -> Vec<conveyor::model::prs::PullRequest> {

@@ -137,3 +137,6 @@ still report one as must when it shows new impact.
   so a pull request closing between two page reads shifts the next page past one row until the
   next refresh; a watch on a tab of several pages waits for two results without its row before
   it reads its state (`src/app/AGENTS.md`, the watch; #259).
+- **A watch on a pull request that left its tab loads that tab's pages once, and they stay
+  loaded for the session**: an `OPEN` read walks the pages to find its row, and the pages it
+  asked for are not handed back once the watch ends (`src/app/AGENTS.md`, the watch; #259).

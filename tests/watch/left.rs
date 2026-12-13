@@ -123,37 +123,89 @@ fn a_failed_state_read_is_forgotten_once_the_pull_request_comes_back() {
 }
 
 #[test]
-fn a_watched_pull_request_missing_from_the_loaded_pages_asks_for_the_next_page() {
+fn a_watched_pull_request_missing_from_the_loaded_pages_reads_its_state_first() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![prs_paged(0, vec![watchable(4830, "Other")], 46, 1)])
         .unwrap();
 
-    assert_eq!(h.requests, vec![Request::MorePrs(0)]);
+    assert_eq!(asked(&h), 1);
+    assert!(
+        !h.requests.contains(&Request::MorePrs(0)),
+        "{:?}",
+        h.requests
+    );
 }
 
 #[test]
-fn a_watch_asks_for_one_page_while_it_loads() {
+fn a_watch_that_left_merged_ends_without_loading_pages() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![
         prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
-        prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
+        state(Ok(PrState::Merged)),
     ])
     .unwrap();
 
-    assert_eq!(h.requests, vec![Request::MorePrs(0)]);
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+    assert!(
+        !h.requests.contains(&Request::MorePrs(0)),
+        "{:?}",
+        h.requests
+    );
 }
 
 #[test]
-fn a_watch_found_on_a_later_page_keeps_watching() {
+fn an_open_watch_missing_from_the_loaded_pages_asks_for_the_next_page() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![
         prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
+        state(Ok(PrState::Open)),
+    ])
+    .unwrap();
+
+    assert!(
+        h.requests.contains(&Request::MorePrs(0)),
+        "{:?}",
+        h.requests
+    );
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn a_watch_reads_again_on_the_next_result_and_asks_for_one_page_while_it_loads() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
+        state(Ok(PrState::Open)),
+        prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
+        state(Ok(PrState::Open)),
+    ])
+    .unwrap();
+
+    assert_eq!(asked(&h), 2);
+    let more = h
+        .requests
+        .iter()
+        .filter(|request| **request == Request::MorePrs(0))
+        .count();
+    assert_eq!(more, 1);
+}
+
+#[test]
+fn a_watch_found_on_a_later_page_keeps_watching_and_the_selection_stays() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
+        state(Ok(PrState::Open)),
         prs_paged(
             0,
             vec![watchable(4830, "Other"), watchable(4821, "Retry hooks")],
@@ -163,30 +215,31 @@ fn a_watch_found_on_a_later_page_keeps_watching() {
     ])
     .unwrap();
 
-    assert_eq!(asked(&h), 0);
     assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 4830);
     h.run(vec![prs(vec![watchable(4821, "Retry hooks")])])
         .unwrap();
     assert!(still_watching(&mut h));
 }
 
 #[test]
-fn a_watch_missing_from_every_page_reads_its_state_and_ends_as_left() {
+fn a_watch_missing_from_every_page_ends_as_left() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
     let rest = || vec![watchable(4830, "Other"), watchable(4831, "More")];
 
     h.run(vec![
         prs_paged(0, vec![watchable(4830, "Other")], 46, 1),
+        state(Ok(PrState::Open)),
         prs_paged(0, rest(), 2, 2),
     ])
     .unwrap();
-    assert_eq!(asked(&h), 0);
+    assert_eq!(asked(&h), 1);
 
     h.run(vec![prs_paged(0, rest(), 2, 2), state(Ok(PrState::Open))])
         .unwrap();
 
-    assert_eq!(asked(&h), 1);
+    assert_eq!(asked(&h), 2);
     assert!(
         footer(&h).contains("stopped watching #4821: it left My PRs"),
         "{}",
@@ -213,20 +266,39 @@ fn a_watch_on_a_tab_of_several_pages_reads_only_once_its_row_is_missing_twice_in
 }
 
 #[test]
-fn a_watch_waits_on_a_refresh_whose_later_page_failed() {
+fn a_watch_on_a_refresh_whose_later_page_failed_reads_its_state_and_ends_when_merged() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let partly = || prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504");
+
+    h.run(vec![partly(), state(Ok(PrState::Merged))]).unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+    assert!(
+        !h.requests.contains(&Request::MorePrs(0)),
+        "{:?}",
+        h.requests
+    );
+}
+
+#[test]
+fn a_watch_on_a_refresh_whose_later_page_failed_asks_for_no_page_while_open() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
-    h.run(vec![prs_partly(
-        0,
-        vec![watchable(4830, "Other")],
-        46,
-        1,
-        "gh: HTTP 504",
-    )])
+    h.run(vec![
+        prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504"),
+        state(Ok(PrState::Open)),
+    ])
     .unwrap();
 
-    assert!(h.requests.is_empty(), "{:?}", h.requests);
+    assert_eq!(asked(&h), 1);
+    assert!(
+        !h.requests.contains(&Request::MorePrs(0)),
+        "{:?}",
+        h.requests
+    );
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
 }
 
 fn asked(h: &crate::support::Harness) -> usize {

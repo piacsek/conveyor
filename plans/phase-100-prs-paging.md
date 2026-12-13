@@ -45,7 +45,9 @@ last loaded row loads the next page, and every refresh reads every page loaded s
 3. `App` asks on `j`/`↓` and `G` when the move ends on the last visible row, no filter is on, the
    tab's last result said more exist and no ask of that tab is waiting. The ask waits until a
    result that read more pages than when it was sent lands, a result says no more exist, or the
-   tab's fetch fails. Staying on the row asks nothing. `End` stays unbound: the issue names it,
+   tab's fetch fails. Staying on the row asks nothing. The page lands with the first row it added
+   selected, in on-screen order, since its rows can sort above the row the move ended on (review
+   round 2); a refresh or a page a watch asked for keeps the selection. `End` stays unbound: the issue names it,
    but it is no key today, and adding one changes the help and the README; a later PR can add it.
 4. The result (`model::prs::Prs`) carries the rows, `issueCount`, whether more exist and the
    pages read. Rows repeated across pages (a pull request that moved while the pages were read)
@@ -53,13 +55,15 @@ last loaded row loads the next page, and every refresh reads every page loaded s
 5. Title: `PRs (<issueCount>)`; with a filter, `(<visible>/<loaded>)` as the issue decides.
    Under the last card while an ask waits: a dim `loading <loaded+1>–<min(loaded+limit,
    total)> of <total>…`, cut to the card width.
-6. A watch whose row is gone while its tab has more pages unread asks for the next page, the
-   way a move onto the last row does, until the row is back or no more pages exist, then reads
-   its state as before. The first cut kept it parked after an `OPEN` read, so a merge, a close or
-   a pull request leaving the review tab never ended it (review round 1). On a tab of more than
-   one page it reads only once the row is missing from two results in a row, since a row closing
-   between two page reads shifts the next page past one row. A result whose later page failed
-   makes it wait for the next one, so a failing page is not asked for on every result.
+6. A watch whose row is gone reads its state first, every time: `MERGED` or `CLOSED` ends it as
+   before, with no page walk, so a merge ends it even while a page fails. Only an `OPEN` read
+   while its tab has more pages unread asks for the next page, the way a move onto the last row
+   does, and the next result still without the row reads again, until the row is back or no
+   more pages exist; that walk is bounded by `issueCount / limit`. Round 1 walked the pages
+   before reading, which could wait forever on a failing page (review round 2). On a tab of more
+   than one page it reads only once the row is missing from two results in a row, since a row
+   closing between two page reads shifts the next page past one row. The pages a watch asked
+   for stay loaded (`docs/known-limits.md`).
 7. The demo pages `prs.json` by `first` and `after` (the cursor is the offset), its
    `issueCount` becomes 5, and `demo::config` keeps the user's `[prs] limit`, so the e2e test
    with `limit = 2` walks three pages. The demo tabs set no limit, so the demo draws the same.
@@ -78,11 +82,11 @@ last loaded row loads the next page, and every refresh reads every page loaded s
 
 | Watch's row | Tab | The watch |
 | --- | --- | --- |
-| gone | more pages, no ask waiting | asks `MorePrs(tab)` |
-| gone | more pages, ask waiting | waits |
-| gone | a later page failed | waits for the next result |
-| gone | one page, all loaded | reads its state: `MERGED` ends `#N merged`, else `it left My PRs` (as before) |
-| gone | several pages, all loaded | reads its state once the row is missing from two results in a row |
+| gone | one page | reads its state: `MERGED` ends `#N merged`, `CLOSED` `it left My PRs` |
+| gone | several pages | reads its state once the row is missing from two results in a row |
+| read `OPEN` | more pages, no ask waiting | asks `MorePrs(tab)`, reads again on the next result |
+| read `OPEN` | more pages, ask waiting or a later page failed | reads again on the next result |
+| read `OPEN` | all loaded | `it left My PRs` (as before) |
 | back | any | starts over |
 
 ## What it reads from outside
@@ -115,9 +119,10 @@ Phases 100 to 99: nothing to read, since the phase 95 sweep (#251) read phases 8
   `refresh::wait` and `Schedule` are unchanged.
 - `PrsStage` keeps each tab's total, whether more exist, the pages read and the waiting ask;
   `keymap` asks after `j`/`↓` and `G`. The title reads the total, the last card the loading line.
-- A watch whose row is gone while its tab has more pages asks for them until the row is back
-  or none are left; on a tab of several pages it reads its state after two results without its
-  row. A later page that fails delivers the pages that loaded (round 1 of review).
+- A watch whose row is gone reads its state first; an `OPEN` read asks for the next page until
+  the row is back or none are left; on a tab of several pages it reads after two results
+  without its row. A later page that fails delivers the pages that loaded and prunes no mark.
+- A page the user asked for selects the first row it added.
 - The demo pages its answers, `prs.json` counts 5, and `demo::config` keeps `[prs] limit`; the
   existing demo test that pinned the demo's own limit lost that line. The My PRs demo tests moved
   to `tests/demo_prs.rs`, since `tests/demo.rs` reached 701 lines.
@@ -129,4 +134,5 @@ Phases 100 to 99: nothing to read, since the phase 95 sweep (#251) read phases 8
 
 - `test-seam` `demo::config` replaced the user's whole `[prs]`, and a demo test pinned that the user's `limit` never reached the demo, so the e2e walk of the pages needed that pin dropped → code
 - `design` round 1 found the watch parked for good after an `OPEN` read while pages were unread, a later page's failure stopping every refresh, and a row skipped at a page boundary ending a watch; the watch now asks for pages, a failing later page delivers what loaded, and a multi-page tab reads after two misses → code
+- `design` round 2 found the page walk costly and able to wait forever on a failing page, a page landing above the selected row, and a partial result clearing marks of rows it did not read; the watch now reads first, the user's page selects its first new row, and a partial result prunes nothing → code
 - `test-seam` a filter test typed `b`, which every invented row matches through `acme/webapp`, so it failed on its data, not on the code, until it typed `#2` → none

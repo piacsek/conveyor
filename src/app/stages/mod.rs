@@ -73,6 +73,10 @@ pub enum Rows {
 }
 
 impl Rows {
+    fn partial(&self) -> bool {
+        matches!(self, Rows::Prs(prs) if prs.failure.is_some())
+    }
+
     pub fn stage(&self) -> Stage {
         match self {
             Rows::Prs(_) => Stage::Prs,
@@ -296,9 +300,12 @@ impl App {
         match data {
             Ok(rows) if rows.stage() == stage => {
                 let now = self.now;
+                let partial = rows.partial();
                 self.stage_mut(stage).receive(tab, rows, now);
                 self.age_jobs(stage, tab);
-                self.prune_failures(stage);
+                if !partial {
+                    self.prune_failures(stage);
+                }
                 if stage == Stage::Prs {
                     self.judge_watches(tab);
                 }
