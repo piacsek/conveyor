@@ -1,4 +1,5 @@
 use conveyor::app::{MergeTarget, Request, Stage};
+use conveyor::config::{Config, UpdateMethod};
 use conveyor::model::prs::{
     BranchUpdate, Check, CheckConclusion, MergeState, PullRequest, ReviewDecision,
 };
@@ -17,7 +18,7 @@ fn an_updated_branch_moves_the_watch_to_its_new_head() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
@@ -47,7 +48,7 @@ fn a_result_still_on_the_old_head_after_an_update_sends_nothing_more() {
 }
 
 #[test]
-fn an_update_whose_head_never_shows_lets_the_watch_go_on_after_two_results() {
+fn an_update_whose_head_never_shows_lets_the_watch_go_on_after_a_minute() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));
 
@@ -56,12 +57,86 @@ fn an_update_whose_head_never_shows_lets_the_watch_go_on_after_two_results() {
         answer(Ok(BranchUpdate::Updated)),
         tick_at(NOW + 10),
         prs(vec![behind()]),
-        prs(vec![behind()]),
+        tick_at(NOW + 59),
         prs(vec![behind()]),
     ])
     .unwrap();
 
+    assert_eq!(updates_sent(&h), 1);
+
+    h.run(vec![tick_at(NOW + 60), prs(vec![behind()])]).unwrap();
+
     assert_eq!(updates_sent(&h), 2);
+}
+#[test]
+fn an_update_whose_head_shows_late_is_still_adopted() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![behind()]),
+        tick_at(NOW + 20),
+        prs(vec![behind()]),
+        tick_at(NOW + 30),
+        prs(vec![behind()]),
+        tick_at(NOW + 40),
+        prs(vec![new_head(true)]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates_sent(&h), 1);
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn a_status_reported_right_after_an_update_does_not_open_the_merge() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![new_head(true)]),
+        tick_at(NOW + 59),
+        prs(vec![new_head(true)]),
+    ])
+    .unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+
+    h.run(vec![tick_at(NOW + 60), prs(vec![new_head(true)])])
+        .unwrap();
+
+    assert_eq!(merges(&h).len(), 1);
+}
+
+#[test]
+fn a_head_with_no_checks_after_an_update_waits_two_minutes_for_its_merge() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+
+    h.run(vec![
+        prs(vec![behind()]),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 10),
+        prs(vec![new_head(false)]),
+        tick_at(NOW + 60),
+        prs(vec![new_head(false)]),
+        tick_at(NOW + 119),
+        prs(vec![new_head(false)]),
+    ])
+    .unwrap();
+
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+
+    h.run(vec![tick_at(NOW + 120), prs(vec![new_head(false)])])
+        .unwrap();
+
+    assert_eq!(merges(&h).len(), 1);
 }
 
 #[test]
@@ -72,10 +147,12 @@ fn an_up_to_date_answer_after_a_timed_out_update_adopts_the_late_head() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Err(Failure::unanswered("may be updated", 60))),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::UpToDate)),
-        tick_at(NOW + 20),
+        tick_at(NOW + 70),
+        prs(vec![new_head(true)]),
+        tick_at(NOW + 120),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
@@ -94,12 +171,12 @@ fn an_up_to_date_answer_after_an_update_whose_head_showed_late_adopts_it() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 10),
-        prs(vec![behind()]),
-        prs(vec![behind()]),
+        tick_at(NOW + 60),
         prs(vec![behind()]),
         answer(Ok(BranchUpdate::UpToDate)),
-        tick_at(NOW + 20),
+        tick_at(NOW + 70),
+        prs(vec![new_head(true)]),
+        tick_at(NOW + 120),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
@@ -163,31 +240,8 @@ fn a_new_head_with_no_check_reported_yet_is_not_merged() {
 
     assert!(merges(&h).is_empty(), "{:?}", h.requests);
 
-    h.run(vec![prs(vec![new_head(true)])]).unwrap();
-
-    let sent = merges(&h);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
-}
-
-#[test]
-fn a_head_with_no_checks_after_an_update_is_merged_on_the_second_result() {
-    let mut h = tall();
-    watched(&mut h, watchable(4821, "Retry hooks"));
-
-    h.run(vec![
-        prs(vec![behind()]),
-        answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 10),
-        prs(vec![new_head(false)]),
-        tick_at(NOW + 20),
-        prs(vec![new_head(false)]),
-    ])
-    .unwrap();
-
-    assert!(merges(&h).is_empty(), "{:?}", h.requests);
-
-    h.run(vec![prs(vec![new_head(false)])]).unwrap();
+    h.run(vec![tick_at(NOW + 60), prs(vec![new_head(true)])])
+        .unwrap();
 
     let sent = merges(&h);
     assert_eq!(sent.len(), 1);
@@ -223,7 +277,7 @@ fn a_new_head_shown_before_the_update_answered_is_the_watch_s_own() {
         prs(vec![behind()]),
         prs(vec![new_head(true)]),
         answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
         prs(vec![new_head(true)]),
     ])
     .unwrap();
@@ -259,7 +313,7 @@ fn a_push_after_an_adopted_head_still_ends_the_watch() {
 }
 
 #[test]
-fn a_new_head_shown_while_a_hand_update_runs_keeps_the_watch() {
+fn a_new_head_shown_while_a_hand_update_runs_ends_the_watch() {
     let mut h = tall();
     watched(&mut h, waiting());
 
@@ -267,15 +321,15 @@ fn a_new_head_shown_while_a_hand_update_runs_keeps_the_watch() {
         key(KeyCode::Char('S')),
         key(KeyCode::Char('u')),
         prs(vec![new_head(true)]),
-        answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 10),
-        prs(vec![new_head(true)]),
     ])
     .unwrap();
 
-    let sent = merges(&h);
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].head_oid, "5e9b0c3f4821");
+    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: new commits were pushed"),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]
@@ -323,7 +377,7 @@ fn a_timed_out_update_that_did_not_land_stops_adopting_new_heads() {
     h.run(vec![
         prs(vec![behind()]),
         answer(Err(Failure::unanswered("may be updated", 60))),
-        tick_at(NOW + 10),
+        tick_at(NOW + 60),
         prs(vec![old]),
         prs(vec![pushed]),
     ])
@@ -337,7 +391,7 @@ fn a_timed_out_update_that_did_not_land_stops_adopting_new_heads() {
 }
 
 #[test]
-fn a_hand_update_that_timed_out_keeps_the_watch_on_the_new_head() {
+fn a_hand_update_that_timed_out_ends_the_watch_on_its_new_head() {
     let mut updated = waiting();
     updated.head_oid = "5e9b0c3f4821".to_string();
     let mut h = tall();
@@ -351,15 +405,20 @@ fn a_hand_update_that_timed_out_keeps_the_watch_on_the_new_head() {
     ])
     .unwrap();
 
-    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
-    assert!(still_watching(&mut h));
+    assert!(
+        footer(&h).contains("stopped watching #4821: new commits were pushed"),
+        "{}",
+        footer(&h)
+    );
 }
 
 #[test]
-fn a_branch_updated_by_hand_on_a_watched_pull_request_keeps_the_watch() {
+fn a_branch_rebased_by_hand_on_a_watched_pull_request_ends_the_watch() {
+    let mut config = Config::default();
+    config.prs.update_method = UpdateMethod::Rebase;
     let mut updated = watchable(4821, "Retry hooks");
     updated.head_oid = "5e9b0c3f4821".to_string();
-    let mut h = tall();
+    let mut h = Harness::with_config(160, 20, config);
     watched(&mut h, watchable(4821, "Retry hooks"));
 
     h.run(vec![
@@ -371,29 +430,11 @@ fn a_branch_updated_by_hand_on_a_watched_pull_request_keeps_the_watch() {
     ])
     .unwrap();
 
-    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
-    assert!(still_watching(&mut h));
-}
-
-#[test]
-fn a_head_moved_to_by_a_hand_update_waits_for_its_checks_from_the_move() {
-    let mut h = tall();
-    watched(&mut h, waiting());
-
-    h.run(vec![
-        key(KeyCode::Char('S')),
-        key(KeyCode::Char('u')),
-        answer(Ok(BranchUpdate::Updated)),
-        tick_at(NOW + 12),
-        prs(vec![new_head(false)]),
-        tick_at(NOW + 15),
-        prs(vec![new_head(false)]),
-        tick_at(NOW + 18),
-        prs(vec![new_head(false)]),
-    ])
-    .unwrap();
-
-    assert!(merges(&h).is_empty(), "{:?}", h.requests);
+    assert!(
+        footer(&h).contains("stopped watching #4821: new commits were pushed"),
+        "{}",
+        footer(&h)
+    );
 }
 
 fn new_head(checked: bool) -> PullRequest {

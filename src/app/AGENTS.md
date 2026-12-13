@@ -265,14 +265,17 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   "rebase"` it never force-pushes and ends with the mark `behind its base; update the branch`;
   no retry left ends with `behind its base; <the retries reason>`. Every answer to an update on
   the row (its own or `u` by hand) quiets it for `FOLLOW_UP`, and `Updated` or a timeout asks
-  `RefreshOnce` for a hidden watch tab. `Watch::follow` moves the pin to the head an update
-  created: after `Updated` on the pinned head it waits for a result showing a new head, through at most
-  two results after `FOLLOW_UP` still on the pinned one (GitHub can fail the update after
-  answering), then judges as usual; after a timeout it adopts the next new head until a result after `FOLLOW_UP` still shows the pinned
-  one (it did not land); while an update runs on the row any new head is adopted at once, and
-  the later answer, no longer for the pinned head, pins nothing, so a push after it still ends
-  the watch. A head it moved to is not merged before it reports a check or, counted from
-  `FOLLOW_UP` after the move, two results still show none (a repository without checks).
+  `RefreshOnce` for a hidden watch tab. `Watch::follow` moves the pin only to a head the
+  watch's own update created (#242): a new head after a `u` by hand, with either update method,
+  ends the watch with `new commits were pushed` as before #216, so the dialog's rebase line
+  stays true. After its own `Updated` or timeout on the pinned head it holds every write and
+  adopts the next new head until a result on the pinned head comes a minute or more after the
+  answer (`LANDS_WITHIN`; it did not land, or GitHub failed it after answering), then judges as
+  usual; while its own update runs any new head is adopted at once, and the later answer, no
+  longer for the pinned head, pins nothing, so a push after it still ends the watch. A head it
+  moved to gets no write until a minute after the answer, and two minutes while it shows no
+  check (`NO_CHECKS_AFTER`, a repository without checks), so a fast bot status does not open
+  the merge before CI queues, unless CI takes longer than that (`docs/known-limits.md`).
   `already up-to-date` for the pinned head sends no update on it until a result after
   `FOLLOW_UP` reads a known state other than `BEHIND` (`UNKNOWN` is GitHub recomputing) or two
   such results still read `BEHIND`, since GitHub's merge state can lag and the base can move

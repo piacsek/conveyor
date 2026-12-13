@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::app::actions::{UpdateTarget, WriteKind, timed_out};
 use crate::app::{App, FOLLOW_UP, Request, Row, Stage};
@@ -8,28 +8,27 @@ use crate::sources::failure::Failure;
 
 use super::{Verdict, Watch, out_of_retries};
 
-const UNCHECKED_RESULTS: u8 = 2;
 const STALE_RESULTS: u8 = 2;
+const LANDS_WITHIN: Duration = Duration::from_secs(60);
+const NO_CHECKS_AFTER: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Follow {
     up_to_date: Option<u8>,
     updated: bool,
-    awaits: Option<NewHead>,
-    unchecked: u8,
-    checks_due: Option<SystemTime>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NewHead {
-    Updated(u8),
-    Maybe,
+    awaits: bool,
+    moved: bool,
+    answered: Option<SystemTime>,
 }
 
 impl Follow {
-    pub(super) fn holds(&self, pr: Option<&PullRequest>) -> bool {
-        matches!(self.awaits, Some(NewHead::Updated(_)))
-            || (self.unchecked > 0 && pr.is_some_and(|pr| pr.checks_detail.is_empty()))
+    pub(super) fn holds(&self, pr: Option<&PullRequest>, now: SystemTime) -> bool {
+        let wait = if pr.is_some_and(|pr| pr.checks_detail.is_empty()) {
+            NO_CHECKS_AFTER
+        } else {
+            LANDS_WITHIN
+        };
+        self.awaits || (self.moved && self.answered.is_some_and(|at| now < at + wait))
     }
 }
 
@@ -47,12 +46,6 @@ pub(super) fn behind(watch: &Watch, busy: bool, budget: u32, method: UpdateMetho
 
 impl App {
     pub(super) fn follow_heads(&mut self, tab: usize) {
-        let updating: Vec<u64> = self
-            .writes
-            .iter()
-            .filter(|write| matches!(write.kind, WriteKind::Update(_)))
-            .map(|write| write.subject)
-            .collect();
         let Some(column) = self.prs.tab(tab) else {
             return;
         };
@@ -66,35 +59,27 @@ impl App {
             else {
                 continue;
             };
+            let updating = matches!(watch.sent, Some(WriteKind::Update(_)));
             let follow = &mut watch.follow;
             let settled = watch.quiet_until.is_none_or(|until| now >= until);
-            if settled && pr.head_oid == watch.target.head_oid {
-                follow.awaits = match follow.awaits {
-                    Some(NewHead::Updated(left)) if left > 0 => Some(NewHead::Updated(left - 1)),
-                    _ => None,
-                };
-                follow.up_to_date = follow.up_to_date.and_then(|left| left.checked_sub(1));
-            }
-            let moves = pr.head_oid != watch.target.head_oid
-                && (follow.awaits.is_some() || updating.contains(&key));
-            if moves {
+            if pr.head_oid == watch.target.head_oid {
+                let landed_by = follow.answered.map(|at| at + LANDS_WITHIN);
+                if landed_by.is_some_and(|by| now >= by) {
+                    follow.awaits = false;
+                }
+                if settled {
+                    follow.up_to_date = follow.up_to_date.and_then(|left| left.checked_sub(1));
+                }
+            } else if follow.awaits || updating {
                 watch.target.head_oid.clone_from(&pr.head_oid);
                 *follow = Follow {
-                    unchecked: UNCHECKED_RESULTS,
-                    checks_due: Some(now + FOLLOW_UP),
+                    moved: true,
+                    answered: follow.answered,
                     ..Follow::default()
                 };
             }
             if settled && !matches!(pr.merge_state, MergeState::Behind | MergeState::Unknown) {
                 follow.up_to_date = None;
-            }
-            if follow.unchecked > 0 && !pr.checks_detail.is_empty() {
-                follow.unchecked = 0;
-            } else if follow.unchecked > 0
-                && !moves
-                && follow.checks_due.is_none_or(|due| now >= due)
-            {
-                follow.unchecked -= 1;
             }
         }
     }
@@ -140,25 +125,23 @@ impl App {
         let ours = watch.sent == Some(WriteKind::Update(target.number));
         if ours {
             watch.sent = None;
+            watch.follow.answered = Some(self.now);
         }
         watch.quiet_until = Some(quiet);
         let pinned = watch.target.head_oid == target.head_oid;
-        let awaits = match result {
-            Ok(BranchUpdate::Updated) => Some(NewHead::Updated(STALE_RESULTS)),
-            Err(_) if timed_out(result) => Some(NewHead::Maybe),
-            _ => None,
-        };
-        if pinned && awaits.is_some() {
-            watch.follow.awaits = awaits;
+        let lands = matches!(result, Ok(BranchUpdate::Updated)) || timed_out(result);
+        if ours && pinned && lands {
+            watch.follow.awaits = true;
             watch.follow.updated = true;
         }
         if pinned && matches!(result, Ok(BranchUpdate::UpToDate)) {
             watch.follow.up_to_date = Some(STALE_RESULTS);
             if watch.follow.updated {
-                watch.follow.awaits = Some(NewHead::Updated(STALE_RESULTS));
+                watch.follow.awaits = true;
+                watch.follow.answered = Some(self.now);
             }
         }
-        if awaits.is_some() && watch.tab != shown {
+        if lands && watch.tab != shown {
             self.outbox
                 .push(Request::RefreshOnce(Stage::Prs, watch.tab));
         }

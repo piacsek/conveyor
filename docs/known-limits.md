@@ -89,8 +89,14 @@ still report one as must when it shows new impact.
   it enqueues a `BEHIND` pull request whose review is `APPROVED` or empty and, when GitHub refuses, ends naming GitHub's
   reason (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #172).
 - **A watch that updated a behind branch adopts the next new head it sees**, even one someone
-  else pushed in that window, since telling them apart needs the head's parents
-  (`src/app/AGENTS.md`, "A watch merges"; `plans/unphased.md`, #216).
+  else pushed, or a `u` by hand made, in the minute after its update answered, since telling
+  them apart needs the head's parents (`src/app/AGENTS.md`, "A watch merges";
+  `plans/unphased.md`, #216 and #242).
+- **A watch merges its updated branch before CI that queues late**: on a base that does not
+  require checks, a check run queued more than a minute after the watch's update answered (two
+  minutes while the head shows no check at all) is not waited for, since nothing on the pull
+  request says a check is still to come (`src/app/AGENTS.md`, "A watch merges";
+  `plans/unphased.md`, #242).
 - **A watch's branch update is not pinned to a head**: `gh pr update-branch` takes none, so a
   commit pushed in the seconds between the watch's decision and its update is merged with the
   base, and the watch then follows that head (`plans/unphased.md`, #216).
