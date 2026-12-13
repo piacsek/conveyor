@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime};
 
-use chrono::{DateTime, FixedOffset, Months, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, Months, Utc};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Color, Style};
@@ -537,6 +537,20 @@ fn bar_name(view: &HealthView, app: &App, from: SystemTime, to: SystemTime) -> S
     format!("{}–{}", first.format("%b %-d"), last.format("%b %-d"))
 }
 
+fn firsts(since: DateTime<FixedOffset>) -> Vec<SystemTime> {
+    let first = if since.day() == 1 {
+        Some(since)
+    } else {
+        since
+            .with_day(1)
+            .and_then(|first| first.checked_add_months(Months::new(1)))
+    };
+    (0..4)
+        .filter_map(|i| first?.checked_add_months(Months::new(i)))
+        .map(SystemTime::from)
+        .collect()
+}
+
 fn dates(
     view: &HealthView,
     end: SystemTime,
@@ -560,7 +574,7 @@ fn dates(
         Period::Today => (every(Duration::from_secs(6 * 3600), 4), "%H:%M"),
         Period::Week => (every(Duration::from_secs(2 * 86_400), 4), "%a %-d"),
         Period::Month => (every(Duration::from_secs(7 * 86_400), 5), "%b %-d"),
-        Period::Quarter => (months(1, 3), "%b %-d"),
+        Period::ThreeMonths => (firsts(since), "%b %-d"),
         Period::Year | Period::LastYear => (months(3, 4), "%b"),
     };
     let mut text = String::new();

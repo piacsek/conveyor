@@ -110,8 +110,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   Merge queue column (elsewhere the footer says `H opens from the Merge queue column`), for the
   shown tab's repository: the queue's answer, else the configured `[[repo]]` name, else `the
   merge queue has not loaded yet`; a struck tab says `<repo> has no merge queue`. It opens
-  `Mode::Health(HealthView)` on today; `←/→` move between today, this week, this month, this
-  quarter, this year and last year and stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
+  `Mode::Health(HealthView)` on today; `←/→` move between today, this week, this month, the
+  last 3 months, this year and last year and stop at the ends, `h/l` select a bar once the period is read (the first press selects the bar holding now, `l`
   never passes it), `t` switches the bars between kicks and the kick rate (each opening starts on
   kicks; a period change keeps it), `b` opens the pull request whose add in the bar or the period was kicked, the latest add (`no pull request
   was kicked then`), `r` reads the period again (nothing while it is reading), `R` asks `y/n: re-read <period> from GitHub, dropping its cached months?` in place of the hint (nothing while it is reading; `HealthView::asking`), `y` sends `Request::RereadHealth` and any other key only cancels; every read through `read_health` (a period's first read, `r`, `y`) adds one to its key in `App::health_asked` (`HealthAsked`), which stops a month write of that key in flight, while the re-ask after `News::Abandoned` does not, `Esc` clears the

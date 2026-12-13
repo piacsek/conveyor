@@ -95,10 +95,10 @@ pub fn rights(count: usize) -> Vec<std::io::Result<conveyor::app::Input>> {
     (0..count).map(|_| key(KeyCode::Right)).collect()
 }
 
-pub fn this_quarter() -> HealthKey {
+pub fn last_three_months() -> HealthKey {
     health_key(
-        Period::Quarter,
-        UNIX_EPOCH + Duration::from_secs(JAN_1_2027),
+        Period::ThreeMonths,
+        midnight() - Duration::from_secs(92 * DAY),
     )
 }
 

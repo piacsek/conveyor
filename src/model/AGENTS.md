@@ -130,9 +130,11 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   (the states: the #211 entry of `plans/unphased.md`). The chart and `last_kick` file a kick
   under its add's time too (`kicks_at`), and the rate's bars every add under its time (`adds_at`). `Totals::percent(count)`
   is count ÷ queued to a tenth, `None` with nothing queued. `Period::start` is local midnight, Monday,
-  the 1st, the 1st of January, April, July or October, 1 January, or 1 January of the year before
+  the 1st, the same day three months before (clamped to a shorter month's last day, #264), 1 January, or 1 January of the year before
   (`LastYear`, the one `closed` period), by the offset conveyor started with; `Period::end` takes
-  that start, not a time inside the period, since last year's start is a year before now. `step`
+  that start, not a time inside the period, since last year's start is a year before now; the
+  last 3 months end after the last day whose window starts there, so a start clamped to a
+  month's last day keeps up to 3 empty days at the end. `step`
   is the finest of 1h, 3h, 6h, 12h, 1d, 2d, 1w, 2w, 4w whose bar count fits the plot, for every
   period: a bar is a fixed length from the period start (a calendar month would make bars of
   different lengths), so a week bar starts on 1 January's weekday and a year's last 4w bar is a

@@ -11,7 +11,7 @@ pub enum Period {
     Today,
     Week,
     Month,
-    Quarter,
+    ThreeMonths,
     Year,
     LastYear,
 }
@@ -21,7 +21,7 @@ impl Period {
         Period::Today,
         Period::Week,
         Period::Month,
-        Period::Quarter,
+        Period::ThreeMonths,
         Period::Year,
         Period::LastYear,
     ];
@@ -35,7 +35,7 @@ impl Period {
             Period::Today => "today",
             Period::Week => "this week",
             Period::Month => "this month",
-            Period::Quarter => "this quarter",
+            Period::ThreeMonths => "last 3 months",
             Period::Year => "this year",
             Period::LastYear => "last year",
         }
@@ -50,7 +50,7 @@ impl Period {
                 today - chrono::Days::new(u64::from(today.weekday().num_days_from_monday()))
             }
             Period::Month => today.with_day(1).unwrap_or(today),
-            Period::Quarter => january + Months::new(today.month0() / 3 * 3),
+            Period::ThreeMonths => today - Months::new(3),
             Period::Year => january,
             Period::LastYear => january - Months::new(12),
         };
@@ -63,10 +63,19 @@ impl Period {
             Period::Today => first + chrono::Days::new(1),
             Period::Week => first + chrono::Days::new(7),
             Period::Month => first + Months::new(1),
-            Period::Quarter => first + Months::new(3),
+            Period::ThreeMonths => latest_day_starting(first) + chrono::Days::new(1),
             Period::Year | Period::LastYear => first + Months::new(12),
         };
         instant(next, offset_secs)
+    }
+}
+
+fn latest_day_starting(start: NaiveDate) -> NaiveDate {
+    let later = start + Months::new(3);
+    if (start + chrono::Days::new(1)).day() == 1 {
+        (later.with_day(1).unwrap_or(later) + Months::new(1)) - chrono::Days::new(1)
+    } else {
+        later
     }
 }
 

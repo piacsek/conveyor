@@ -197,7 +197,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   (`Bar::value`; none for a bar that queued nothing)
   (a slot of `plot / bars` cells, one left blank between bars when a slot has two or more),
   the axis with an accent `▲` under the selected bar, the date labels (4 or 5 for today, the
-  week and the month; each month's 1st for the quarter; `Jan` `Apr` `Jul` `Oct` for a year, each
+  week and the month; each 1st of a month inside the window for the last 3 months; `Jan` `Apr` `Jul` `Oct` for a year, each
   at the start of the bar holding it), a blank line, the
   dim scope (`today · read at HH:MM:SS`, or the bar: `Jan 15 06:00–07:00`, `Mon Jan 11` for a
   day, `Jan 15–Jan 21` for a bar over several days, then its value in the mode shown, `· 2 kicked`
