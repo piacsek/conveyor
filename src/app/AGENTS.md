@@ -314,9 +314,13 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   read while its tab has more pages unread asks for the next page (`PrsStage::ask_more_in`, the
   path of a move onto the last row, none while a page failed) and reads again on the next result
   still without the row, until the row is back or no page is left, or a second `OPEN` read with
-  a failed page (`Watch::failed_walks`, reset when the row is back) ends it (a row kept from a page
-  the last result did not bring back is stale, so the watch, `follow_heads` included, skips the
-  rows `PrsStage` kept (`PrsStage::read_in`) and counts a kept row as gone); on a tab of several pages it
+  a failed page (`Watch::failed_walks`, reset when the row is back) ends it with `its page of My
+  PRs keeps failing`, since the pull request may still be open there (#263). A row kept from a
+  page the last result did not bring back is stale, so the watch, `follow_heads` included, skips
+  the rows `PrsStage` kept (`PrsStage::read_in`), and neither judges nor counts a kept row as gone
+  (`Verdict::Kept`, `Watch::kept`): it reads the state on every such result, with no two-misses
+  wait and no page walk; `MERGED` and `CLOSED` end it as above, while `OPEN` and a failed read
+  wait for the page to read again, since the row is still on screen (#263). On a tab of several pages it
   reads only once the row is missing from two results in a row (`Watch::missed`), since a row
   closing between two page reads shifts the next page past one row;
   an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write

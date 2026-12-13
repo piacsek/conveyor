@@ -336,3 +336,23 @@ from their fragment.
   | `S` after a later page failed (review round 2) | - | - | - | refused on a kept row, allowed on a row the result brought back, refused on every row after a whole failed fetch: `s_acts_on_a_row_a_refresh_brought_back_while_a_later_page_failed`, `s_refuses_on_a_row_kept_from_a_page_that_failed`, `s_refuses_on_every_row_once_a_whole_refresh_failed_after_a_later_page_failed` |
   | a mark after a later page failed (review round 2) | - | - | - | stays on a kept row, goes with a row gone from a page read (the skip of `prune_failures` from #260 is removed): `a_mark_on_a_row_kept_from_a_page_that_failed_stays_on_it`, `a_mark_on_a_row_that_left_a_page_that_loaded_goes_even_when_a_later_page_failed` |
   | a watched row kept on the old head after the watch's update | kept | - | does not end the wait for the new head | `tests/watch/adopt.rs`: `a_row_kept_on_the_old_head_from_a_page_that_failed_does_not_close_the_wait_for_the_new_head` |
+
+- A watched pull request on a page of My PRs that keeps failing stays watched (#263, fragment
+  `fix-263-watch-failing-page.md`, `kind: fix`): left from the last review round of #260 and
+  narrowed by #262. After #262 the watch skipped the rows a partial result kept and counted them
+  as gone, so a watched row on a page that kept failing ended with `it left My PRs` on about the
+  third failing result (two misses, then two failed page walks) while it was still on screen. A
+  kept row is now neither judged nor counted as gone (`Verdict::Kept`, `Watch::kept`): the watch
+  reads its state on every result that keeps it, with no two-misses wait, no page walk and no
+  failed walk; `MERGED` and `CLOSED` end it as for a gone row, `OPEN` keeps watching. A failed
+  read of a kept row does not count either, since the row is on screen and the network is what
+  fails. A watched pull request missing from every row whose walk fails twice keeps the bound
+  and ends with `its page of My PRs keeps failing`.
+
+  | Result | Watch | Test |
+  | --- | --- | --- |
+  | a kept row, `OPEN`, on every failing result | keeps watching, one state read per result, no page asked | `tests/watch/left.rs`: `an_open_watch_on_a_row_kept_from_a_page_that_keeps_failing_keeps_watching` |
+  | a kept row, `CLOSED`, on the first result that keeps it | ends with `it left My PRs` | `a_watch_on_a_kept_row_reads_its_state_on_the_first_result_that_keeps_it` |
+  | a kept row, `MERGED` | ends with `#N merged` | `a_watch_on_a_row_kept_from_a_page_that_failed_still_ends_when_merged` |
+  | a kept row, its state read failing | keeps watching, reads again on the next result | `failed_state_reads_on_a_kept_row_do_not_end_the_watch` |
+  | a row never loaded, its page walk failing twice | ends with `its page of My PRs keeps failing` | `an_open_watch_whose_page_keeps_failing_ends_after_the_second_failed_walk_saying_so` |
