@@ -1,7 +1,7 @@
 use std::time::{Duration, SystemTime};
 
 use crate::app::actions::{UpdateTarget, WriteKind, timed_out};
-use crate::app::{App, FOLLOW_UP, Request, Row, Stage};
+use crate::app::{App, FOLLOW_UP, Request, Stage};
 use crate::config::UpdateMethod;
 use crate::model::prs::{BranchUpdate, MergeState, PrState, PullRequest};
 use crate::sources::failure::Failure;
@@ -46,16 +46,13 @@ pub(super) fn behind(watch: &Watch, busy: bool, budget: u32, method: UpdateMetho
 
 impl App {
     pub(super) fn follow_heads(&mut self, tab: usize) {
-        let Some(column) = self.prs.tab(tab) else {
-            return;
-        };
         let now = self.now;
         for watch in self.watches.iter_mut().filter(|watch| watch.tab == tab) {
             let key = watch.target.key();
-            let Some(pr) = column
-                .all()
-                .iter()
-                .find(|pr| pr.key() == key && pr.state == PrState::Open)
+            let Some(pr) = self
+                .prs
+                .read_in(tab, key)
+                .filter(|pr| pr.state == PrState::Open)
             else {
                 continue;
             };

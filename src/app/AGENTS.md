@@ -58,9 +58,14 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   and the pages wanted beside the fetcher: `ask` raises wanted by one only while the two are
   equal, and only then is `Ask::Once(tab)` sent, so a burst or a second ask costs no second fetch
   and the interval does not move. Every fetch reads wanted pages, so a refresh keeps every page
-  loaded. A later page that fails delivers the pages that loaded with the error, and both counts
-  drop back to them, so page 1 keeps refreshing; a first page that fails fails the fetch and,
-  when it was the new page, puts wanted back. Either way the next move asks again. Each tab
+  loaded. A later page that fails delivers the pages that loaded with the error (#262): the
+  column keeps the old rows it did not get back whose `PullRequest::page` is the last page read
+  or later, since a row of the last page read can have been pushed onto the failed one
+  (`Column::receive_keeping`; one missing from an earlier page goes), so the list and the
+  selection stay and only the error shows, and `Pages` keeps its count, so the next refresh reads every page again; a failed read
+  that asked for a new page, or a first page that fails, puts wanted back. Either way the next
+  move asks again, and `PrsStage` keeps counting the kept pages, so that ask waits for the page
+  after them. Each tab
   keeps its pages for the session. New rows join their group by `Row::ORDER`. A page the user
   asked for selects the first row it added in on-screen order while the row asked from is still
   selected (`Paging::user`), since the rows
@@ -159,7 +164,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `k` (move up in Normal mode) opens k9s.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
-  older than they look), on the selected row while a write started on it is in flight (the
+  older than they look; in My PRs, after a later page failed, only on the rows that result kept,
+  `Paging::kept`, since a page that keeps failing would otherwise refuse every row for good), on the selected row while a write started on it is in flight (the
   footer repeats that write's progress line, `marking #N ready…`; a write on a pull request
   holds it busy in both My PRs and the Merge queue, `Stage::pull_group`, and both cards show
   its word), and with no row selected (`nothing selected`). Every other row opens the popup, so several
@@ -308,7 +314,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   read while its tab has more pages unread asks for the next page (`PrsStage::ask_more_in`, the
   path of a move onto the last row, none while a page failed) and reads again on the next result
   still without the row, until the row is back or no page is left, or a second `OPEN` read with
-  a failed page (`Watch::failed_walks`, reset when the row is back) ends it; on a tab of several pages it
+  a failed page (`Watch::failed_walks`, reset when the row is back) ends it (a row kept from a page
+  the last result did not bring back is stale, so the watch, `follow_heads` included, skips the
+  rows `PrsStage` kept (`PrsStage::read_in`) and counts a kept row as gone); on a tab of several pages it
   reads only once the row is missing from two results in a row (`Watch::missed`), since a row
   closing between two page reads shifts the next page past one row;
   an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write
@@ -530,7 +538,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   when (1) `start_write` starts a new write on that row, (2) `Esc` is pressed with the marked
   card selected, or (3) a successful fetch of its column no longer holds the row
   (`prune_failures` after `receive`, asking `Listing::holds`, all rows, not just the filtered
-  ones; a result whose later page failed prunes nothing, so a mark comes back with its row).
+  ones; a result whose later page failed holds its kept rows, so their marks stay, and prunes
+  the marks of rows gone from the pages it read).
   A failed fetch and a fetch that still holds the row keep it: clearing on refresh
   would bring the lost failure back on the refresh interval. How it is drawn: see
   `src/ui/AGENTS.md`.

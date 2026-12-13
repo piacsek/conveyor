@@ -210,9 +210,13 @@ impl<T: Row> Column<T> {
     }
 
     pub fn receive(&mut self, rows: Vec<T>, now: SystemTime) {
+        self.receive_keeping(rows, now, |_| false);
+    }
+
+    pub fn receive_keeping(&mut self, rows: Vec<T>, now: SystemTime, keep: impl Fn(&T) -> bool) {
         let selected = self.selected().map(Row::key);
         let current = std::mem::take(&mut self.state).into_rows();
-        let mut rows = merge_keeping_order(current, rows);
+        let mut rows = merge_keeping_order(current, rows, keep);
         match T::ORDER {
             Order::AsFetched => {}
             Order::ByRankAscending => rows.sort_by_key(Row::rank),
@@ -262,14 +266,20 @@ impl<T: Row> Column<T> {
     }
 }
 
-fn merge_keeping_order<T: Row>(current: Vec<T>, fresh: Vec<T>) -> Vec<T> {
+fn merge_keeping_order<T: Row>(
+    current: Vec<T>,
+    fresh: Vec<T>,
+    keep: impl Fn(&T) -> bool,
+) -> Vec<T> {
     let mut fresh = fresh;
     let mut merged: Vec<T> = current
-        .iter()
-        .filter_map(|old| {
-            let index = fresh.iter().position(|new| new.key() == old.key())?;
-            Some(fresh.remove(index))
-        })
+        .into_iter()
+        .filter_map(
+            |old| match fresh.iter().position(|new| new.key() == old.key()) {
+                Some(index) => Some(fresh.remove(index)),
+                None => keep(&old).then_some(old),
+            },
+        )
         .collect();
     merged.extend(fresh);
     merged

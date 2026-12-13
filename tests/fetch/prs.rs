@@ -177,6 +177,21 @@ fn fetch_prs_reads_the_pages_it_is_asked_for_chained_by_cursor() {
 }
 
 #[test]
+fn each_row_carries_the_page_it_was_read_on() {
+    let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    gh.graphql_pages.borrow_mut().extend([
+        Ok(page(46, &[1, 2], Some("c2"))),
+        Ok(page(46, &[2, 3], Some("c4"))),
+    ]);
+
+    let listed = fetch_prs(&gh, &Config::default(), 0, 2).unwrap();
+
+    assert_eq!(listed.prs[0].page, 0);
+    assert_eq!(listed.prs[1].page, 0);
+    assert_eq!(listed.prs[2].page, 1);
+}
+
+#[test]
 fn fetch_prs_stops_at_the_last_page() {
     let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
     gh.graphql_pages

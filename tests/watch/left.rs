@@ -282,6 +282,48 @@ fn a_watch_on_a_refresh_whose_later_page_failed_reads_its_state_and_ends_when_me
 }
 
 #[test]
+fn a_watch_on_a_row_kept_from_a_page_that_failed_still_ends_when_merged() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let both = vec![watchable(4830, "Other"), watchable(4821, "Retry hooks")];
+    let partly = || prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504");
+
+    h.run(vec![
+        prs_paged(0, both, 46, 2),
+        partly(),
+        partly(),
+        state(Ok(PrState::Merged)),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+}
+
+#[test]
+fn a_watch_on_a_row_pushed_onto_a_page_that_failed_still_ends_when_merged() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let loaded = vec![
+        watchable(4830, "Other"),
+        watchable(4821, "Retry hooks"),
+        watchable(4831, "Third"),
+        watchable(4832, "Fourth"),
+    ];
+    let pushed = vec![watchable(4833, "New"), watchable(4830, "Other")];
+    let partly = || prs_partly(0, pushed.clone(), 46, 1, "gh: HTTP 504");
+
+    h.run(vec![
+        prs_paged(0, loaded, 46, 2),
+        partly(),
+        partly(),
+        state(Ok(PrState::Merged)),
+    ])
+    .unwrap();
+
+    assert!(footer(&h).starts_with("#4821 merged "), "{}", footer(&h));
+}
+
+#[test]
 fn a_watch_on_a_refresh_whose_later_page_failed_asks_for_no_page_while_open() {
     let mut h = tall();
     watched(&mut h, watchable(4821, "Retry hooks"));

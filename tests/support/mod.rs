@@ -114,7 +114,7 @@ pub fn prs_partly(
         Stage::Prs,
         tab,
         Ok(Rows::Prs(Prs {
-            prs,
+            prs: on_pages(prs, pages),
             total,
             more: true,
             pages,
@@ -134,7 +134,7 @@ pub fn prs_paged(
         Stage::Prs,
         tab,
         Ok(Rows::Prs(Prs {
-            prs,
+            prs: on_pages(prs, pages),
             total,
             more,
             pages,
@@ -549,4 +549,15 @@ pub fn time_out_once_ready<C, T>(
         }
         deadline *= 2;
     }
+}
+
+fn on_pages(prs: Vec<PullRequest>, pages: usize) -> Vec<PullRequest> {
+    let per_page = prs.len().div_ceil(pages.max(1)).max(1);
+    prs.into_iter()
+        .enumerate()
+        .map(|(index, mut pr)| {
+            pr.page = index / per_page;
+            pr
+        })
+        .collect()
 }

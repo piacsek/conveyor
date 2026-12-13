@@ -399,7 +399,7 @@ fn spawn_prs_fetcher(
     refresh::spawn(Stage::Prs, interval, tabs, tx, move |tab| {
         let read = pages.start(tab);
         let fetched = fetch_prs(&gh, &config, tab, read);
-        pages.finish(tab, read, fetched.as_ref().ok().map(|prs| prs.pages));
+        pages.finish(tab, read, &fetched);
         fetched.map(Rows::Prs)
     })
 }

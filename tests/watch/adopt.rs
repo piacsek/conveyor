@@ -8,7 +8,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use crate::behind::{answer, behind};
 use crate::helpers::{footer, still_watching, tall, two_tabs, watchable, watched};
-use crate::support::{Harness, NOW, key, prs, prs_in, tick_at};
+use crate::support::{Harness, NOW, key, prs, prs_in, prs_paged, prs_partly, tick_at};
 
 #[test]
 fn an_updated_branch_moves_the_watch_to_its_new_head() {
@@ -86,6 +86,26 @@ fn an_update_whose_head_shows_late_is_still_adopted() {
         prs(vec![behind()]),
         tick_at(NOW + 40),
         prs(vec![new_head(true)]),
+    ])
+    .unwrap();
+
+    assert_eq!(updates_sent(&h), 1);
+    assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
+}
+
+#[test]
+fn a_row_kept_on_the_old_head_from_a_page_that_failed_does_not_close_the_wait_for_the_new_head() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let on_page_two = |pull| prs_paged(0, vec![watchable(4830, "Other"), pull], 46, 2);
+
+    h.run(vec![
+        on_page_two(behind()),
+        answer(Ok(BranchUpdate::Updated)),
+        tick_at(NOW + 70),
+        prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504"),
+        tick_at(NOW + 80),
+        on_page_two(new_head(true)),
     ])
     .unwrap();
 

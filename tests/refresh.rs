@@ -2,6 +2,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use conveyor::app::{Input, Stage};
+use conveyor::model::prs::Prs;
 use conveyor::refresh::{Ask, Pages, Schedule, Wake, spawn, spawn_each, wait};
 use conveyor::sources::failure::Failure;
 
@@ -482,7 +483,7 @@ fn a_page_that_loaded_is_read_again_by_every_refresh_and_opens_the_next_ask() {
     let pages = Pages::new(1);
     pages.ask(0);
     let read = pages.start(0);
-    pages.finish(0, read, Some(read));
+    pages.finish(0, read, &loaded(read));
 
     assert_eq!(pages.start(0), 2);
     assert!(pages.ask(0));
@@ -495,7 +496,7 @@ fn a_failed_new_page_is_dropped_so_a_refresh_reads_what_loaded_and_the_next_move
     pages.ask(0);
     let read = pages.start(0);
 
-    pages.finish(0, read, None);
+    pages.finish(0, read, &failed());
 
     assert_eq!(pages.start(0), 1);
     assert!(pages.ask(0));
@@ -507,7 +508,7 @@ fn a_refresh_that_fails_while_an_ask_waits_keeps_the_ask() {
     let refresh = pages.start(0);
     pages.ask(0);
 
-    pages.finish(0, refresh, None);
+    pages.finish(0, refresh, &failed());
 
     assert_eq!(pages.start(0), 2);
 }
@@ -518,21 +519,35 @@ fn a_refresh_that_lands_while_an_ask_waits_keeps_the_ask() {
     let refresh = pages.start(0);
     pages.ask(0);
 
-    pages.finish(0, refresh, Some(refresh));
+    pages.finish(0, refresh, &loaded(refresh));
 
     assert_eq!(pages.start(0), 2);
     assert!(!pages.ask(0));
 }
 
 #[test]
-fn a_refresh_whose_later_page_failed_drops_back_to_the_pages_that_loaded() {
+fn a_refresh_whose_later_page_failed_keeps_reading_every_page() {
     let pages = Pages::new(1);
     pages.ask(0);
-    pages.finish(0, pages.start(0), Some(2));
+    pages.finish(0, pages.start(0), &loaded(2));
 
-    pages.finish(0, 2, Some(1));
+    pages.finish(0, 2, &partly(1));
 
-    assert_eq!(pages.start(0), 1);
+    assert_eq!(pages.start(0), 2);
+    assert!(pages.ask(0));
+    assert_eq!(pages.start(0), 3);
+}
+
+#[test]
+fn a_new_page_whose_read_failed_on_an_earlier_page_is_put_back() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), &loaded(2));
+    pages.ask(0);
+
+    pages.finish(0, pages.start(0), &partly(1));
+
+    assert_eq!(pages.start(0), 2);
     assert!(pages.ask(0));
 }
 
@@ -540,26 +555,26 @@ fn a_refresh_whose_later_page_failed_drops_back_to_the_pages_that_loaded() {
 fn a_tab_that_shrank_to_fewer_pages_wants_only_those() {
     let pages = Pages::new(1);
     pages.ask(0);
-    pages.finish(0, pages.start(0), Some(2));
+    pages.finish(0, pages.start(0), &loaded(2));
     pages.ask(0);
-    pages.finish(0, pages.start(0), Some(3));
+    pages.finish(0, pages.start(0), &loaded(3));
 
-    pages.finish(0, pages.start(0), Some(1));
+    pages.finish(0, pages.start(0), &loaded(1));
 
     assert_eq!(pages.start(0), 1);
 }
 
 #[test]
-fn an_ask_made_while_a_refresh_failed_on_a_later_page_is_dropped() {
+fn an_ask_made_while_a_refresh_failed_on_a_later_page_still_reads_its_page() {
     let pages = Pages::new(1);
     pages.ask(0);
-    pages.finish(0, pages.start(0), Some(2));
+    pages.finish(0, pages.start(0), &loaded(2));
     let refresh = pages.start(0);
     pages.ask(0);
 
-    pages.finish(0, refresh, Some(1));
+    pages.finish(0, refresh, &partly(1));
 
-    assert_eq!(pages.start(0), 1);
+    assert_eq!(pages.start(0), 3);
 }
 
 #[test]
@@ -605,4 +620,24 @@ fn once(tab: usize) -> Wake {
         watch: None,
         once: vec![tab],
     }
+}
+
+fn loaded(pages: usize) -> Result<Prs, Failure> {
+    Ok(Prs {
+        pages,
+        ..Prs::default()
+    })
+}
+
+fn partly(pages: usize) -> Result<Prs, Failure> {
+    Ok(Prs {
+        pages,
+        more: true,
+        failure: Some("gh: HTTP 504".to_string().into()),
+        ..Prs::default()
+    })
+}
+
+fn failed() -> Result<Prs, Failure> {
+    Err("gh: HTTP 504".to_string().into())
 }

@@ -139,18 +139,143 @@ fn a_failed_page_keeps_the_rows_and_the_next_move_asks_again() {
 }
 
 #[test]
-fn a_refresh_whose_later_page_failed_shows_the_pages_that_loaded_and_the_error() {
+fn a_refresh_whose_later_page_failed_keeps_its_rows_and_the_selection_and_shows_the_error() {
     let mut h = Harness::with_size(160, 30);
-    h.run(vec![prs_paged(0, six(), 46, 2)]).unwrap();
+    h.run(vec![
+        prs_paged(0, six(), 46, 2),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+    ])
+    .unwrap();
 
     h.run(vec![prs_partly(0, three(), 46, 1, "gh: HTTP 504")])
         .unwrap();
 
     let screen = h.screen();
     assert!(screen.contains("#3 c"), "{screen}");
-    assert!(!screen.contains("#4 d"), "{screen}");
+    assert!(screen.contains("#4 d"), "{screen}");
+    assert!(screen.contains("#6 f"), "{screen}");
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 5);
     assert!(screen.contains("PRs (46) ⚠"), "{screen}");
     assert!(screen.contains("gh: HTTP 504"), "{screen}");
+}
+
+#[test]
+fn a_row_pushed_from_the_last_page_that_loaded_onto_the_one_that_failed_stays_selected() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, six(), 46, 2),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_partly(
+        0,
+        vec![pr(7, "g"), pr(1, "a"), pr(2, "b")],
+        46,
+        1,
+        "gh: HTTP 504",
+    )])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("#3 c"), "{screen}");
+    assert_eq!(h.app.prs.column().selected().unwrap().number, 3);
+}
+
+#[test]
+fn a_row_gone_from_a_page_before_the_last_that_loaded_goes_even_when_a_later_page_failed() {
+    let mut h = Harness::with_size(160, 40);
+    let mut nine = six();
+    nine.extend([pr(7, "g"), pr(8, "h"), pr(9, "i")]);
+    h.run(vec![prs_paged(0, nine, 46, 3)]).unwrap();
+
+    h.run(vec![prs_partly(
+        0,
+        vec![pr(1, "a"), pr(3, "c"), pr(4, "d"), pr(5, "e"), pr(6, "f")],
+        46,
+        2,
+        "gh: HTTP 504",
+    )])
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(!screen.contains("#2 b"), "{screen}");
+    assert!(screen.contains("#7 g"), "{screen}");
+}
+
+#[test]
+fn an_ask_after_a_later_page_failed_waits_for_the_page_after_the_kept_ones() {
+    let mut h = Harness::new();
+    h.run(vec![
+        prs_paged(0, six(), 46, 2),
+        prs_partly(0, three(), 46, 1, "gh: HTTP 504"),
+        key(KeyCode::Char('G')),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_paged(0, six(), 46, 2), key(KeyCode::Char('j'))])
+        .unwrap();
+
+    assert_eq!(h.requests, vec![Request::MorePrs(0)]);
+}
+
+#[test]
+fn s_acts_on_a_row_a_refresh_brought_back_while_a_later_page_failed() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, six(), 46, 2),
+        prs_partly(0, three(), 46, 1, "gh: HTTP 504"),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('S')),
+    ])
+    .unwrap();
+
+    assert!(h.screen().contains("Manage #2"), "{}", h.screen());
+}
+
+#[test]
+fn s_refuses_on_a_row_kept_from_a_page_that_failed() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, six(), 46, 2),
+        prs_partly(0, three(), 46, 1, "gh: HTTP 504"),
+        key(KeyCode::Char('G')),
+        key(KeyCode::Char('S')),
+    ])
+    .unwrap();
+
+    assert!(!h.screen().contains("Manage #6"), "{}", h.screen());
+    assert!(
+        h.screen()
+            .contains("the last refresh failed; press r and try again"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn s_refuses_on_every_row_once_a_whole_refresh_failed_after_a_later_page_failed() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, six(), 46, 2),
+        prs_partly(0, three(), 46, 1, "gh: HTTP 504"),
+        failed(Stage::Prs, "gh: HTTP 502"),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('S')),
+    ])
+    .unwrap();
+
+    assert!(!h.screen().contains("Manage #2"), "{}", h.screen());
+    assert!(
+        h.screen()
+            .contains("the last refresh failed; press r and try again"),
+        "{}",
+        h.screen()
+    );
 }
 
 #[test]
@@ -237,6 +362,61 @@ fn a_mark_on_a_row_of_a_page_that_failed_comes_back_with_its_row() {
         "{}",
         h.screen()
     );
+}
+
+#[test]
+fn a_mark_on_a_row_kept_from_a_page_that_failed_stays_on_it() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![
+        prs_paged(0, vec![pr(1, "a"), pr(2, "b")], 46, 2),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('c')),
+        Ok(Input::CheckedOut(
+            checkout_target(2, None),
+            Err("not a clone".to_string().into()),
+        )),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_partly(0, vec![pr(1, "a")], 46, 1, "gh: HTTP 504")])
+        .unwrap();
+
+    assert!(
+        h.screen().contains("! check out failed: not a clone"),
+        "{}",
+        h.screen()
+    );
+}
+
+#[test]
+fn a_mark_on_a_row_that_left_a_page_that_loaded_goes_even_when_a_later_page_failed() {
+    let mut h = Harness::with_size(160, 40);
+    h.run(vec![
+        prs_paged(0, six(), 46, 3),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('c')),
+        Ok(Input::CheckedOut(
+            checkout_target(1, None),
+            Err("not a clone".to_string().into()),
+        )),
+    ])
+    .unwrap();
+
+    h.run(vec![
+        prs_partly(
+            0,
+            vec![pr(2, "b"), pr(3, "c"), pr(4, "d")],
+            46,
+            2,
+            "gh: HTTP 504",
+        ),
+        prs_paged(0, six(), 46, 3),
+    ])
+    .unwrap();
+
+    assert!(h.screen().contains("#1 a"), "{}", h.screen());
+    assert!(!h.screen().contains("! check out failed"), "{}", h.screen());
 }
 
 #[test]
