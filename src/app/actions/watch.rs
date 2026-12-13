@@ -314,7 +314,7 @@ impl App {
                         .iter()
                         .any(|(landing, _, _)| *landing == key)
                     || watch.sent.is_some()
-                    || watch.follow.holds(pr)
+                    || watch.follow.holds(pr, self.now)
                     || self.write_on(Stage::Prs, key).is_some();
                 (key, verdict(watch, pr, busy, budget, method))
             })

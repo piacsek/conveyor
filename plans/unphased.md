@@ -176,6 +176,37 @@ from their fragment.
   | The `w` dialog, `update_method = "merge"` and a retry or more | says what it merges and reruns | adds `On a base without a merge queue it also updates a behind branch, which spends a retry.` | `merge.rs`: `the_watch_confirm_says_it_updates_a_behind_branch` |
   | The `w` dialog, `update_method = "rebase"` or no retries | says what it merges and reruns | adds `On a base without a merge queue it stops if its branch falls behind.` | `merge.rs`: `with_rebase_updates_the_watch_confirm_says_it_stops_on_a_behind_branch` |
 
+- A branch the watch updated itself waits for its CI and is followed only when the watch made
+  it (#242, fragment `fix-242-watch-own-update.md`, `kind: fix`): the should findings left after
+  the third review round of #240 (#216's pull request). Rounds 2 and 3 of #240 each found a hole
+  in how the watch follows its own update, both from counting results, so the counts became one
+  rule in time (`LANDS_WITHIN`, a minute; `NO_CHECKS_AFTER`, two minutes): the wait for the new
+  head is measured from the answer of the watch's own update, the wait for its checks from the
+  move to it (review round 1: from the answer, a head first seen two minutes late was merged on
+  that result); only the watch's own update moves the pin or reopens the wait. The #216 rows
+  that change:
+
+  | State | Before (#216) | Now | Test in `tests/watch/` |
+  | --- | --- | --- | --- |
+  | Its update answered `Updated` or timed out, results still on the pinned head | holds `Updated` through two results after `FOLLOW_UP`; a timeout holds nothing after `FOLLOW_UP` | both hold every write and adopt the next new head until a result on the pinned head comes a minute or more after the answer, then judge as usual (update again, or end out of retries) | `adopt.rs`: `an_update_whose_head_shows_late_is_still_adopted`, `an_update_whose_head_never_shows_lets_the_watch_go_on_after_a_minute`, `a_timed_out_update_that_did_not_land_stops_adopting_new_heads`; `behind.rs`: `a_timed_out_update_still_behind_after_the_wait_is_sent_again` |
+  | A head it moved to, one check reported (a bot status) | merges at once when it passes | no write until a minute after the move; then a pending rollup waits as usual | `adopt.rs`: `a_status_reported_right_after_the_move_does_not_open_the_merge`, `an_updated_branch_moves_the_watch_to_its_new_head` |
+  | A head it moved to, no check reported | merges on the second result after `FOLLOW_UP` from the move | merges once two minutes have passed since the move, or once a check shows after the first minute; a head first seen long after the answer waits the same (review round 1) | `adopt.rs`: `a_head_with_no_checks_after_an_update_waits_two_minutes_from_the_move_for_its_merge`, `a_new_head_with_no_check_reported_yet_is_not_merged`, `a_head_first_shown_long_after_the_update_is_not_merged_on_that_result` |
+  | A head it moved to, `BEHIND` again or a failed check | updates again or reruns at once | the same, a minute after the move | `behind.rs`: `each_update_spends_a_retry`, `an_up_to_date_answer_for_a_head_the_watch_left_does_not_hold_the_new_one` |
+  | A new head shown while a `u` by hand runs, or after it answered `Updated` or timed out, either update method | adopted | ends, `new commits were pushed` (as before #216) | `adopt.rs`: `a_new_head_shown_while_a_hand_update_runs_ends_the_watch`, `a_hand_update_that_timed_out_ends_the_watch_on_its_new_head`, `a_branch_rebased_by_hand_on_a_watched_pull_request_ends_the_watch` |
+  | `already up-to-date` to its own update after an earlier `Updated` or timeout on the same head | waits for the late new head through two results | waits for it a minute from that answer | `adopt.rs`: `an_up_to_date_answer_after_a_timed_out_update_adopts_the_late_head`, `an_up_to_date_answer_after_an_update_whose_head_showed_late_adopts_it` |
+  | `already up-to-date` to a `u` by hand after the watch's own `Updated` (review round 1) | waits for the late new head | reopens nothing; a new head ends the watch | `adopt.rs`: `a_hand_update_answered_up_to_date_after_the_window_adopts_no_new_head` |
+
+  The wait for the new head ends only on a result on the old head, so it can outlast the minute
+  by a refresh interval; ending it by time alone would end a watch whose own update GitHub
+  showed late (review round 1, `docs/known-limits.md`). Outcome: the `w` dialog is unchanged; following only the watch's own heads keeps its rebase
+  line true. A check that queues later than the minute (two with no check at all) on a base
+  that does not require checks is still not waited for (`docs/known-limits.md`). The
+  `already up-to-date` hold stays a count of results: it spends a retry at worst and opens no
+  merge. An update GitHub shows more than a minute after its answer costs the watch a retry (a
+  re-send that answers `already up-to-date`) and ends the watch when no retry is left
+  (review round 2, `docs/known-limits.md`). Hurdles: `review-loop` a third patch to the counts would have been the third hole in
+  one mechanism, so the rule was redesigned in time instead → code.
+
 - Switching health periods during a rate limit no longer sends a burst of calls (#177, fragment
   `fix-177-health-limit.md`, `kind: fix`): the health worker keeps one `RateLimit` across
   readings, the time the limit lasts until and the step reached on the 1, 2, 4, 5 minute ladder.
