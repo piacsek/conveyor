@@ -1,9 +1,50 @@
-use conveyor::model::health::{EventKind, Pull, totals};
+use chrono::{DateTime, SecondsFormat, Utc};
+use conveyor::model::health::{EventKind, Period, Pull, totals};
 use serde_json::json;
 
 use crate::health_fake::Searches;
-use crate::health_months::{cache, month, read, time};
+use crate::health_months::{answering, cache, month, read, time};
 use crate::support::health_event;
+
+#[test]
+fn the_last_three_months_keep_the_month_they_start_inside_and_read_only_the_running_one_next() {
+    let (_dir, cache) = cache();
+    let now = "2027-05-31T10:00:00Z";
+    let start = Period::ThreeMonths.start(time(now), 0);
+    let since = DateTime::<Utc>::from(start).to_rfc3339_opts(SecondsFormat::Secs, true);
+    let first = answering(&[(7, &[("AddedToMergeQueueEvent", "2027-02-10T00:00:00Z")])]);
+    read(&first, Some(&cache), &since, None, now).unwrap();
+    let gh = answering(&[]);
+
+    let kept = read(&gh, Some(&cache), &since, None, now).unwrap().unwrap();
+
+    let queries = gh.queries();
+    assert_eq!(
+        first.queries()[0],
+        "repo:acme/webapp is:pr updated:>=2027-02-01T00:00:00+00:00"
+    );
+    assert_eq!(
+        cache
+            .load("acme/webapp", month("2027-02-28T00:00:00Z"))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        cache.load("acme/webapp", month("2027-04-30T00:00:00Z")),
+        Some(Vec::new())
+    );
+    assert_eq!(queries.len(), 1);
+    assert_eq!(
+        queries[0],
+        "repo:acme/webapp is:pr updated:>=2027-05-01T00:00:00+00:00"
+    );
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        totals(&kept, start, Period::ThreeMonths.end(start, 0)).queued,
+        0
+    );
+}
 
 #[test]
 fn a_kick_whose_merge_falls_in_the_next_month_counts_the_same_from_disk() {

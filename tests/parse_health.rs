@@ -528,20 +528,67 @@ fn a_period_ends_a_day_a_week_or_a_month_after_it_starts() {
 }
 
 #[test]
-fn a_quarter_starts_on_the_first_of_january_april_july_or_october() {
-    assert_eq!(Period::Quarter.start(utc(2027, 1, 15), 0), utc(2027, 1, 1));
-    assert_eq!(Period::Quarter.start(utc(2027, 3, 31), 0), utc(2027, 1, 1));
-    assert_eq!(Period::Quarter.start(utc(2027, 5, 20), 0), utc(2027, 4, 1));
-    assert_eq!(Period::Quarter.start(utc(2027, 9, 30), 0), utc(2027, 7, 1));
+fn the_last_three_months_start_on_the_same_day_three_months_before_today() {
     assert_eq!(
-        Period::Quarter.start(utc(2027, 12, 31), 0),
-        utc(2027, 10, 1)
+        Period::ThreeMonths.start(utc(2027, 1, 15), 0),
+        utc(2026, 10, 15)
+    );
+    assert_eq!(
+        Period::ThreeMonths.start(utc(2027, 12, 13), 0),
+        utc(2027, 9, 13)
+    );
+    assert_eq!(
+        Period::ThreeMonths.start(utc(2027, 4, 1), 0),
+        utc(2027, 1, 1)
     );
 }
 
 #[test]
-fn a_quarter_ends_three_months_after_it_starts() {
-    assert_eq!(Period::Quarter.end(utc(2027, 10, 1), 0), utc(2028, 1, 1));
+fn the_last_three_months_start_on_the_last_day_of_a_shorter_month() {
+    assert_eq!(
+        Period::ThreeMonths.start(utc(2027, 5, 31), 0),
+        utc(2027, 2, 28)
+    );
+    assert_eq!(
+        Period::ThreeMonths.start(utc(2028, 5, 31), 0),
+        utc(2028, 2, 29)
+    );
+    assert_eq!(
+        Period::ThreeMonths.start(utc(2027, 7, 31), 0),
+        utc(2027, 4, 30)
+    );
+}
+
+#[test]
+fn the_last_three_months_start_by_the_local_clock() {
+    assert_eq!(
+        Period::ThreeMonths.start(utc(2027, 5, 1), -5 * 3600),
+        at(secs(2027, 1, 30) + 5 * 3600)
+    );
+}
+
+#[test]
+fn the_last_three_months_end_at_the_end_of_today() {
+    let start = Period::ThreeMonths.start(utc(2027, 1, 15), 0);
+
+    assert_eq!(Period::ThreeMonths.end(start, 0), utc(2027, 1, 16));
+}
+
+#[test]
+fn the_last_three_months_end_after_the_last_day_of_a_month_longer_than_their_start() {
+    let start = Period::ThreeMonths.start(utc(2027, 5, 31), 0);
+
+    assert_eq!(Period::ThreeMonths.end(start, 0), utc(2027, 6, 1));
+}
+
+#[test]
+fn the_last_three_months_in_a_leap_year_end_after_today() {
+    let leap_day = Period::ThreeMonths.start(utc(2028, 5, 29), 0);
+    let day_before = Period::ThreeMonths.start(utc(2028, 5, 28), 0);
+
+    assert_eq!(leap_day, utc(2028, 2, 29));
+    assert_eq!(Period::ThreeMonths.end(leap_day, 0), utc(2028, 6, 1));
+    assert_eq!(Period::ThreeMonths.end(day_before, 0), utc(2028, 5, 29));
 }
 
 #[test]
@@ -588,7 +635,7 @@ fn a_year_starts_by_the_local_clock() {
 fn only_last_year_is_closed() {
     assert!(Period::LastYear.closed());
     assert!(!Period::Year.closed());
-    assert!(!Period::Quarter.closed());
+    assert!(!Period::ThreeMonths.closed());
     assert!(!Period::Today.closed());
 }
 
@@ -597,7 +644,7 @@ fn the_periods_are_named_as_the_popup_reads_them() {
     assert_eq!(Period::Today.label(), "today");
     assert_eq!(Period::Week.label(), "this week");
     assert_eq!(Period::Month.label(), "this month");
-    assert_eq!(Period::Quarter.label(), "this quarter");
+    assert_eq!(Period::ThreeMonths.label(), "last 3 months");
     assert_eq!(Period::Year.label(), "this year");
     assert_eq!(Period::LastYear.label(), "last year");
 }

@@ -4,7 +4,7 @@ use conveyor::app::{HealthKey, Input, News, Request, run};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{
-    asked, count, last_year, read, read_today, rights, this_quarter, this_year, today,
+    asked, count, last_three_months, last_year, read, read_today, rights, this_year, today,
 };
 use crate::support::key;
 
@@ -31,7 +31,7 @@ fn closing_the_popup_keeps_its_reading_going() {
 fn glancing_at_a_period_already_read_keeps_the_reading_going() {
     let mut h = read_today();
     h.run(rights(4)).unwrap();
-    h.run(vec![read(this_quarter())]).unwrap();
+    h.run(vec![read(last_three_months())]).unwrap();
 
     h.run(vec![key(KeyCode::Left)]).unwrap();
 
