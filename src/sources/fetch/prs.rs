@@ -42,7 +42,8 @@ pub fn fetch_prs(
             }
             Err(failure) => return Err(failure),
         };
-        for pr in rows {
+        for mut pr in rows {
+            pr.page = page;
             if !listed
                 .prs
                 .iter()

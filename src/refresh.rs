@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::{Input, Rows, Stage};
 use crate::crash;
+use crate::model::prs::Prs;
 use crate::sources::failure::Failure;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +64,12 @@ impl Pages {
         self.with(tab, 1, |pages| pages.1)
     }
 
-    pub fn finish(&self, tab: usize, read: usize, loaded: Option<usize>) {
+    pub fn finish(&self, tab: usize, read: usize, fetched: &Result<Prs, Failure>) {
+        let loaded = fetched
+            .as_ref()
+            .ok()
+            .filter(|prs| prs.failure.is_none())
+            .map(|prs| prs.pages);
         self.with(tab, (), |pages| {
             if let Some(loaded) = loaded.filter(|loaded| *loaded < read) {
                 *pages = (loaded, loaded);

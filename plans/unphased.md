@@ -307,3 +307,25 @@ from their fragment.
   percentage can pass 100%, or read `–` beside a count" no longer holds and is removed. The
   demo now merges a few pull requests without the queue, so `docs/queue-health.png` shows both
   insights.
+
+- A failed page in My PRs keeps the rows after it and the selection (#262, fragment
+  `fix-262-failed-page-keeps-rows.md`, `kind: fix`): left from the last review round of #260
+  (phase 100). A refresh whose later page failed used to replace the column with the pages that
+  loaded and drop `refresh::Pages` back to them, so the rows of the failed pages vanished until
+  the next move onto the last row, and a selected one sent the selection to the first row. Each
+  row now carries the page it was read on (`PullRequest::page`); a partial result keeps the old
+  rows of the pages it did not read and drops the ones gone from the pages it did. A refresh
+  keeps the page count, so the next one reads every page again; a page that keeps failing costs
+  one failing call per refresh, with the error shown. Kept rows are stale until their page reads
+  again, as a failed fetch keeps all its rows, so the watch reads only the rows the last result
+  read (`PrsStage::read_in`) and counts a kept row as gone, as before: a watched pull request on
+  a page that keeps failing still ends with `it left My PRs` (#263).
+
+  | Result | Rows | `Pages` (loaded, wanted) | Watch on a kept row | Test |
+  | --- | --- | --- | --- | --- |
+  | a refresh of L pages, page k > 1 fails | pages before k from the result, pages k to L kept | unchanged | gone, reads its state | `tests/prs/paging.rs`: `a_refresh_whose_later_page_failed_keeps_its_rows_and_the_selection_and_shows_the_error`; `tests/refresh.rs`: `a_refresh_whose_later_page_failed_keeps_reading_every_page`; `tests/watch/left.rs`: `a_watch_on_a_row_kept_from_a_page_that_failed_still_ends_when_merged` |
+  | a row gone from a page that read | dropped | as above | - | `a_row_gone_from_a_page_that_loaded_goes_even_when_a_later_page_failed` |
+  | the new page asked for, or a page before it, fails | as above | wanted back to loaded, so the next move asks again | as above | `a_new_page_whose_read_failed_on_an_earlier_page_is_put_back`, `a_failed_new_page_is_dropped_so_a_refresh_reads_what_loaded_and_the_next_move_asks_again` |
+  | an ask while a refresh fails a later page | as above | keeps the ask | - | `an_ask_made_while_a_refresh_failed_on_a_later_page_still_reads_its_page` |
+  | a move onto the last row after a partial result | - | asks page L + 1; a refresh of L pages does not end the ask | - | `an_ask_after_a_later_page_failed_waits_for_the_page_after_the_kept_ones` |
+  | a watched row kept on the old head after the watch's update | kept | - | does not end the wait for the new head | `tests/watch/adopt.rs`: `a_row_kept_on_the_old_head_from_a_page_that_failed_does_not_close_the_wait_for_the_new_head` |

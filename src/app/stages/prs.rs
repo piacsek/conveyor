@@ -24,6 +24,7 @@ struct Paging {
     total: usize,
     more: bool,
     pages: usize,
+    read: usize,
     asked: Option<usize>,
     user: Option<u64>,
 }
@@ -86,6 +87,15 @@ impl PrsStage {
         }
     }
 
+    pub fn read_in(&self, tab: usize, key: u64) -> Option<&PullRequest> {
+        let read = self.paging.get(tab)?.read;
+        self.tabs
+            .get(tab)?
+            .all()
+            .iter()
+            .find(|pr| pr.key() == key && pr.page < read)
+    }
+
     pub fn column(&self) -> &Column<PullRequest> {
         &self.tabs[self.active]
     }
@@ -133,7 +143,8 @@ impl StageView for PrsStage {
             (rows, self.tabs.get_mut(tab), self.paging.get_mut(tab))
         {
             let before: Vec<u64> = column.all().iter().map(Row::key).collect();
-            column.receive(prs.prs, now);
+            let partial = prs.failure.is_some();
+            column.receive_keeping(prs.prs, now, |old| partial && old.page >= prs.pages);
             let landed =
                 prs.failure.is_some() || paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
             if let Some(failure) = prs.failure {
@@ -153,7 +164,12 @@ impl StageView for PrsStage {
             *paging = Paging {
                 total: prs.total,
                 more: prs.more,
-                pages: prs.pages,
+                pages: if partial {
+                    paging.pages.max(prs.pages)
+                } else {
+                    prs.pages
+                },
+                read: prs.pages,
                 asked: paging.asked.filter(|_| !landed),
                 user: paging.user.filter(|_| !landed),
             };

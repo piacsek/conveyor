@@ -178,6 +178,7 @@ pub struct PullRequest {
     pub viewer_did_author: bool,
     pub viewer_approved_oid: Option<String>,
     pub queue_event: Option<Event>,
+    pub page: usize,
 }
 
 impl PullRequest {
@@ -305,6 +306,7 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
             .and_then(|v| v.as_array())
             .and_then(|nodes| nodes.last())
             .and_then(health::event),
+        page: 0,
     })
 }
 

@@ -301,10 +301,7 @@ impl App {
             .filter(|watch| watch.tab == tab)
             .map(|watch| {
                 let key = watch.target.key();
-                let pr = self
-                    .prs
-                    .tab(tab)
-                    .and_then(|column| column.all().iter().find(|pr| pr.key() == key));
+                let pr = self.prs.read_in(tab, key);
                 let quiet = watch.quiet_until.is_some_and(|until| self.now < until);
                 let asking = match &self.mode {
                     Mode::Manage(menu) => menu.subject == key,
