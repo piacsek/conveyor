@@ -187,7 +187,7 @@ fn fetch_prs_stops_at_the_last_page() {
 
     assert_eq!(listed.prs.len(), 3);
     assert!(!listed.more);
-    assert_eq!(listed.pages, 5);
+    assert_eq!(listed.pages, 2);
     assert_eq!(gh.calls.borrow().len(), 2);
 }
 

@@ -307,7 +307,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   a gone row always reads first, so a merge ends the watch even while a page fails; an `OPEN`
   read while its tab has more pages unread asks for the next page (`PrsStage::ask_more_in`, the
   path of a move onto the last row, none while a page failed) and reads again on the next result
-  still without the row, until the row is back or no page is left; on a tab of several pages it
+  still without the row, until the row is back or no page is left, or a second `OPEN` read with
+  a failed page (`Watch::failed_walks`, reset when the row is back) ends it; on a tab of several pages it
   reads only once the row is missing from two results in a row (`Watch::missed`), since a row
   closing between two page reads shifts the next page past one row;
   an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write

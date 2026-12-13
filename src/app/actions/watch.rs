@@ -46,6 +46,7 @@ pub struct Watch {
     missed: bool,
     merged: bool,
     failed_reads: u8,
+    failed_walks: u8,
     held_since: Option<SystemTime>,
     follow: update::Follow,
 }
@@ -255,6 +256,7 @@ impl App {
             missed: false,
             merged: false,
             failed_reads: 0,
+            failed_walks: 0,
             held_since: None,
             follow: update::Follow::default(),
         });
@@ -336,6 +338,7 @@ impl App {
                         watch.left = false;
                         watch.missed = false;
                         watch.failed_reads = 0;
+                        watch.failed_walks = 0;
                     });
             }
             match verdict {
@@ -537,11 +540,17 @@ impl App {
         if !self.prs.more_in(tab) {
             return false;
         }
-        watch.left = false;
         let failed = self
             .prs
             .tab(tab)
             .is_some_and(|column| column.error.is_some());
+        if failed {
+            watch.failed_walks += 1;
+            if watch.failed_walks > 1 {
+                return false;
+            }
+        }
+        watch.left = false;
         if !failed && self.prs.ask_more_in(tab) {
             self.outbox.push(Request::MorePrs(tab));
         }

@@ -85,7 +85,8 @@ last loaded row loads the next page, and every refresh reads every page loaded s
 | gone | one page | reads its state: `MERGED` ends `#N merged`, `CLOSED` `it left My PRs` |
 | gone | several pages | reads its state once the row is missing from two results in a row |
 | read `OPEN` | more pages, no ask waiting | asks `MorePrs(tab)`, reads again on the next result |
-| read `OPEN` | more pages, ask waiting or a later page failed | reads again on the next result |
+| read `OPEN` | more pages, ask waiting | reads again on the next result |
+| read `OPEN` | a later page failed | reads again on the next result; the second time, `it left My PRs` |
 | read `OPEN` | all loaded | `it left My PRs` (as before) |
 | back | any | starts over |
 
@@ -135,4 +136,5 @@ Phases 100 to 99: nothing to read, since the phase 95 sweep (#251) read phases 8
 - `test-seam` `demo::config` replaced the user's whole `[prs]`, and a demo test pinned that the user's `limit` never reached the demo, so the e2e walk of the pages needed that pin dropped → code
 - `design` round 1 found the watch parked for good after an `OPEN` read while pages were unread, a later page's failure stopping every refresh, and a row skipped at a page boundary ending a watch; the watch now asks for pages, a failing later page delivers what loaded, and a multi-page tab reads after two misses → code
 - `design` round 2 found the page walk costly and able to wait forever on a failing page, a page landing above the selected row, and a partial result clearing marks of rows it did not read; the watch now reads first, the user's page selects its first new row, and a partial result prunes nothing → code
+- `design` round 4 found an `OPEN` watch asking forever for a page that keeps failing, and a tab that shrank still counted as its old pages; the watch now ends after its second failed walk, and a fetch reports the pages it read → code
 - `test-seam` a filter test typed `b`, which every invented row matches through `acme/webapp`, so it failed on its data, not on the code, until it typed `#2` → none

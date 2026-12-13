@@ -537,6 +537,19 @@ fn a_refresh_whose_later_page_failed_drops_back_to_the_pages_that_loaded() {
 }
 
 #[test]
+fn a_tab_that_shrank_to_fewer_pages_wants_only_those() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(2));
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(3));
+
+    pages.finish(0, pages.start(0), Some(1));
+
+    assert_eq!(pages.start(0), 1);
+}
+
+#[test]
 fn an_ask_made_while_a_refresh_failed_on_a_later_page_is_dropped() {
     let pages = Pages::new(1);
     pages.ask(0);

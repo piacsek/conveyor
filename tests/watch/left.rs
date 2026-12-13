@@ -301,6 +301,39 @@ fn a_watch_on_a_refresh_whose_later_page_failed_asks_for_no_page_while_open() {
     assert!(!footer(&h).contains("stopped watching"), "{}", footer(&h));
 }
 
+#[test]
+fn an_open_watch_whose_page_keeps_failing_ends_after_the_second_failed_walk() {
+    let mut h = tall();
+    watched(&mut h, watchable(4821, "Retry hooks"));
+    let clean = || prs_paged(0, vec![watchable(4830, "Other")], 46, 1);
+    let partly = || prs_partly(0, vec![watchable(4830, "Other")], 46, 1, "gh: HTTP 504");
+
+    h.run(vec![
+        clean(),
+        state(Ok(PrState::Open)),
+        partly(),
+        state(Ok(PrState::Open)),
+        clean(),
+        state(Ok(PrState::Open)),
+        partly(),
+        state(Ok(PrState::Open)),
+        clean(),
+    ])
+    .unwrap();
+
+    assert!(
+        footer(&h).contains("stopped watching #4821: it left My PRs"),
+        "{}",
+        footer(&h)
+    );
+    let more = h
+        .requests
+        .iter()
+        .filter(|request| **request == Request::MorePrs(0))
+        .count();
+    assert_eq!(more, 2);
+}
+
 fn asked(h: &crate::support::Harness) -> usize {
     h.requests
         .iter()

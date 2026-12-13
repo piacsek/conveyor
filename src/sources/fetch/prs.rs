@@ -58,6 +58,7 @@ pub fn fetch_prs(
         listed.more = next.is_some();
         after = next;
         if after.is_none() {
+            listed.pages = page + 1;
             break;
         }
     }
