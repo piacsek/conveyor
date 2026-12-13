@@ -45,23 +45,32 @@ impl PrsStage {
         self.paging.get(tab).is_some_and(|paging| paging.more)
     }
 
+    pub fn pages_in(&self, tab: usize) -> usize {
+        self.paging.get(tab).map_or(0, |paging| paging.pages)
+    }
+
+    pub fn ask_more_in(&mut self, tab: usize) -> bool {
+        let Some(paging) = self.paging.get_mut(tab) else {
+            return false;
+        };
+        let asks = paging.more && paging.asked.is_none();
+        if asks {
+            paging.asked = Some(paging.pages);
+        }
+        asks
+    }
+
     pub fn loading(&self) -> bool {
         self.paging[self.active].asked.is_some()
     }
 
     pub fn ask_more(&mut self) -> Option<usize> {
         let column = &self.tabs[self.active];
-        let paging = &mut self.paging[self.active];
         let last = column.visible().len().checked_sub(1)?;
-        if column.filter.is_some()
-            || column.list.selected() != Some(last)
-            || !paging.more
-            || paging.asked.is_some()
-        {
+        if column.filter.is_some() || column.list.selected() != Some(last) {
             return None;
         }
-        paging.asked = Some(paging.pages);
-        Some(self.active)
+        self.ask_more_in(self.active).then_some(self.active)
     }
 
     pub fn forget_ask(&mut self, tab: usize) {
@@ -117,7 +126,11 @@ impl StageView for PrsStage {
             (rows, self.tabs.get_mut(tab), self.paging.get_mut(tab))
         {
             column.receive(prs.prs, now);
-            let landed = paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
+            let landed =
+                prs.failure.is_some() || paging.asked.is_none_or(|at| prs.pages > at || !prs.more);
+            if let Some(failure) = prs.failure {
+                column.fail(failure);
+            }
             *paging = Paging {
                 total: prs.total,
                 more: prs.more,

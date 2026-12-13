@@ -217,6 +217,7 @@ pub struct Prs {
     pub total: usize,
     pub more: bool,
     pub pages: usize,
+    pub failure: Option<crate::sources::failure::Failure>,
 }
 
 pub fn page(value: &serde_json::Value) -> (Option<usize>, Option<String>) {

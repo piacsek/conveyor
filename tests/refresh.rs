@@ -482,7 +482,7 @@ fn a_page_that_loaded_is_read_again_by_every_refresh_and_opens_the_next_ask() {
     let pages = Pages::new(1);
     pages.ask(0);
     let read = pages.start(0);
-    pages.finish(0, read, true);
+    pages.finish(0, read, Some(read));
 
     assert_eq!(pages.start(0), 2);
     assert!(pages.ask(0));
@@ -495,7 +495,7 @@ fn a_failed_new_page_is_dropped_so_a_refresh_reads_what_loaded_and_the_next_move
     pages.ask(0);
     let read = pages.start(0);
 
-    pages.finish(0, read, false);
+    pages.finish(0, read, None);
 
     assert_eq!(pages.start(0), 1);
     assert!(pages.ask(0));
@@ -507,7 +507,7 @@ fn a_refresh_that_fails_while_an_ask_waits_keeps_the_ask() {
     let refresh = pages.start(0);
     pages.ask(0);
 
-    pages.finish(0, refresh, false);
+    pages.finish(0, refresh, None);
 
     assert_eq!(pages.start(0), 2);
 }
@@ -518,10 +518,35 @@ fn a_refresh_that_lands_while_an_ask_waits_keeps_the_ask() {
     let refresh = pages.start(0);
     pages.ask(0);
 
-    pages.finish(0, refresh, true);
+    pages.finish(0, refresh, Some(refresh));
 
     assert_eq!(pages.start(0), 2);
     assert!(!pages.ask(0));
+}
+
+#[test]
+fn a_refresh_whose_later_page_failed_drops_back_to_the_pages_that_loaded() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(2));
+
+    pages.finish(0, 2, Some(1));
+
+    assert_eq!(pages.start(0), 1);
+    assert!(pages.ask(0));
+}
+
+#[test]
+fn an_ask_made_while_a_refresh_failed_on_a_later_page_is_dropped() {
+    let pages = Pages::new(1);
+    pages.ask(0);
+    pages.finish(0, pages.start(0), Some(2));
+    let refresh = pages.start(0);
+    pages.ask(0);
+
+    pages.finish(0, refresh, Some(1));
+
+    assert_eq!(pages.start(0), 1);
 }
 
 #[test]

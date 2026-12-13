@@ -3,7 +3,7 @@ use conveyor::config::{Config, PrsTab};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::{highlighted_row, three};
-use crate::support::{Harness, failed, key, pr, prs_in, prs_paged};
+use crate::support::{Harness, failed, key, pr, prs_in, prs_paged, prs_partly};
 
 #[test]
 fn the_title_counts_every_pull_request_the_search_matches() {
@@ -135,6 +135,36 @@ fn a_failed_page_keeps_the_rows_and_the_next_move_asks_again() {
     assert!(h.screen().contains("#3 c"), "{}", h.screen());
     assert!(h.screen().contains("gh: HTTP 504"), "{}", h.screen());
     h.run(vec![key(KeyCode::Char('j'))]).unwrap();
+    assert_eq!(h.requests, vec![Request::MorePrs(0), Request::MorePrs(0)]);
+}
+
+#[test]
+fn a_refresh_whose_later_page_failed_shows_the_pages_that_loaded_and_the_error() {
+    let mut h = Harness::with_size(160, 30);
+    h.run(vec![prs_paged(0, six(), 46, 2)]).unwrap();
+
+    h.run(vec![prs_partly(0, three(), 46, 1, "gh: HTTP 504")])
+        .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("#3 c"), "{screen}");
+    assert!(!screen.contains("#4 d"), "{screen}");
+    assert!(screen.contains("PRs (46) ⚠"), "{screen}");
+    assert!(screen.contains("gh: HTTP 504"), "{screen}");
+}
+
+#[test]
+fn a_refresh_whose_later_page_failed_drops_the_waiting_ask() {
+    let mut h = Harness::new();
+    h.run(vec![prs_paged(0, three(), 46, 1), key(KeyCode::Char('G'))])
+        .unwrap();
+
+    h.run(vec![
+        prs_partly(0, three(), 46, 1, "gh: HTTP 504"),
+        key(KeyCode::Char('j')),
+    ])
+    .unwrap();
+
     assert_eq!(h.requests, vec![Request::MorePrs(0), Request::MorePrs(0)]);
 }
 

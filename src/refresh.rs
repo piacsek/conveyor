@@ -63,9 +63,11 @@ impl Pages {
         self.with(tab, 1, |pages| pages.1)
     }
 
-    pub fn finish(&self, tab: usize, read: usize, ok: bool) {
+    pub fn finish(&self, tab: usize, read: usize, loaded: Option<usize>) {
         self.with(tab, (), |pages| {
-            if ok {
+            if let Some(loaded) = loaded.filter(|loaded| *loaded < read) {
+                *pages = (loaded, loaded);
+            } else if loaded.is_some() {
                 pages.0 = read;
             } else if pages.1 == read && read > pages.0 {
                 pages.1 = pages.0;

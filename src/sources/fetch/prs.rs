@@ -30,15 +30,16 @@ pub fn fetch_prs(
         if let Some(cursor) = &after {
             vars.push(("after", cursor.as_str().into()));
         }
-        let mut value = gh.graphql(PRS_QUERY, &vars)?;
-        if let Some(prs) = value
-            .pointer_mut("/data/search/nodes")
-            .and_then(|v| v.as_array_mut())
-        {
-            for pr in prs {
-                read_remaining_checks(gh, pr)?;
+        let value = match read_page(gh, &vars) {
+            Ok(value) => value,
+            Err(failure) if page > 0 => {
+                listed.pages = page;
+                listed.more = true;
+                listed.failure = Some(failure);
+                break;
             }
-        }
+            Err(failure) => return Err(failure),
+        };
         for pr in crate::model::prs::parse(&value)? {
             if !listed
                 .prs
@@ -59,6 +60,22 @@ pub fn fetch_prs(
         }
     }
     Ok(listed)
+}
+
+fn read_page(
+    gh: &impl Github,
+    vars: &[(&str, crate::sources::github::Variable)],
+) -> Result<serde_json::Value, Failure> {
+    let mut value = gh.graphql(PRS_QUERY, vars)?;
+    if let Some(prs) = value
+        .pointer_mut("/data/search/nodes")
+        .and_then(|v| v.as_array_mut())
+    {
+        for pr in prs {
+            read_remaining_checks(gh, pr)?;
+        }
+    }
+    Ok(value)
 }
 
 fn read_remaining_checks(gh: &impl Github, pr: &mut serde_json::Value) -> Result<(), Failure> {

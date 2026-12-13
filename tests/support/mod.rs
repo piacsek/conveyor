@@ -103,6 +103,26 @@ pub fn prs_in(tab: usize, prs: Vec<PullRequest>) -> io::Result<Input> {
     prs_paged(tab, prs, total, 1)
 }
 
+pub fn prs_partly(
+    tab: usize,
+    prs: Vec<PullRequest>,
+    total: usize,
+    pages: usize,
+    message: &str,
+) -> io::Result<Input> {
+    Ok(Input::Data(
+        Stage::Prs,
+        tab,
+        Ok(Rows::Prs(Prs {
+            prs,
+            total,
+            more: true,
+            pages,
+            failure: Some(message.to_string().into()),
+        })),
+    ))
+}
+
 pub fn prs_paged(
     tab: usize,
     prs: Vec<PullRequest>,
@@ -118,6 +138,7 @@ pub fn prs_paged(
             total,
             more,
             pages,
+            failure: None,
         })),
     ))
 }

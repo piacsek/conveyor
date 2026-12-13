@@ -206,12 +206,32 @@ fn a_pull_request_on_two_pages_is_listed_once() {
 }
 
 #[test]
-fn a_failed_later_page_fails_the_fetch() {
+fn a_failed_later_page_delivers_the_pages_that_loaded_with_its_failure() {
     let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
     gh.graphql_pages.borrow_mut().extend([
         Ok(page(46, &[1, 2], Some("c2"))),
         Err("gh: HTTP 504".to_string().into()),
     ]);
+
+    let listed = fetch_prs(&gh, &Config::default(), 0, 3).unwrap();
+
+    assert_eq!(listed.prs.len(), 2);
+    assert_eq!(listed.pages, 1);
+    assert!(listed.more);
+    assert_eq!(listed.total, 46);
+    assert_eq!(
+        listed.failure.map(|failure| failure.to_string()),
+        Some("gh: HTTP 504".to_string())
+    );
+    assert_eq!(gh.calls.borrow().len(), 2);
+}
+
+#[test]
+fn a_failed_first_page_fails_the_fetch() {
+    let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    gh.graphql_pages
+        .borrow_mut()
+        .push_back(Err("gh: HTTP 504".to_string().into()));
 
     let err = fetch_prs(&gh, &Config::default(), 0, 2).unwrap_err();
 

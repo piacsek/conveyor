@@ -58,7 +58,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   and the pages wanted beside the fetcher: `ask` raises wanted by one only while the two are
   equal, and only then is `Ask::Once(tab)` sent, so a burst or a second ask costs no second fetch
   and the interval does not move. Every fetch reads wanted pages, so a refresh keeps every page
-  loaded; one that fails on the new page puts wanted back, so the next move asks again. Each tab
+  loaded. A later page that fails delivers the pages that loaded with the error, and both counts
+  drop back to them, so page 1 keeps refreshing; a first page that fails fails the fetch and,
+  when it was the new page, puts wanted back. Either way the next move asks again. Each tab
   keeps its pages for the session. New rows join their group by `Row::ORDER`.
 - **Merge queue has tabs, one per `[[repo]]`,** in config order, named by the short repo name;
   no `[[repo]]` is one tab, the current directory's repository. Same keys and per-tab state as
@@ -298,8 +300,11 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   (the default query is `is:open`) gets one `Request::PrState` read (`Watch::left`), and
   `MERGED` ends it so, `CLOSED`, `OPEN` or a second failed read with `it left My PRs` (a first
   failure asks again on the next result; `Watch::failed_reads` starts over when the row is back;
-  `OPEN` while its tab has more pages unread keeps the watch (`Watch::beyond`), since the row may
-  sit on a page not loaded, with no read again until the row is back or the tab has no more pages;
+  while its tab has more pages unread it reads nothing and asks for the next page instead
+  (`PrsStage::ask_more_in`, the path of a move onto the last row) until the row is back or no
+  page is left, and on a tab of several pages it reads only once the row is missing from two
+  results in a row (`Watch::missed`), since a row closing between two page reads shifts the
+  next page past one row; a result whose later page failed makes it wait;
   an unknown state and a crashed read, `worker::PrStateAsk`, are failed reads). With its own write
   in flight (`Watch::sent`) a read answering `CLOSED` or `OPEN`, or failing, waits for that write's answer. A result reading merged while its own merge is in
   flight keeps `#N merged` when that merge answers (`Watch::merged`). It keeps

@@ -31,7 +31,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   GitHub answers `HTTP 504` past about 35 pull requests a page on repositories with many checks.
   It returns `model::prs::Prs`: the rows (one repeated on two pages kept once), `issueCount` of
   the first page (the row count when missing), whether more exist, and the pages read for. A
-  failed page fails the fetch. The page count per tab is `refresh::Pages` (see the My PRs pages
+  failed first page fails the fetch; a later one ends the read there and the result carries the
+  pages that loaded and the failure (`Prs::failure`), so one failing page cannot stop page 1
+  from refreshing. The page count per tab is `refresh::Pages` (see the My PRs pages
   bullet of `src/app/AGENTS.md`). `refresh::spawn` takes the number of tabs to sweep:
   My PRs passes every tab when `[prs] background_tabs` is on (the default), else one. Each
   sweep fetches the tab last asked for, then the others in config order, so one fetch per tab
