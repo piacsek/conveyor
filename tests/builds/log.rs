@@ -314,6 +314,29 @@ fn shift_l_says_so_when_the_run_has_no_failed_job() {
     );
 }
 
+#[test]
+fn a_zoomed_column_beside_the_details_stacks_the_log_under_them() {
+    let h = zoomed_with_a_log(160);
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 2, "{screen}");
+    assert!(!top.contains("log: check"), "{screen}");
+    assert!(screen.contains("log: check · Run cargo test"), "{screen}");
+}
+
+#[test]
+fn a_zoomed_column_over_the_details_keeps_the_log_beside_them() {
+    let h = zoomed_with_a_log(143);
+
+    let screen = h.screen();
+    let log_title = screen
+        .lines()
+        .find(|line| line.contains("log: check · Run cargo test"))
+        .unwrap();
+    assert!(log_title.contains("┌#4821 run 25"), "{screen}");
+}
+
 fn two_failed_runs_with_logs() -> Harness {
     use support::log;
     let mut h = Harness::with_size(160, 30);
@@ -335,6 +358,27 @@ fn two_failed_runs_with_logs() -> Harness {
     inputs.push(key(KeyCode::Char('L')));
     let long: Vec<String> = (1..=40).map(|i| format!("line {i}")).collect();
     inputs.push(log(1, long.iter().map(String::as_str).collect()));
+    h.run(inputs).unwrap();
+    h
+}
+
+fn zoomed_with_a_log(width: u16) -> Harness {
+    use support::log;
+    let mut h = Harness::with_size(width, 30);
+    let mut inputs = focus_builds();
+    inputs.push(key(KeyCode::Char('z')));
+    inputs.push(key(KeyCode::Char('j')));
+    inputs.push(jobs(
+        1025,
+        vec![job(
+            1,
+            "check",
+            BuildStatus::Failure,
+            Some("Run cargo test"),
+        )],
+    ));
+    inputs.push(key(KeyCode::Char('L')));
+    inputs.push(log(1, vec!["check said no"]));
     h.run(inputs).unwrap();
     h
 }

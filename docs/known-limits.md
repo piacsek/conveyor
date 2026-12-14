@@ -140,3 +140,7 @@ still report one as must when it shows new impact.
 - **A watch on a pull request that left its tab loads that tab's pages once, and they stay
   loaded for the session**: an `OPEN` read walks the pages to find its row, and the pages it
   asked for are not handed back once the watch ends (`src/app/AGENTS.md`, the watch; #259).
+- **Beside a zoomed column, the details and the `L` log are narrower**: they take
+  `details_percent` of the width, and lines do not wrap, so long log lines are cut sooner than
+  in the stacked layout; `z` gives the wide log back (`src/app/AGENTS.md`, Zoom;
+  `plans/phase-102-zoom-side-details.md`).

@@ -94,6 +94,7 @@ shoot k9s 160 26 "l l l S"
 shoot sync 160 26 "l l l j S u"
 shoot queue-health 160 34 "l H Right Right Right Right pause h h h h h"
 shoot zen 160 26 "Z"
+shoot zoom 160 30 "l l j z d"
 rm "$home/.config/conveyor/config.toml"
 shoot plain 160 26 "j S w y"
 for name in $only; do

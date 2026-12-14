@@ -1,3 +1,4 @@
+use conveyor::config::Config;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::three;
@@ -41,6 +42,58 @@ fn a_zoomed_column_follows_the_focus_and_keeps_the_details_pane() {
     assert!(screen.contains("Merge queue"), "{screen}");
     assert!(!screen.contains("My PRs"), "{screen}");
     assert!(screen.contains("nothing selected"), "details: {screen}");
+}
+
+#[test]
+fn zoom_puts_the_details_beside_the_column_once_four_columns_fit() {
+    let mut h = Harness::with_size(144, 20);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('z')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 2, "{screen}");
+    assert!(top.contains("#1 a"), "{screen}");
+}
+
+#[test]
+fn zoom_keeps_the_details_under_the_column_while_four_columns_do_not_fit() {
+    let mut h = Harness::with_size(143, 20);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('z')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 1, "{screen}");
+    assert!(!top.contains("#1 a"), "{screen}");
+}
+
+#[test]
+fn zoom_keeps_the_details_under_the_column_when_beside_would_squeeze_a_pane() {
+    let mut config = Config::default();
+    config.ui.details_percent = 90;
+    let mut h = Harness::with_config(160, 20, config);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('z')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 1, "{screen}");
 }
 
 #[test]

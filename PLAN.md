@@ -105,7 +105,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 98 | [one key quiets the screen down to titles and failures (#230)](plans/phase-98-zen.md) | v0.54.0 |
 | 99 | [watching a pull request no longer ends early, waits forever or misreports (#198)](plans/phase-99-watch-gaps.md) | v0.54.3 |
 | 100 | [My PRs counts every pull request and loads more at the end of the list (#259)](plans/phase-100-prs-paging.md) | v0.55.0 |
-| 101 | [merge queue health shows the last 3 months instead of the calendar quarter (#264)](plans/phase-101-last-3-months.md) | |
+| 101 | [merge queue health shows the last 3 months instead of the calendar quarter (#264)](plans/phase-101-last-3-months.md) | v0.56.0 |
+| 102 | [zoom shows the details beside the column on a wide terminal](plans/phase-102-zoom-side-details.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
