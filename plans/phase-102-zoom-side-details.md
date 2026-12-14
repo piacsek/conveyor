@@ -54,4 +54,20 @@ the block's width, which this change only moves.
 
 ## Outcome
 
+- Zoom with the details open puts them right of the column, `details_percent` of the width,
+  when the four columns fit the body; the log of `L` then stacks under the details. Elsewhere
+  nothing changes.
+- Round 1 added the guard on both panes: beside only when the column and the details, as the
+  split draws them, are each at least `min_column_width` wide, so a large `details_percent` no
+  longer squeezes the column (`details_percent = 90` at 160 stays stacked).
+- Round 2's narrower details and log beside the column, whose lines do not wrap, became a known
+  limit in `docs/known-limits.md`: wrapping would break the line-based scroll clamp.
+- Tests: beside at 144, stacked at 143 and at `details_percent = 90`, the log under the details
+  beside and beside the details when stacked.
+- `docs/zoom.png` (`shoot zoom`) shows the view; `docs/details.png` and the recording show no
+  zoom, so they did not change.
+
 ## Hurdles
+
+- `design` the first threshold checked only that four columns fit, so a large `details_percent` squeezed the zoomed column (round 1) → code
+- `design` beside the column the details and the log are narrower and do not wrap, so long log lines are cut sooner (round 2) → known limit
