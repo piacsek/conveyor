@@ -34,6 +34,9 @@ the right.
 3. Side by side, the log of `L` stacks under the details inside the right pane, half each;
    everywhere else it stays beside the details.
 4. The threshold is measured on the body, so the column bar check and this one agree.
+5. Beside, the details and the log keep `details_percent` of the width and do not wrap, so long
+   log lines are cut sooner (a known limit): wrapping would break the line-based scroll clamp,
+   and the owner chose the log under the details, trading width for height.
 
 ## Widths (default `min_column_width = 36`, `details_percent = 40`)
 
