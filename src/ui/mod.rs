@@ -55,12 +55,19 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         return;
     }
     let whole = body;
+    let four_fit = body.width >= app.config.ui.min_column_width * cells(Stage::ALL.len());
     let body = if app.details {
-        let details_percent = app.config.ui.details_percent;
-        let [columns, details] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Percentage(details_percent)])
-                .areas(body);
-        draw_details(frame, app, details);
+        let split = [
+            Constraint::Fill(1),
+            Constraint::Percentage(app.config.ui.details_percent),
+        ];
+        let beside = app.zoom && four_fit;
+        let [columns, details] = if beside {
+            Layout::horizontal(split).areas(body)
+        } else {
+            Layout::vertical(split).areas(body)
+        };
+        draw_details(frame, app, details, beside);
         columns
     } else {
         body
@@ -68,7 +75,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     draw_footer(frame, app, footer);
     if app.zoom {
         draw_column(frame, app, app.focus, body, true);
-    } else if body.width < app.config.ui.min_column_width * cells(Stage::ALL.len()) {
+    } else if !four_fit {
         draw_column_bar(frame, app, body);
     } else {
         let columns = Layout::horizontal([Constraint::Fill(1); 4]).split(body);

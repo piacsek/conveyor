@@ -16,7 +16,7 @@ use crate::text::{age, cells, clock, duration, elapsed, wrap};
 use crate::ui::rows::build_label;
 use crate::ui::style::{build_glyph, check_word, conclusion_glyph, dim, sha8, status_word};
 
-pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect) {
+pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect, log_below: bool) {
     let (title, lines) = match app.focus {
         Stage::Prs => match app.prs.column().selected() {
             Some(pr) => (
@@ -60,15 +60,19 @@ pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect) {
             None => ("Details".to_string(), vec![Line::from("nothing selected")]),
         },
     };
-    // The log gets a pane of its own beside the details while `L` has it open.
     let log = app.selected_log().map(|(job, state)| {
         let step = job.failed_step.clone().unwrap_or_default();
         (format!("log: {} · {step}", job.name), log_body(state))
     });
     let (details_area, log_area) = match &log {
         Some(_) => {
-            let [left, right] = Layout::horizontal([Constraint::Fill(1); 2]).areas(area);
-            (left, Some(right))
+            let halves = [Constraint::Fill(1); 2];
+            let [details, log] = if log_below {
+                Layout::vertical(halves).areas(area)
+            } else {
+                Layout::horizontal(halves).areas(area)
+            };
+            (details, Some(log))
         }
         None => (area, None),
     };

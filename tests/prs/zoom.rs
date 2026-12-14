@@ -44,6 +44,40 @@ fn a_zoomed_column_follows_the_focus_and_keeps_the_details_pane() {
 }
 
 #[test]
+fn zoom_puts_the_details_beside_the_column_once_four_columns_fit() {
+    let mut h = Harness::with_size(144, 20);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('z')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 2, "{screen}");
+    assert!(top.contains("#1 a"), "{screen}");
+}
+
+#[test]
+fn zoom_keeps_the_details_under_the_column_while_four_columns_do_not_fit() {
+    let mut h = Harness::with_size(143, 20);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('z')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 1, "{screen}");
+    assert!(!top.contains("#1 a"), "{screen}");
+}
+
+#[test]
 fn esc_leaves_zoom_and_never_quits() {
     let mut h = Harness::new();
 
