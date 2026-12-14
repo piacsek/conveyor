@@ -570,9 +570,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   copies as usual, `k9s` fails with `demo: k9s is not run`. Writes fail in `Demo` itself, so they leave the usual failed-write mark.
 - **Zoom.** `z` toggles `App::zoom`; `ui::draw` then renders only `app.focus` across the whole
   body and skips the column bar check, so the narrow layout is unaffected. Nothing else reads the flag.
-  With the details open on a body where the four columns fit, they sit right of the column
-  (`details_percent` of the width) and the log of `L` stacks under them, since one wide column
-  over a short pane left most of each line empty.
+  With the details open on a body where the four columns fit and both panes of a left-right
+  split would be `min_column_width` wide, they sit right of the column (`details_percent` of
+  the width) and the log of `L` stacks under them, since one wide column over a short pane left
+  most of each line empty.
 - **The details pane scrolls, the columns do not.** `Ctrl-d`/`Ctrl-u` move `App::details_scroll`
   by half of `details_page` (the pane's inner height, written by `draw_details`); the title
   grows `↑`/`↓` while there is more in that direction. **`draw_details` owns the clamp**

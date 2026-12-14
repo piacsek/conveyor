@@ -1,3 +1,4 @@
+use conveyor::config::Config;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::three;
@@ -75,6 +76,24 @@ fn zoom_keeps_the_details_under_the_column_while_four_columns_do_not_fit() {
     let top = screen.lines().next().unwrap();
     assert_eq!(top.matches('┌').count(), 1, "{screen}");
     assert!(!top.contains("#1 a"), "{screen}");
+}
+
+#[test]
+fn zoom_keeps_the_details_under_the_column_when_beside_would_squeeze_a_pane() {
+    let mut config = Config::default();
+    config.ui.details_percent = 90;
+    let mut h = Harness::with_config(160, 20, config);
+
+    h.run(vec![
+        prs(three()),
+        key(KeyCode::Char('z')),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    let top = screen.lines().next().unwrap();
+    assert_eq!(top.matches('┌').count(), 1, "{screen}");
 }
 
 #[test]

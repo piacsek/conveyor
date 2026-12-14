@@ -26,8 +26,9 @@ the right.
 ## Decided
 
 1. Side by side when `app.zoom && app.details` and the body is at least
-   `min_column_width × 4` wide, the width at which the four columns fit; below it, stacked as
-   today. Not zoomed: unchanged.
+   `min_column_width × 4` wide, the width at which the four columns fit, and both panes of that
+   split are at least `min_column_width` wide (measured on the areas the split draws, so the
+   rounding matches); otherwise stacked as today. Not zoomed: unchanged.
 2. The details take `[ui] details_percent` of the width, as they take it of the height when
    stacked. No new config key, no new key.
 3. Side by side, the log of `L` stacks under the details inside the right pane, half each;
@@ -41,8 +42,9 @@ the right.
 | 143 | stacked, as today | beside the details | 143 | cut by the block at 141 cells, as today |
 | 144 | side by side | under the details | 86 | cut at the details' inner width (56), as any long title |
 | 160 | side by side | under the details | 96 | cut at 62 |
-| 144, `details_percent = 99` | side by side | under the details | 1 or 2 | the user's ratio: a column that narrow is what the setting asks for, like a 1% tall column when stacked |
-| 144, `min_column_width = 0` | side by side at any width | under the details | 60% of the body | as above |
+| 160, `details_percent = 90` | stacked: the column would get 16 cells, under 36 | beside the details | 160 | as at 143 |
+| 144, `details_percent = 99` | stacked: the column would get 1 or 2 cells | beside the details | 144 | as at 143 |
+| 144, `min_column_width = 0` | side by side at any width | under the details | 60% of the body | cut at the details' inner width |
 
 A CJK title is two cells a character in the details' block title; ratatui cuts the title at
 the block's width, which this change only moves.

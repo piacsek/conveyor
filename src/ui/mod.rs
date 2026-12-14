@@ -61,9 +61,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             Constraint::Fill(1),
             Constraint::Percentage(app.config.ui.details_percent),
         ];
-        let beside = app.zoom && four_fit;
+        let min = app.config.ui.min_column_width;
+        let [left, right] = Layout::horizontal(split).areas(body);
+        let beside = app.zoom && four_fit && left.width >= min && right.width >= min;
         let [columns, details] = if beside {
-            Layout::horizontal(split).areas(body)
+            [left, right]
         } else {
             Layout::vertical(split).areas(body)
         };
