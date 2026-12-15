@@ -1,6 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::config::DeployEnv;
@@ -15,6 +16,32 @@ pub trait Kube {
     fn deployment(&self, env: &DeployEnv) -> Result<String, Failure>;
     fn pods(&self, env: &DeployEnv, selector: &str) -> Result<String, Failure>;
     fn kubeconfig(&self) -> Result<String, Failure>;
+}
+
+static HELD: AtomicBool = AtomicBool::new(false);
+
+pub struct Held;
+
+pub const HELD_POLL: Duration = Duration::from_millis(100);
+
+pub fn hold() -> Held {
+    HELD.store(true, Ordering::SeqCst);
+    Held
+}
+
+pub fn held() -> bool {
+    HELD.load(Ordering::SeqCst)
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.store(false, Ordering::SeqCst);
+    }
+}
+
+pub trait KubeContext {
+    fn current_context(&self) -> Result<String, Failure>;
+    fn use_context(&self, name: &str) -> Result<(), Failure>;
 }
 
 pub struct CliKubectl {
@@ -140,5 +167,16 @@ impl Kube for CliKubectl {
 
     fn kubeconfig(&self) -> Result<String, Failure> {
         self.run(&Self::kubeconfig_args())
+    }
+}
+
+impl KubeContext for CliKubectl {
+    fn current_context(&self) -> Result<String, Failure> {
+        self.run(&["config".to_string(), "current-context".to_string()])
+    }
+
+    fn use_context(&self, name: &str) -> Result<(), Failure> {
+        self.run(&["config", "use-context", name].map(str::to_string))
+            .map(|_| ())
     }
 }

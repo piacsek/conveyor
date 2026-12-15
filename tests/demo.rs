@@ -307,7 +307,7 @@ fn the_demo_uat_times_out_on_teleport_and_says_how_to_log_in_again() {
         deployed.rows[3].error.as_ref().map(|err| err.message()),
         Some("kubectl did not answer within 15s")
     );
-    assert_eq!(deployed.rows[3].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(deployed.rows[3].kube_cluster(), Some("uat"));
 }
 
 #[test]

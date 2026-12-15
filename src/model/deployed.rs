@@ -20,7 +20,7 @@ pub struct Deployment {
     pub pods: Vec<Pod>,
     pub pods_error: Option<Failure>,
     pub argocd_app: Option<String>,
-    pub teleport_cluster: Option<String>,
+    pub teleport: Option<crate::model::kubeconfig::Teleport>,
 }
 
 const LOGGED_OUT: [&str; 2] = ["Active profile expired", "executable tsh failed"];
@@ -33,6 +33,12 @@ fn logged_out(failure: &Failure) -> bool {
 }
 
 impl Deployment {
+    pub fn kube_cluster(&self) -> Option<&str> {
+        self.teleport
+            .as_ref()
+            .map(|teleport| teleport.kube_cluster.as_str())
+    }
+
     pub fn logged_out(&self) -> bool {
         self.error.as_ref().is_some_and(logged_out)
     }

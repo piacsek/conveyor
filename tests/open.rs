@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io;
 use std::io::Write;
@@ -6,10 +7,14 @@ use std::time::Duration;
 
 use conveyor::app::{Handoff, K9sTarget, TshTarget};
 use conveyor::events::EventSource;
+use conveyor::model::kubeconfig::Teleport;
 use conveyor::open::{
-    Exit, Opener, SystemOpener, draw_splash, handoff_command, hold_after, make_way_for_k9s,
-    peek_at_the_shell, run_program, take_back, web_url,
+    Exit, Handover, Opener, SystemOpener, draw_splash, handoff_command, hold_after,
+    keeping_context, make_way_for_k9s, make_way_for_tsh, peek_at_the_shell, run_program, take_back,
+    web_url,
 };
+use conveyor::sources::failure::Failure;
+use conveyor::sources::kube::KubeContext;
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::crossterm::execute;
@@ -218,6 +223,30 @@ fn tsh_logs_in_to_the_kube_cluster_of_the_environment() {
 }
 
 #[test]
+fn tsh_runs_as_the_kubeconfig_names_it_with_its_proxy_and_teleport_cluster() {
+    let handoff = Handoff::TshLogin(TshTarget {
+        env: "uat".to_string(),
+        teleport: Teleport {
+            kube_cluster: "acme-uat".to_string(),
+            tsh: "/opt/teleport/bin/tsh".to_string(),
+            proxy: Some("teleport.acme.example:443".to_string()),
+            cluster: Some("acme-leaf".to_string()),
+        },
+    });
+
+    let command = handoff_command(&handoff);
+
+    let args: Vec<_> = command.get_args().collect();
+    assert_eq!(command.get_program(), "/opt/teleport/bin/tsh");
+    assert_eq!(args.len(), 5);
+    assert_eq!(args[0], "kube");
+    assert_eq!(args[1], "login");
+    assert_eq!(args[2], "acme-uat");
+    assert_eq!(args[3], "--proxy=teleport.acme.example:443");
+    assert_eq!(args[4], "--cluster=acme-leaf");
+}
+
+#[test]
 fn the_demo_never_runs_tsh() {
     let handover = conveyor::open::DemoOpener::default().hand_over(&tsh("acme-uat"));
 
@@ -252,6 +281,81 @@ fn a_failing_tsh_holds_its_output_and_names_its_code() {
         String::from_utf8(out).unwrap(),
         "\r\ntsh exited with 1: press any key to go back\r\x1b[2K"
     );
+}
+
+#[test]
+fn tsh_gets_the_shell_screen_with_the_cursor_shown() {
+    let mut out = Vec::new();
+
+    make_way_for_tsh(&mut out).unwrap();
+
+    assert_eq!(String::from_utf8(out).unwrap(), "\x1b[?1049l\x1b[?25h");
+}
+
+#[test]
+fn a_login_that_switched_kubectls_context_switches_it_back() {
+    let kube = Contexts::switching("acme-staging", "teleport.acme.example-uat", Ok(()));
+
+    let handover = keeping_context(&kube, left_with(Ok(())));
+
+    assert!(handover.result.is_ok());
+    assert_eq!(kube.restored.borrow().len(), 1);
+    assert_eq!(kube.restored.borrow()[0], "acme-staging");
+}
+
+#[test]
+fn a_login_that_kept_kubectls_context_switches_nothing() {
+    let kube = Contexts::switching("acme-staging", "acme-staging", Ok(()));
+
+    let handover = keeping_context(&kube, left_with(Ok(())));
+
+    assert!(handover.result.is_ok());
+    assert!(kube.restored.borrow().is_empty());
+}
+
+#[test]
+fn a_context_that_could_not_be_switched_back_says_so() {
+    let kube = Contexts::switching(
+        "acme-staging",
+        "teleport.acme.example-uat",
+        Err("error: no context exists with the name: \"acme-staging\""),
+    );
+
+    let handover = keeping_context(&kube, left_with(Ok(())));
+
+    assert_eq!(
+        handover.result.unwrap_err().to_string(),
+        "could not switch kubectl back to acme-staging: error: no context exists with the name: \"acme-staging\""
+    );
+}
+
+#[test]
+fn a_failed_login_and_a_failed_switch_back_both_show() {
+    let kube = Contexts::switching(
+        "acme-staging",
+        "teleport.acme.example-uat",
+        Err("permission denied"),
+    );
+
+    let handover = keeping_context(&kube, left_with(Err("tsh exited with 1")));
+
+    assert_eq!(
+        handover.result.unwrap_err().to_string(),
+        "tsh exited with 1; could not switch kubectl back to acme-staging: permission denied"
+    );
+}
+
+#[test]
+fn a_context_that_could_not_be_read_first_is_left_as_tsh_leaves_it() {
+    let kube = Contexts {
+        before: None,
+        ..Contexts::switching("", "teleport.acme.example-uat", Ok(()))
+    };
+
+    let handover = keeping_context(&kube, left_with(Ok(())));
+
+    assert!(handover.result.is_ok());
+    assert!(kube.restored.borrow().is_empty());
 }
 
 #[test]
@@ -356,7 +460,11 @@ fn k9s(context: &str, namespace: &str) -> Handoff {
 fn tsh(cluster: &str) -> Handoff {
     Handoff::TshLogin(TshTarget {
         env: "uat".to_string(),
-        cluster: cluster.to_string(),
+        teleport: Teleport {
+            kube_cluster: cluster.to_string(),
+            tsh: "tsh".to_string(),
+            ..Default::default()
+        },
     })
 }
 
@@ -365,6 +473,54 @@ fn target(context: &str, namespace: &str) -> K9sTarget {
         context: context.to_string(),
         namespace: namespace.to_string(),
         ..Default::default()
+    }
+}
+
+struct Contexts {
+    before: Option<&'static str>,
+    after: &'static str,
+    reads: RefCell<usize>,
+    restore: Result<(), &'static str>,
+    restored: RefCell<Vec<String>>,
+}
+
+impl Contexts {
+    fn switching(
+        before: &'static str,
+        after: &'static str,
+        restore: Result<(), &'static str>,
+    ) -> Self {
+        Self {
+            before: Some(before),
+            after,
+            reads: RefCell::new(0),
+            restore,
+            restored: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl KubeContext for Contexts {
+    fn current_context(&self) -> Result<String, Failure> {
+        let read = *self.reads.borrow();
+        *self.reads.borrow_mut() += 1;
+        match (read, self.before) {
+            (0, Some(before)) => Ok(before.to_string()),
+            (0, None) => Err("error: current-context is not set".to_string().into()),
+            _ => Ok(self.after.to_string()),
+        }
+    }
+
+    fn use_context(&self, name: &str) -> Result<(), Failure> {
+        self.restored.borrow_mut().push(name.to_string());
+        self.restore.map_err(|err| err.to_string().into())
+    }
+}
+
+fn left_with(result: Result<(), &'static str>) -> impl FnOnce() -> Handover {
+    move || Handover {
+        left: true,
+        result: result.map_err(io::Error::other),
     }
 }
 

@@ -53,7 +53,14 @@ conveyor, run it in a shell and come back. The `S` popup of a Deployed row (`Man
 4. After a handover that left the terminal, `l` asks for a refresh of the shown Deployed tab
    (`App::refresh_request`), so the rows read with the new session at once.
 5. No screenshot: the popup is not in `docs/details.png` and the main interface does not change.
-   The known limit on the hint naming only the kube cluster covers `l` too.
+   The known limit on the hint naming only the kube cluster covers the hint only (item 6).
+6. Review round 1: `l` runs the `tsh` the kubeconfig's exec names, with its `--proxy` and
+   `--teleport-cluster` passed as `--proxy` and `--cluster` (flag names read from
+   `tsh kube login --help`, Teleport v16), so it logs in where kubectl's exec does; the card's
+   hint stays short. tsh gets the cursor shown. kubectl's current-context is read before and
+   after and put back when tsh changed it, a failure named in the footer. The Deployed reads
+   wait while tsh runs (`kube::hold`), since an expired session's kubectl would start more
+   browser logins.
 
 ## States (a Deployed row, after this change)
 
@@ -72,7 +79,8 @@ conveyor, run it in a shell and come back. The `S` popup of a Deployed row (`Man
 | Read | Missing | Changed in between | Shared |
 | --- | --- | --- | --- |
 | the kubeconfig (`kubectl config view -o json`, every Deployed fetch) | no cluster on any row: no hint, `l` dim | the next fetch reads it again | read only; `tsh kube login` writes it (its current-context) |
-| `tsh` on PATH | `tsh not found on PATH` in the footer | read at each `l` | runs with the user's own `tsh` profile and terminal |
+| `tsh` the kubeconfig names | `tsh not found on PATH` in the footer | read at each fetch | runs with the user's own `tsh` profile and terminal |
+| kubectl's current-context | not read: left as tsh leaves it | put back after `l` when tsh changed it; a failed switch back is named in the footer | another program switching it during `l` is switched back too |
 
 ## Widths
 

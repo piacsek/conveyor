@@ -422,16 +422,28 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `plans/phase-78-k9s.md` and `plans/phase-87-k9s-splash.md`.
 - **`l` logs in to Teleport again** (`plans/phase-103-tsh-login.md` holds the states). Offered on
   every Deployed row (`login_offer`), it acts on the letter like `k` and returns
-  `Action::HandOver(Handoff::TshLogin(TshTarget))` with the row's `teleport_cluster` (every fetch
-  sets it on a row whose context is a tsh one, see `src/sources/AGENTS.md`); a row without one is
-  dim with `not a Teleport context`. `SystemOpener::hand_over` runs `tsh kube login <cluster>`
-  as it runs k9s, with one difference: tsh draws no screen of its own, so conveyor reads no
-  shell cursor and draws no splash, it leaves the alternate screen and tsh prompts and prints on
-  the shell screen; a nonzero exit is held the same way (`tsh exited with <code>: press any key
-  to go back`). The login switches kubectl's current-context, which the owner accepted. Once the
-  terminal was left, `run()` asks for a refresh of the shown Deployed tab
-  (`App::refresh_request`), so the rows read with the new session. Footer: `tsh not found on
-  PATH`, `tsh exited with <code>`, `tsh stopped by a signal`; the demo `demo: tsh is not run`.
+  `Action::HandOver(Handoff::TshLogin(TshTarget))` with the row's `teleport`
+  (`model::kubeconfig::Teleport`: every fetch sets it on a row whose context is a tsh one, see
+  `src/sources/AGENTS.md`); a row without one is dim with `not a Teleport context`.
+  `SystemOpener::hand_over` runs the `tsh` the kubeconfig's exec names (an absolute path kept as
+  written) as `kube login <kube cluster> [--proxy=<proxy>] [--cluster=<teleport cluster>]`, so
+  the login reaches the proxy and the leaf cluster the context uses; the card's hint stays short.
+  It runs as k9s does, with one difference: tsh draws no screen of its own, so conveyor reads no
+  shell cursor and draws no splash, it leaves the alternate screen and shows the cursor
+  (`open::make_way_for_tsh`; ratatui hid it, and both screens share it) so tsh's prompts show
+  one; a nonzero exit is held the same way (`tsh exited with <code>: press any key to go back`).
+  **The login switches kubectl's current-context**, which an environment with an empty `context`
+  follows, so `open::keeping_context` reads it with `kubectl config current-context` before and
+  after and, when it changed, puts it back with `kubectl config use-context` (`KubeContext`); a
+  failure to do so reads `could not switch kubectl back to <context>: <reason>`, after tsh's own
+  failure when both fail. A current-context that cannot be read first is left as tsh leaves it.
+  **The Deployed reads wait while tsh has the terminal**: `run()` holds `sources::kube::hold()`
+  around the handover, and `DeploySource::fetch` waits while it is held, since an expired
+  session's kubectl starts the `tsh kube credentials` exec, which can open more browser logins
+  beside the user's; a fetch already reading goes on. Once the terminal was left, `run()` drops
+  the hold and asks for a refresh of the shown Deployed tab (`App::refresh_request`), so the rows
+  read with the new session. Footer: `tsh not found on PATH`, `tsh exited with <code>`, `tsh
+  stopped by a signal`; the demo `demo: tsh is not run`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

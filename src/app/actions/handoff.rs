@@ -8,7 +8,7 @@ pub struct K9sTarget {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TshTarget {
     pub env: String,
-    pub cluster: String,
+    pub teleport: crate::model::kubeconfig::Teleport,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,12 +30,12 @@ pub(in crate::app) fn login_offer(row: &crate::model::deployed::Deployment) -> s
     super::offer(
         'l',
         "log in to Teleport",
-        row.teleport_cluster
+        row.teleport
             .as_ref()
-            .map(|cluster| {
+            .map(|teleport| {
                 super::Choice::HandOver(Handoff::TshLogin(TshTarget {
                     env: row.env.clone(),
-                    cluster: cluster.clone(),
+                    teleport: teleport.clone(),
                 }))
             })
             .ok_or_else(|| "not a Teleport context".to_string()),

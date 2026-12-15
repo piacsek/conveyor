@@ -117,7 +117,10 @@ where
                 Action::Open(url) => attempt(app, opener.open(&url)),
                 Action::Copy(text) => attempt(app, opener.copy(&text)),
                 Action::HandOver(handoff) => {
+                    let held =
+                        matches!(handoff, Handoff::TshLogin(_)).then(crate::sources::kube::hold);
                     let handover = opener.hand_over(&handoff);
+                    drop(held);
                     attempt(app, handover.result);
                     if handover.left {
                         terminal.clear().map_err(io::Error::other)?;

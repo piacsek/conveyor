@@ -1,4 +1,5 @@
 use conveyor::app::{Handoff, Request, Stage, TshTarget};
+use conveyor::model::kubeconfig::Teleport;
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::tall;
@@ -90,7 +91,11 @@ fn l_in_the_popup_hands_the_cluster_to_tsh_and_refreshes_deployed() {
         handoffs[0],
         Handoff::TshLogin(TshTarget {
             env: "prod".to_string(),
-            cluster: "qa".to_string(),
+            teleport: Teleport {
+                kube_cluster: "qa".to_string(),
+                tsh: "tsh".to_string(),
+                ..Default::default()
+            },
         })
     );
     assert_eq!(
@@ -98,6 +103,26 @@ fn l_in_the_popup_hands_the_cluster_to_tsh_and_refreshes_deployed() {
         Some(&Request::Refresh(Stage::Deployed, 0))
     );
     assert!(!h.screen().contains("Manage prod"), "{}", h.screen());
+}
+
+#[test]
+fn the_deployed_reads_wait_while_tsh_has_the_terminal_and_go_on_after() {
+    let mut h = tall();
+
+    h.run(on_deployed(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('k')),
+        Ok(conveyor::app::Input::Resumed),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('l')),
+    ]))
+    .unwrap();
+
+    let held = h.opener.held_during_handoffs();
+    assert_eq!(held.len(), 2);
+    assert!(!held[0]);
+    assert!(held[1]);
+    assert!(!conveyor::sources::kube::held());
 }
 
 #[test]
@@ -140,6 +165,10 @@ fn environment(name: &str, cluster: &str) -> conveyor::model::deployed::Deployme
     let mut row = deployment(name, 2, None);
     row.context = format!("teleport.acme.example-{cluster}");
     row.namespace = "web".to_string();
-    row.teleport_cluster = Some(cluster.to_string());
+    row.teleport = Some(Teleport {
+        kube_cluster: cluster.to_string(),
+        tsh: "tsh".to_string(),
+        ..Default::default()
+    });
     row
 }

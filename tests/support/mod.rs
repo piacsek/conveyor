@@ -28,6 +28,7 @@ pub struct FakeOpener {
     opened: RefCell<Vec<String>>,
     copied: RefCell<Vec<String>>,
     handoffs: RefCell<Vec<Handoff>>,
+    held: RefCell<Vec<bool>>,
     stays: RefCell<bool>,
     failure: RefCell<Option<String>>,
 }
@@ -43,6 +44,10 @@ impl FakeOpener {
 
     pub fn handoffs(&self) -> Vec<Handoff> {
         self.handoffs.borrow().clone()
+    }
+
+    pub fn held_during_handoffs(&self) -> Vec<bool> {
+        self.held.borrow().clone()
     }
 
     pub fn k9s_targets(&self) -> Vec<K9sTarget> {
@@ -87,6 +92,7 @@ impl Opener for FakeOpener {
 
     fn hand_over(&self, handoff: &Handoff) -> Handover {
         self.handoffs.borrow_mut().push(handoff.clone());
+        self.held.borrow_mut().push(conveyor::sources::kube::held());
         Handover {
             left: !*self.stays.borrow(),
             result: self.maybe_fail(),

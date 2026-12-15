@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::cursor::{MoveTo, position};
+use ratatui::crossterm::cursor::{MoveTo, Show, position};
 use ratatui::crossterm::event::Event;
 use ratatui::crossterm::terminal::{
     Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
@@ -22,6 +22,7 @@ use ratatui::widgets::Widget;
 use crate::app::{Handoff, K9sTarget};
 use crate::events;
 use crate::events::{Crossterm, EventSource};
+use crate::sources::kube::{CliKubectl, KubeContext};
 use crate::sources::spawning;
 use crate::ui::splash::Splash;
 
@@ -38,6 +39,7 @@ pub struct Handover {
 
 pub struct SystemOpener {
     open_program: PathBuf,
+    kube: CliKubectl,
 }
 
 impl Default for SystemOpener {
@@ -68,7 +70,14 @@ impl SystemOpener {
     /// The browser launcher to spawn instead of the platform's `open`/`xdg-open`; tests
     /// point it at a program that does not exist so nothing is ever launched.
     pub fn with_open_program(open_program: PathBuf) -> Self {
-        Self { open_program }
+        Self {
+            open_program,
+            kube: CliKubectl::default(),
+        }
+    }
+
+    pub fn with_kube(self, kube: CliKubectl) -> Self {
+        Self { kube, ..self }
     }
 
     fn default_open_program() -> &'static str {
@@ -110,8 +119,17 @@ pub fn handoff_command(handoff: &Handoff) -> Command {
     match handoff {
         Handoff::K9s(target) => k9s_command(target),
         Handoff::TshLogin(target) => {
-            let mut command = Command::new("tsh");
-            command.args(["kube", "login", &target.cluster]);
+            let teleport = &target.teleport;
+            let mut command = Command::new(&teleport.tsh);
+            command.args(["kube", "login", &teleport.kube_cluster]);
+            for (flag, value) in [
+                ("--proxy", &teleport.proxy),
+                ("--cluster", &teleport.cluster),
+            ] {
+                if let Some(value) = value {
+                    command.arg(format!("{flag}={value}"));
+                }
+            }
             command
         }
     }
@@ -213,6 +231,10 @@ pub fn make_way_for_k9s(
     }
     let (width, height) = size()?;
     draw_splash(out, Rect::new(0, 0, width, height), target)
+}
+
+pub fn make_way_for_tsh(out: &mut impl Write) -> io::Result<()> {
+    execute!(out, LeaveAlternateScreen, Show)
 }
 
 pub fn peek_at_the_shell(
@@ -337,37 +359,44 @@ impl Opener for SystemOpener {
     }
 
     fn hand_over(&self, handoff: &Handoff) -> Handover {
-        let suspended = events::suspend();
-        let ignored = ignore_interrupts();
-        let (peeked, splash) = make_way(handoff);
-        let shell_cursor = peeked.as_ref().ok().copied().flatten();
-        let left = disable_raw_mode();
-        let (cooked, ran) = match &left {
-            Ok(()) => (
-                terminal_mode(),
-                run_program(handoff.program(), &mut handoff_command(handoff)),
-            ),
-            Err(_) => (Ok(None), Ok(Exit::Quit)),
-        };
-        let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
-        let raw = enable_raw_mode();
-        let ran = ran.and_then(|exit| match raw {
-            Ok(()) => hold_after(&mut io::stdout(), &mut Crossterm, handoff, &exit),
-            Err(_) => exit.result(handoff),
-        });
-        let screen = take_back(&mut io::stdout(), shell_cursor);
-        drop(ignored);
-        drop(suspended);
-        Handover {
-            left: true,
-            result: peeked
-                .and(splash)
-                .and(left)
-                .and(ran)
-                .and(restored)
-                .and(raw)
-                .and(screen),
+        match handoff {
+            Handoff::K9s(_) => take_the_terminal(handoff),
+            Handoff::TshLogin(_) => keeping_context(&self.kube, || take_the_terminal(handoff)),
         }
+    }
+}
+
+fn take_the_terminal(handoff: &Handoff) -> Handover {
+    let suspended = events::suspend();
+    let ignored = ignore_interrupts();
+    let (peeked, splash) = make_way(handoff);
+    let shell_cursor = peeked.as_ref().ok().copied().flatten();
+    let left = disable_raw_mode();
+    let (cooked, ran) = match &left {
+        Ok(()) => (
+            terminal_mode(),
+            run_program(handoff.program(), &mut handoff_command(handoff)),
+        ),
+        Err(_) => (Ok(None), Ok(Exit::Quit)),
+    };
+    let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
+    let raw = enable_raw_mode();
+    let ran = ran.and_then(|exit| match raw {
+        Ok(()) => hold_after(&mut io::stdout(), &mut Crossterm, handoff, &exit),
+        Err(_) => exit.result(handoff),
+    });
+    let screen = take_back(&mut io::stdout(), shell_cursor);
+    drop(ignored);
+    drop(suspended);
+    Handover {
+        left: true,
+        result: peeked
+            .and(splash)
+            .and(left)
+            .and(ran)
+            .and(restored)
+            .and(raw)
+            .and(screen),
     }
 }
 
@@ -379,8 +408,27 @@ fn make_way(handoff: &Handoff) -> (io::Result<Option<(u16, u16)>>, io::Result<()
             let splash = make_way_for_k9s(&mut io::stdout(), shell_cursor, target, size);
             (peeked, splash)
         }
-        Handoff::TshLogin(_) => (Ok(None), execute!(io::stdout(), LeaveAlternateScreen)),
+        Handoff::TshLogin(_) => (Ok(None), make_way_for_tsh(&mut io::stdout())),
     }
+}
+
+pub fn keeping_context(kube: &impl KubeContext, hand_over: impl FnOnce() -> Handover) -> Handover {
+    let before = kube.current_context().ok();
+    let mut handover = hand_over();
+    let Some(before) = before else {
+        return handover;
+    };
+    if kube.current_context().ok().as_deref() == Some(before.as_str()) {
+        return handover;
+    }
+    if let Err(err) = kube.use_context(&before) {
+        let back = format!("could not switch kubectl back to {before}: {err}");
+        handover.result = Err(io::Error::other(match handover.result {
+            Ok(()) => back,
+            Err(failed) => format!("{failed}; {back}"),
+        }));
+    }
+    handover
 }
 
 #[derive(Default)]

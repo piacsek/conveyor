@@ -13,7 +13,7 @@ use conveyor::model::deployed::sha_from_image;
 use conveyor::sources::failure::FailureKind;
 use conveyor::sources::fetch::DeploySource;
 use conveyor::sources::github::CliGh;
-use conveyor::sources::kube::{CliKubectl, Kube, MISSING};
+use conveyor::sources::kube::{CliKubectl, Kube, KubeContext, MISSING};
 use support::time_out_once_ready;
 
 static SHIMS: Mutex<()> = Mutex::new(());
@@ -354,6 +354,36 @@ fn the_kubeconfig_is_read_as_json_through_kubectl_and_logged() {
         text.contains(" kubectl config view -o json --request-timeout=10s "),
         "{text}"
     );
+}
+
+#[test]
+fn the_current_context_is_read_through_kubectl() {
+    let _serialized = serialized();
+    let dir = tempfile::tempdir().unwrap();
+    let kubectl = shim(
+        &dir,
+        r#"[ "$*" = "config current-context" ] && echo acme-staging"#,
+    )
+    .with_deadline(Duration::from_secs(10));
+
+    let context = kubectl.current_context().unwrap();
+
+    assert_eq!(context, "acme-staging");
+}
+
+#[test]
+fn a_context_is_switched_to_through_kubectl() {
+    let _serialized = serialized();
+    let dir = tempfile::tempdir().unwrap();
+    let kubectl = shim(
+        &dir,
+        r#"[ "$*" = "config use-context acme-staging" ] || { echo "argv: $*" >&2; exit 1; }"#,
+    )
+    .with_deadline(Duration::from_secs(10));
+
+    let switched = kubectl.use_context("acme-staging");
+
+    assert!(switched.is_ok(), "{switched:?}");
 }
 
 #[test]
