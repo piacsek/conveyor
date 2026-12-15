@@ -83,6 +83,7 @@ conveyor, run it in a shell and come back. The `S` popup of a Deployed row (`Man
 | --- | --- | --- | --- |
 | the kubeconfig (`kubectl config view -o json`, every Deployed fetch) | no cluster on any row: no hint, `l` dim | the next fetch reads it again | read only; `tsh kube login` writes it (its current-context) |
 | `tsh` the kubeconfig names | `tsh not found on PATH` in the footer | read at each fetch | runs with the user's own `tsh` profile and terminal |
+| the active `tsh` profile | no profile: tsh logs in to the row's proxy | a row's `--proxy` other than the active profile's becomes the active profile after `l`, and stays (a known limit, review round 3) | shared with every `tsh` the user runs |
 | kubectl's current-context | not read: left as tsh leaves it | put back after `l` when tsh changed it; a failed switch back is named in the footer | another program switching it during `l` is switched back too |
 
 ## Widths
