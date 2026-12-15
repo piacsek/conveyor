@@ -94,4 +94,24 @@ popup title, which is cut as today.
 
 ## Outcome
 
+- `S` then `l` on any Deployed row hands the terminal to `tsh kube login <cluster>`, run as the
+  row's kubeconfig exec runs tsh: its binary, `--proxy`, Teleport cluster, `env` and
+  `--insecure`. A row on no Teleport context shows `l` dimmed with `not a Teleport context`.
+- The kubeconfig is read on every Deployed fetch; the card's login hint still shows only on
+  logged-out rows.
+- The k9s handover is now one handover for k9s and tsh (`Handoff`, `Opener::hand_over`); tsh
+  gets the shell screen with the cursor shown.
+- kubectl's current-context is put back after the login; Deployed reads wait while tsh has the
+  terminal, and Deployed refreshes once it hands it back.
+- Declined as known limits: a fetch already reading when `l` starts (round 2, widened in round
+  4), and tsh left on the row's proxy (round 3).
+- Skipped: nothing the request asked for.
+
 ## Hurdles
+
+- `design` the first handover ran a bare `tsh` from PATH against the current profile and left kubectl on the cluster tsh switched to (round 1) → code
+- `design` the handover hid the cursor and let background Deployed reads open extra SSO logins (round 1) → code
+- `design` the exec's `env` and `--insecure` were not carried, so a login could succeed in the wrong profile home (round 2) → code
+- `design` a fetch already reading when `l` starts is not held (rounds 2 and 4) → known limit
+- `design` `tsh kube login --proxy` makes that proxy the active tsh profile (round 3) → known limit
+- `ci` the macOS flake job was cancelled after 15 minutes without a step on the first push → none

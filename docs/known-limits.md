@@ -132,8 +132,9 @@ still report one as must when it shows new impact.
   `l` passes both (`plans/phase-103-tsh-login.md`).
 - **A Deployed fetch already reading when `l` starts is not held**: if tsh switches kubectl's
   current-context before that fetch's calls end, an environment with an empty `context` can show
-  the other cluster's deployment for one refresh, until the refresh after the login; waiting for
-  the fetch would hold the key up to the 15 s deadline (`src/sources/AGENTS.md`, "A logged-out
+  the other cluster's deployment for one refresh, until the refresh after the login, and on an
+  expired session its kubectl calls, already running, can have opened a browser login of their
+  own beside tsh's; waiting for the fetch would hold the key up to the 15 s deadline (`src/sources/AGENTS.md`, "A logged-out
   row on a Teleport context says how", the hold; #271).
 - **`l` leaves tsh on the row's proxy**: when a row's exec names a `--proxy` other than the
   current `tsh` profile's, the login makes that proxy the active profile, and conveyor puts back
