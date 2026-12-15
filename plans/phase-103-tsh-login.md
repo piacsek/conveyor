@@ -61,6 +61,9 @@ conveyor, run it in a shell and come back. The `S` popup of a Deployed row (`Man
    after and put back when tsh changed it, a failure named in the footer. The Deployed reads
    wait while tsh runs (`kube::hold`), since an expired session's kubectl would start more
    browser logins.
+7. Review round 2: `l` also carries the exec's `env` (`TELEPORT_HOME`) and `--insecure`. A fetch
+   already reading when `l` starts is not held, a known limit: an empty-`context` row can show
+   the other cluster for one refresh.
 
 ## States (a Deployed row, after this change)
 

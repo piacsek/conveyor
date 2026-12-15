@@ -130,6 +130,11 @@ still report one as must when it shows new impact.
   leaf cluster, the `tsh kube login <name>` it shows runs against the current `tsh` profile, since
   carrying `--proxy` and `--teleport-cluster` would make the command too long for a card (#203);
   `l` passes both (`plans/phase-103-tsh-login.md`).
+- **A Deployed fetch already reading when `l` starts is not held**: if tsh switches kubectl's
+  current-context before that fetch's calls end, an environment with an empty `context` can show
+  the other cluster's deployment for one refresh, until the refresh after the login; waiting for
+  the fetch would hold the key up to the 15 s deadline (`src/sources/AGENTS.md`, "A logged-out
+  row on a Teleport context says how", the hold; #271).
 - **My PRs pages of more than about 35 pull requests time out on busy repositories**: GitHub
   answers the search `HTTP 504` past about 35 a page where pull requests carry many checks (20
   took 4 s, 40 hit the 10 s server timeout), so keep `limit` near its default and let the list

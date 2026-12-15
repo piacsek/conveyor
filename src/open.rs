@@ -130,6 +130,10 @@ pub fn handoff_command(handoff: &Handoff) -> Command {
                     command.arg(format!("{flag}={value}"));
                 }
             }
+            if teleport.insecure {
+                command.arg("--insecure");
+            }
+            command.envs(teleport.env.iter().map(|(name, value)| (name, value)));
             command
         }
     }

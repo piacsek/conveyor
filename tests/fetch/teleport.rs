@@ -48,6 +48,31 @@ fn a_tsh_context_carries_the_tsh_its_kubeconfig_runs_with_its_proxy_and_teleport
 }
 
 #[test]
+fn a_tsh_context_carries_the_env_and_insecure_flag_of_its_exec() {
+    let kube = kube(
+        vec![("home", timed_out()), ("uat", timed_out())],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(
+        &kube,
+        &[
+            ("home", "teleport.acme.example-home"),
+            ("uat", "teleport.acme.example-uat"),
+        ],
+    );
+
+    let home = deployed.rows[0].teleport.clone().unwrap();
+    let uat = deployed.rows[1].teleport.clone().unwrap();
+    assert_eq!(home.env.len(), 1);
+    assert_eq!(home.env[0].0, "TELEPORT_HOME");
+    assert_eq!(home.env[0].1, "/home/me/.tsh-acme");
+    assert!(home.insecure);
+    assert!(uat.env.is_empty());
+    assert!(!uat.insecure);
+}
+
+#[test]
 fn a_timed_out_row_with_no_context_takes_the_current_context_of_the_kubeconfig() {
     let kube = kube(vec![("uat", timed_out())], Ok(KUBECONFIG));
 

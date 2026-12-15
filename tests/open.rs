@@ -231,6 +231,7 @@ fn tsh_runs_as_the_kubeconfig_names_it_with_its_proxy_and_teleport_cluster() {
             tsh: "/opt/teleport/bin/tsh".to_string(),
             proxy: Some("teleport.acme.example:443".to_string()),
             cluster: Some("acme-leaf".to_string()),
+            ..Default::default()
         },
     });
 
@@ -244,6 +245,33 @@ fn tsh_runs_as_the_kubeconfig_names_it_with_its_proxy_and_teleport_cluster() {
     assert_eq!(args[2], "acme-uat");
     assert_eq!(args[3], "--proxy=teleport.acme.example:443");
     assert_eq!(args[4], "--cluster=acme-leaf");
+}
+
+#[test]
+fn tsh_runs_with_the_env_and_insecure_flag_of_the_kubeconfigs_exec() {
+    let handoff = Handoff::TshLogin(TshTarget {
+        env: "uat".to_string(),
+        teleport: Teleport {
+            kube_cluster: "acme-uat".to_string(),
+            tsh: "tsh".to_string(),
+            env: vec![(
+                "TELEPORT_HOME".to_string(),
+                "/home/me/.tsh-acme".to_string(),
+            )],
+            insecure: true,
+            ..Default::default()
+        },
+    });
+
+    let command = handoff_command(&handoff);
+
+    let args: Vec<_> = command.get_args().collect();
+    let envs: Vec<_> = command.get_envs().collect();
+    assert_eq!(args.len(), 4);
+    assert_eq!(args[3], "--insecure");
+    assert_eq!(envs.len(), 1);
+    assert_eq!(envs[0].0, "TELEPORT_HOME");
+    assert_eq!(envs[0].1, Some(std::ffi::OsStr::new("/home/me/.tsh-acme")));
 }
 
 #[test]

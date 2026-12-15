@@ -426,8 +426,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   (`model::kubeconfig::Teleport`: every fetch sets it on a row whose context is a tsh one, see
   `src/sources/AGENTS.md`); a row without one is dim with `not a Teleport context`.
   `SystemOpener::hand_over` runs the `tsh` the kubeconfig's exec names (an absolute path kept as
-  written) as `kube login <kube cluster> [--proxy=<proxy>] [--cluster=<teleport cluster>]`, so
-  the login reaches the proxy and the leaf cluster the context uses; the card's hint stays short.
+  written) as `kube login <kube cluster> [--proxy=<proxy>] [--cluster=<teleport cluster>]
+  [--insecure]` with the exec's `env` set, so the login reaches the proxy, the leaf cluster, the
+  profile home and the TLS setting the context uses; the card's hint stays short.
   It runs as k9s does, with one difference: tsh draws no screen of its own, so conveyor reads no
   shell cursor and draws no splash, it leaves the alternate screen and shows the cursor
   (`open::make_way_for_tsh`; ratatui hid it, and both screens share it) so tsh's prompts show

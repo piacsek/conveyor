@@ -9,6 +9,8 @@ pub struct Teleport {
     pub tsh: String,
     pub proxy: Option<String>,
     pub cluster: Option<String>,
+    pub env: Vec<(String, String)>,
+    pub insecure: bool,
 }
 
 pub fn teleport_clusters(json: &str) -> HashMap<String, Teleport> {
@@ -66,6 +68,19 @@ fn tsh_cluster(exec: &Value) -> Option<Teleport> {
         tsh: tsh.to_string(),
         proxy: flag(&args, "--proxy"),
         cluster: flag(&args, "--teleport-cluster"),
+        env: exec
+            .get("env")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|pair| {
+                Some((
+                    pair.get("name")?.as_str()?.to_string(),
+                    pair.get("value")?.as_str()?.to_string(),
+                ))
+            })
+            .collect(),
+        insecure: args.contains(&"--insecure"),
     })
 }
 
