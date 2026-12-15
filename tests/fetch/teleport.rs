@@ -169,7 +169,7 @@ fn a_failed_tsh_exec_plugin_on_a_tsh_context_says_how_to_log_in_again() {
 }
 
 #[test]
-fn another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig() {
+fn another_failure_on_a_tsh_context_still_carries_its_cluster() {
     let kube = kube(
         vec![(
             "uat",
@@ -182,24 +182,52 @@ fn another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig() {
 
     let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
 
-    assert_eq!(deployed.rows[0].teleport_cluster, None);
-    assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 0);
+    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert!(!deployed.rows[0].logged_out());
 }
 
 #[test]
-fn a_deploy_with_no_timeout_reads_no_kubeconfig() {
+fn a_row_read_fine_on_a_tsh_context_carries_its_cluster_from_one_kubeconfig_read() {
+    let kube = kube(
+        vec![
+            (
+                "uat",
+                Ok(deployment_json(&format!("ghcr.io/acme/api:{SHA}"))),
+            ),
+            (
+                "qa",
+                Ok(deployment_json(&format!("ghcr.io/acme/api:{SHA}"))),
+            ),
+        ],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(
+        &kube,
+        &[("uat", "teleport.acme.example-uat"), ("qa", "acme-prod")],
+    );
+
+    assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 1);
+    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert!(!deployed.rows[0].logged_out());
+    assert_eq!(deployed.rows[1].teleport_cluster, None);
+}
+
+#[test]
+fn an_unreadable_kubeconfig_leaves_a_row_read_fine_as_it_was() {
     let kube = kube(
         vec![(
             "uat",
             Ok(deployment_json(&format!("ghcr.io/acme/api:{SHA}"))),
         )],
-        Ok(KUBECONFIG),
+        Err("error: open config: permission denied"),
     );
 
     let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
 
     assert_eq!(deployed.rows[0].teleport_cluster, None);
-    assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 0);
+    assert!(deployed.rows[0].error.is_none());
+    assert_eq!(deployed.rows[0].sha.as_deref(), Some(SHA));
 }
 
 fn timed_out() -> io::Result<String> {

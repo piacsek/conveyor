@@ -411,6 +411,7 @@ pub(crate) fn deployed_row(
 pub(crate) fn login_again(row: &Deployment) -> Option<String> {
     row.teleport_cluster
         .as_ref()
+        .filter(|_| row.logged_out())
         .map(|cluster| format!("logged out? tsh kube login {cluster}"))
 }
 

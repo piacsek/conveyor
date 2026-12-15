@@ -23,6 +23,21 @@ pub struct Deployment {
     pub teleport_cluster: Option<String>,
 }
 
+const LOGGED_OUT: [&str; 2] = ["Active profile expired", "executable tsh failed"];
+
+fn logged_out(failure: &Failure) -> bool {
+    failure.kind() == crate::sources::failure::FailureKind::TimedOut
+        || LOGGED_OUT
+            .iter()
+            .any(|said| failure.message().contains(said))
+}
+
+impl Deployment {
+    pub fn logged_out(&self) -> bool {
+        self.error.as_ref().is_some_and(logged_out)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Comparison {
     Behind {
