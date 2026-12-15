@@ -15,11 +15,61 @@ fn a_timed_out_row_on_a_tsh_context_says_how_to_log_in_again() {
 
     let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
 
-    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
     assert_eq!(
         deployed.rows[0].error.as_ref().unwrap().message(),
         "kubectl did not answer within 15s"
     );
+}
+
+#[test]
+fn a_tsh_context_carries_the_tsh_its_kubeconfig_runs_with_its_proxy_and_teleport_cluster() {
+    let kube = kube(
+        vec![("uat", timed_out()), ("split", timed_out())],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(
+        &kube,
+        &[
+            ("uat", "teleport.acme.example-uat"),
+            ("split", "teleport.acme.example-split"),
+        ],
+    );
+
+    let uat = deployed.rows[0].teleport.clone().unwrap();
+    let split = deployed.rows[1].teleport.clone().unwrap();
+    assert_eq!(uat.tsh, "/usr/local/bin/tsh");
+    assert_eq!(uat.proxy.as_deref(), Some("teleport.acme.example:443"));
+    assert_eq!(uat.cluster.as_deref(), Some("teleport.acme.example"));
+    assert_eq!(split.tsh, "tsh");
+    assert_eq!(split.proxy, None);
+    assert_eq!(split.cluster.as_deref(), Some("teleport.acme.example"));
+}
+
+#[test]
+fn a_tsh_context_carries_the_env_and_insecure_flag_of_its_exec() {
+    let kube = kube(
+        vec![("home", timed_out()), ("uat", timed_out())],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(
+        &kube,
+        &[
+            ("home", "teleport.acme.example-home"),
+            ("uat", "teleport.acme.example-uat"),
+        ],
+    );
+
+    let home = deployed.rows[0].teleport.clone().unwrap();
+    let uat = deployed.rows[1].teleport.clone().unwrap();
+    assert_eq!(home.env.len(), 1);
+    assert_eq!(home.env[0].0, "TELEPORT_HOME");
+    assert_eq!(home.env[0].1, "/home/me/.tsh-acme");
+    assert!(home.insecure);
+    assert!(uat.env.is_empty());
+    assert!(!uat.insecure);
 }
 
 #[test]
@@ -28,7 +78,7 @@ fn a_timed_out_row_with_no_context_takes_the_current_context_of_the_kubeconfig()
 
     let deployed = fetch(&kube, &[("uat", "")]);
 
-    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
 }
 
 #[test]
@@ -38,7 +88,7 @@ fn the_two_argument_kube_cluster_form_names_the_cluster_too() {
     let deployed = fetch(&kube, &[("split", "teleport.acme.example-split")]);
 
     assert_eq!(
-        deployed.rows[0].teleport_cluster.as_deref(),
+        deployed.rows[0].kube_cluster(),
         Some("acme-blue-green-cluster-07")
     );
 }
@@ -59,8 +109,8 @@ fn the_kubeconfig_is_read_once_for_every_timed_out_row_of_a_fetch() {
     );
 
     assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 1);
-    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
-    assert_eq!(deployed.rows[1].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
+    assert_eq!(deployed.rows[1].kube_cluster(), Some("uat"));
 }
 
 #[test]
@@ -83,9 +133,9 @@ fn a_timed_out_row_on_another_exec_reads_as_today() {
         ],
     );
 
-    assert_eq!(deployed.rows[0].teleport_cluster, None);
-    assert_eq!(deployed.rows[1].teleport_cluster, None);
-    assert_eq!(deployed.rows[2].teleport_cluster, None);
+    assert_eq!(deployed.rows[0].kube_cluster(), None);
+    assert_eq!(deployed.rows[1].kube_cluster(), None);
+    assert_eq!(deployed.rows[2].kube_cluster(), None);
 }
 
 #[test]
@@ -108,9 +158,9 @@ fn a_timed_out_row_without_an_exec_reads_as_today() {
         ],
     );
 
-    assert_eq!(deployed.rows[0].teleport_cluster, None);
-    assert_eq!(deployed.rows[1].teleport_cluster, None);
-    assert_eq!(deployed.rows[2].teleport_cluster, None);
+    assert_eq!(deployed.rows[0].kube_cluster(), None);
+    assert_eq!(deployed.rows[1].kube_cluster(), None);
+    assert_eq!(deployed.rows[2].kube_cluster(), None);
 }
 
 #[test]
@@ -124,12 +174,12 @@ fn a_timed_out_row_with_an_unreadable_kubeconfig_reads_as_today() {
     let failed = fetch(&failing, &[("uat", "teleport.acme.example-uat")]);
     let unparsed = fetch(&garbled, &[("uat", "teleport.acme.example-uat")]);
 
-    assert_eq!(failed.rows[0].teleport_cluster, None);
+    assert_eq!(failed.rows[0].kube_cluster(), None);
     assert_eq!(
         failed.rows[0].error.as_ref().unwrap().message(),
         "kubectl did not answer within 15s"
     );
-    assert_eq!(unparsed.rows[0].teleport_cluster, None);
+    assert_eq!(unparsed.rows[0].kube_cluster(), None);
 }
 
 #[test]
@@ -144,7 +194,7 @@ fn an_expired_tsh_session_on_a_tsh_context_says_how_to_log_in_again() {
 
     let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
 
-    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
     assert_eq!(
         deployed.rows[0].error.as_ref().unwrap().message(),
         "ERROR: Active profile expired."
@@ -165,11 +215,11 @@ fn a_failed_tsh_exec_plugin_on_a_tsh_context_says_how_to_log_in_again() {
 
     let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
 
-    assert_eq!(deployed.rows[0].teleport_cluster.as_deref(), Some("uat"));
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
 }
 
 #[test]
-fn another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig() {
+fn another_failure_on_a_tsh_context_still_carries_its_cluster() {
     let kube = kube(
         vec![(
             "uat",
@@ -182,12 +232,56 @@ fn another_failure_on_a_tsh_context_reads_as_today_and_reads_no_kubeconfig() {
 
     let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
 
-    assert_eq!(deployed.rows[0].teleport_cluster, None);
-    assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 0);
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
+    assert!(!deployed.rows[0].logged_out());
 }
 
 #[test]
-fn a_deploy_with_no_timeout_reads_no_kubeconfig() {
+fn a_row_read_fine_on_a_tsh_context_carries_its_cluster_from_one_kubeconfig_read() {
+    let kube = kube(
+        vec![
+            (
+                "uat",
+                Ok(deployment_json(&format!("ghcr.io/acme/api:{SHA}"))),
+            ),
+            (
+                "qa",
+                Ok(deployment_json(&format!("ghcr.io/acme/api:{SHA}"))),
+            ),
+        ],
+        Ok(KUBECONFIG),
+    );
+
+    let deployed = fetch(
+        &kube,
+        &[("uat", "teleport.acme.example-uat"), ("qa", "acme-prod")],
+    );
+
+    assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 1);
+    assert_eq!(deployed.rows[0].kube_cluster(), Some("uat"));
+    assert!(!deployed.rows[0].logged_out());
+    assert_eq!(deployed.rows[1].kube_cluster(), None);
+}
+
+#[test]
+fn an_unreadable_kubeconfig_leaves_a_row_read_fine_as_it_was() {
+    let kube = kube(
+        vec![(
+            "uat",
+            Ok(deployment_json(&format!("ghcr.io/acme/api:{SHA}"))),
+        )],
+        Err("error: open config: permission denied"),
+    );
+
+    let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
+
+    assert_eq!(deployed.rows[0].kube_cluster(), None);
+    assert!(deployed.rows[0].error.is_none());
+    assert_eq!(deployed.rows[0].sha.as_deref(), Some(SHA));
+}
+
+#[test]
+fn a_fetch_waits_while_the_deployed_reads_are_held_and_reads_once_released() {
     let kube = kube(
         vec![(
             "uat",
@@ -195,11 +289,16 @@ fn a_deploy_with_no_timeout_reads_no_kubeconfig() {
         )],
         Ok(KUBECONFIG),
     );
+    let held = conveyor::sources::kube::hold();
 
-    let deployed = fetch(&kube, &[("uat", "teleport.acme.example-uat")]);
-
-    assert_eq!(deployed.rows[0].teleport_cluster, None);
-    assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 0);
+    std::thread::scope(|scope| {
+        let reading = scope.spawn(|| fetch(&kube, &[("uat", "teleport.acme.example-uat")]));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(kube.kubeconfig_reads.load(Ordering::SeqCst), 0);
+        drop(held);
+        let deployed = reading.join().unwrap();
+        assert_eq!(deployed.rows[0].sha.as_deref(), Some(SHA));
+    });
 }
 
 fn timed_out() -> io::Result<String> {

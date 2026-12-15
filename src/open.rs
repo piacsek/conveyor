@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ratatui::backend::{Backend, CrosstermBackend};
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::cursor::{MoveTo, position};
+use ratatui::crossterm::cursor::{MoveTo, Show, position};
 use ratatui::crossterm::event::Event;
 use ratatui::crossterm::terminal::{
     Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
@@ -19,16 +19,17 @@ use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 
-use crate::app::K9sTarget;
+use crate::app::{Handoff, K9sTarget};
 use crate::events;
 use crate::events::{Crossterm, EventSource};
+use crate::sources::kube::{CliKubectl, KubeContext};
 use crate::sources::spawning;
 use crate::ui::splash::Splash;
 
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
     fn copy(&self, text: &str) -> io::Result<()>;
-    fn k9s(&self, target: &K9sTarget) -> Handover;
+    fn hand_over(&self, handoff: &Handoff) -> Handover;
 }
 
 pub struct Handover {
@@ -38,6 +39,7 @@ pub struct Handover {
 
 pub struct SystemOpener {
     open_program: PathBuf,
+    kube: CliKubectl,
 }
 
 impl Default for SystemOpener {
@@ -68,7 +70,14 @@ impl SystemOpener {
     /// The browser launcher to spawn instead of the platform's `open`/`xdg-open`; tests
     /// point it at a program that does not exist so nothing is ever launched.
     pub fn with_open_program(open_program: PathBuf) -> Self {
-        Self { open_program }
+        Self {
+            open_program,
+            kube: CliKubectl::default(),
+        }
+    }
+
+    pub fn with_kube(self, kube: CliKubectl) -> Self {
+        Self { kube, ..self }
     }
 
     fn default_open_program() -> &'static str {
@@ -106,7 +115,31 @@ fn not_found(name: &str, err: io::Error) -> io::Error {
     }
 }
 
-pub fn k9s_command(target: &K9sTarget) -> Command {
+pub fn handoff_command(handoff: &Handoff) -> Command {
+    match handoff {
+        Handoff::K9s(target) => k9s_command(target),
+        Handoff::TshLogin(target) => {
+            let teleport = &target.teleport;
+            let mut command = Command::new(&teleport.tsh);
+            command.args(["kube", "login", &teleport.kube_cluster]);
+            for (flag, value) in [
+                ("--proxy", &teleport.proxy),
+                ("--cluster", &teleport.cluster),
+            ] {
+                if let Some(value) = value {
+                    command.arg(format!("{flag}={value}"));
+                }
+            }
+            if teleport.insecure {
+                command.arg("--insecure");
+            }
+            command.envs(teleport.env.iter().map(|(name, value)| (name, value)));
+            command
+        }
+    }
+}
+
+fn k9s_command(target: &K9sTarget) -> Command {
     let mut command = Command::new("k9s");
     for (flag, value) in [
         ("--context", &target.context),
@@ -204,6 +237,10 @@ pub fn make_way_for_k9s(
     draw_splash(out, Rect::new(0, 0, width, height), target)
 }
 
+pub fn make_way_for_tsh(out: &mut impl Write) -> io::Result<()> {
+    execute!(out, LeaveAlternateScreen, Show)
+}
+
 pub fn peek_at_the_shell(
     out: &mut impl Write,
     query: impl FnOnce() -> io::Result<(u16, u16)>,
@@ -223,51 +260,53 @@ pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum K9sExit {
+pub enum Exit {
     Quit,
     Exited(i32),
     Stopped,
 }
 
-impl K9sExit {
-    fn reason(&self) -> Option<String> {
+impl Exit {
+    fn reason(&self, handoff: &Handoff) -> Option<String> {
+        let program = handoff.program();
         match self {
             Self::Quit => None,
-            Self::Exited(code) => Some(format!("k9s exited with {code}")),
-            Self::Stopped => Some("k9s stopped by a signal".to_string()),
+            Self::Exited(code) => Some(format!("{program} exited with {code}")),
+            Self::Stopped => Some(format!("{program} stopped by a signal")),
         }
     }
 
-    pub fn result(&self) -> io::Result<()> {
-        match (self, self.reason()) {
-            (Self::Exited(_), Some(reason)) => Err(io::Error::other(format!(
+    pub fn result(&self, handoff: &Handoff) -> io::Result<()> {
+        match (self, self.reason(handoff), handoff) {
+            (Self::Exited(_), Some(reason), Handoff::K9s(_)) => Err(io::Error::other(format!(
                 "{reason} (see its log: k9s info)"
             ))),
-            (_, Some(reason)) => Err(io::Error::other(reason)),
-            (_, None) => Ok(()),
+            (_, Some(reason), _) => Err(io::Error::other(reason)),
+            (_, None, _) => Ok(()),
         }
     }
 }
 
-pub fn run_k9s(command: &mut Command) -> io::Result<K9sExit> {
+pub fn run_program(program: &str, command: &mut Command) -> io::Result<Exit> {
     let mut child = {
         let _alone = spawning();
-        command.spawn().map_err(|err| not_found("k9s", err))?
+        command.spawn().map_err(|err| not_found(program, err))?
     };
     Ok(match child.wait()?.code() {
-        Some(0) => K9sExit::Quit,
-        Some(code) => K9sExit::Exited(code),
-        None => K9sExit::Stopped,
+        Some(0) => Exit::Quit,
+        Some(code) => Exit::Exited(code),
+        None => Exit::Stopped,
     })
 }
 
-pub fn hold_after_k9s(
+pub fn hold_after(
     out: &mut impl Write,
     keys: &mut impl EventSource,
-    exit: &K9sExit,
+    handoff: &Handoff,
+    exit: &Exit,
 ) -> io::Result<()> {
-    let result = exit.result();
-    let (K9sExit::Exited(_), Some(reason), Err(failed)) = (exit, exit.reason(), &result) else {
+    let result = exit.result(handoff);
+    let (Exit::Exited(_), Some(reason), Err(failed)) = (exit, exit.reason(handoff), &result) else {
         return result;
     };
     wait_for_a_key(out, keys, &reason)
@@ -323,37 +362,77 @@ impl Opener for SystemOpener {
         check(&args[0], child.wait()?)
     }
 
-    fn k9s(&self, target: &K9sTarget) -> Handover {
-        let suspended = events::suspend();
-        let ignored = ignore_interrupts();
-        let peeked = peek_at_the_shell(&mut io::stdout(), position);
-        let shell_cursor = peeked.as_ref().ok().copied().flatten();
-        let splash = make_way_for_k9s(&mut io::stdout(), shell_cursor, target, size);
-        let left = disable_raw_mode();
-        let (cooked, ran) = match &left {
-            Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
-            Err(_) => (Ok(None), Ok(K9sExit::Quit)),
-        };
-        let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
-        let raw = enable_raw_mode();
-        let ran = ran.and_then(|exit| match raw {
-            Ok(()) => hold_after_k9s(&mut io::stdout(), &mut Crossterm, &exit),
-            Err(_) => exit.result(),
-        });
-        let screen = take_back(&mut io::stdout(), shell_cursor);
-        drop(ignored);
-        drop(suspended);
-        Handover {
-            left: true,
-            result: peeked
-                .and(splash)
-                .and(left)
-                .and(ran)
-                .and(restored)
-                .and(raw)
-                .and(screen),
+    fn hand_over(&self, handoff: &Handoff) -> Handover {
+        match handoff {
+            Handoff::K9s(_) => take_the_terminal(handoff),
+            Handoff::TshLogin(_) => keeping_context(&self.kube, || take_the_terminal(handoff)),
         }
     }
+}
+
+fn take_the_terminal(handoff: &Handoff) -> Handover {
+    let suspended = events::suspend();
+    let ignored = ignore_interrupts();
+    let (peeked, splash) = make_way(handoff);
+    let shell_cursor = peeked.as_ref().ok().copied().flatten();
+    let left = disable_raw_mode();
+    let (cooked, ran) = match &left {
+        Ok(()) => (
+            terminal_mode(),
+            run_program(handoff.program(), &mut handoff_command(handoff)),
+        ),
+        Err(_) => (Ok(None), Ok(Exit::Quit)),
+    };
+    let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
+    let raw = enable_raw_mode();
+    let ran = ran.and_then(|exit| match raw {
+        Ok(()) => hold_after(&mut io::stdout(), &mut Crossterm, handoff, &exit),
+        Err(_) => exit.result(handoff),
+    });
+    let screen = take_back(&mut io::stdout(), shell_cursor);
+    drop(ignored);
+    drop(suspended);
+    Handover {
+        left: true,
+        result: peeked
+            .and(splash)
+            .and(left)
+            .and(ran)
+            .and(restored)
+            .and(raw)
+            .and(screen),
+    }
+}
+
+fn make_way(handoff: &Handoff) -> (io::Result<Option<(u16, u16)>>, io::Result<()>) {
+    match handoff {
+        Handoff::K9s(target) => {
+            let peeked = peek_at_the_shell(&mut io::stdout(), position);
+            let shell_cursor = peeked.as_ref().ok().copied().flatten();
+            let splash = make_way_for_k9s(&mut io::stdout(), shell_cursor, target, size);
+            (peeked, splash)
+        }
+        Handoff::TshLogin(_) => (Ok(None), make_way_for_tsh(&mut io::stdout())),
+    }
+}
+
+pub fn keeping_context(kube: &impl KubeContext, hand_over: impl FnOnce() -> Handover) -> Handover {
+    let before = kube.current_context().ok();
+    let mut handover = hand_over();
+    let Some(before) = before else {
+        return handover;
+    };
+    if kube.current_context().ok().as_deref() == Some(before.as_str()) {
+        return handover;
+    }
+    if let Err(err) = kube.use_context(&before) {
+        let back = format!("could not switch kubectl back to {before}: {err}");
+        handover.result = Err(io::Error::other(match handover.result {
+            Ok(()) => back,
+            Err(failed) => format!("{failed}; {back}"),
+        }));
+    }
+    handover
 }
 
 #[derive(Default)]
@@ -372,10 +451,13 @@ impl Opener for DemoOpener {
         self.system.copy(text)
     }
 
-    fn k9s(&self, _: &K9sTarget) -> Handover {
+    fn hand_over(&self, handoff: &Handoff) -> Handover {
         Handover {
             left: false,
-            result: Err(io::Error::other("demo: k9s is not run")),
+            result: Err(io::Error::other(format!(
+                "demo: {} is not run",
+                handoff.program()
+            ))),
         }
     }
 }

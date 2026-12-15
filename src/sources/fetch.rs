@@ -433,25 +433,9 @@ impl BuildsSource {
     }
 }
 
-const LOGGED_OUT: [&str; 2] = ["Active profile expired", "executable tsh failed"];
-
-fn logged_out(failure: &Failure) -> bool {
-    failure.kind() == crate::sources::failure::FailureKind::TimedOut
-        || LOGGED_OUT
-            .iter()
-            .any(|said| failure.message().contains(said))
-}
-
 fn teleport_clusters(
     kube: &impl crate::sources::kube::Kube,
-    read: &[Read],
-) -> std::collections::HashMap<String, String> {
-    if !read
-        .iter()
-        .any(|read| read.rollout.as_ref().is_err_and(logged_out))
-    {
-        return std::collections::HashMap::new();
-    }
+) -> std::collections::HashMap<String, crate::model::kubeconfig::Teleport> {
     kube.kubeconfig()
         .map(|json| crate::model::kubeconfig::teleport_clusters(&json))
         .unwrap_or_default()
@@ -476,6 +460,9 @@ impl DeploySource {
         kube: &(impl crate::sources::kube::Kube + Sync),
         now: std::time::SystemTime,
     ) -> crate::model::deployed::Deployed {
+        while crate::sources::kube::held() {
+            std::thread::sleep(crate::sources::kube::HELD_POLL);
+        }
         let envs = self.deploy.env.clone();
         let read: Vec<Read> = std::thread::scope(|scope| {
             let reading: Vec<_> = envs
@@ -499,15 +486,13 @@ impl DeploySource {
         let commits: Vec<(&str, Option<u64>)> =
             shas.iter().map(|sha| (sha.as_str(), None)).collect();
         self.pulls.prefetch(gh, &commits, now);
-        let clusters = teleport_clusters(kube, &read);
+        let clusters = teleport_clusters(kube);
         let rows = envs
             .iter()
             .zip(read)
             .map(|(env, read)| {
                 let mut row = self.row(gh, env, read, now);
-                if row.error.as_ref().is_some_and(logged_out) {
-                    row.teleport_cluster = clusters.get(&env.context).cloned();
-                }
+                row.teleport = clusters.get(&env.context).cloned();
                 row
             })
             .collect();

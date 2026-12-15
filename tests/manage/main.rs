@@ -13,5 +13,6 @@ mod queue;
 mod repos;
 mod sync;
 mod tabs;
+mod tsh;
 mod uncertain;
 mod wide_titles;

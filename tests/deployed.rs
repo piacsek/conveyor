@@ -672,6 +672,9 @@ fn timed_out_on(cluster: &str) -> conveyor::model::deployed::Deployment {
     row.error = Some(conveyor::sources::failure::Failure::timed_out(
         "kubectl did not answer within 15s".to_string(),
     ));
-    row.teleport_cluster = Some(cluster.to_string());
+    row.teleport = Some(conveyor::model::kubeconfig::Teleport {
+        kube_cluster: cluster.to_string(),
+        ..Default::default()
+    });
     row
 }

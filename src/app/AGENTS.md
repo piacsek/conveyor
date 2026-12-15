@@ -158,10 +158,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   reason after a `·` (`m  merge · #12 is a draft`), and its letter does nothing, so the popup
   explains itself instead of hiding actions. Any key that is not an offer closes it (`nothing
   changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i w`) avoid every
-  Normal-mode key, so a press from habit closes the popup instead of writing. There are two
-  exceptions, both because they write nothing: `c` (the changelog key in Normal mode) checks the
-  pull request out, undone with `git switch -` (in Deployed it copies the missing merges), and
-  `k` (move up in Normal mode) opens k9s.
+  Normal-mode key, so a press from habit closes the popup instead of writing. There are three
+  exceptions, all because they write nothing to GitHub: `c` (the changelog key in Normal mode) checks the
+  pull request out, undone with `git switch -` (in Deployed it copies the missing merges),
+  `k` (move up in Normal mode) opens k9s, and `l` (focus right) logs in to Teleport in Deployed.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
   older than they look; in My PRs, after a later page failed, only on the rows that result kept,
@@ -193,7 +193,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
     merge queue, `c` check out locally, `x` close PR, `v` approve, `w` watch / unwatch (below). Main builds: `f` only.
-    Deployed: `k`, `u` sync and `c` copy missing (below).
+    Deployed: `k`, `l` log in to Teleport, `u` sync and `c` copy missing (below).
   - Merge queue: `e` remove from the merge queue (`StatusChange::Dequeue`) and `i` move to the
     front (`StatusChange::Enqueue { jump: true }`: `enqueuePullRequest` with `jump: true` and the
     head as `expectedHeadOid`), both asking `y`: the pull request may be someone else's, and a
@@ -394,9 +394,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `S` stays refused on that pull request while it runs. The e2e test puts a `git` shim next to the
   `gh` one and logs `pr checkout …` argv with its working directory.
 - **`k` opens k9s on the environment's pods.** It acts on the letter (no confirm: opening k9s
-  writes nothing) and returns `Action::K9s(K9sTarget)` with the row's `context` and `namespace`,
+  writes nothing) and returns `Action::HandOver(Handoff::K9s(K9sTarget))` with the row's `context` and `namespace`,
   copied from `[[repo.deploy.env]]` by the fetch, so a row whose kubectl failed still offers it.
-  `run()` calls `Opener::k9s`, not a worker, because it owns the terminal. `SystemOpener::k9s`
+  `run()` calls `Opener::hand_over`, not a worker, because it owns the terminal. `SystemOpener::hand_over`
   stops the terminal events thread (`events::suspend`, joined, crossterm's pending events
   drained), ignores SIGINT and SIGQUIT until it is back in raw mode, leaves the alternate screen
   for a moment to read where the shell's cursor is now (`open::peek_at_the_shell`), draws the splash
@@ -407,7 +407,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
   kubeconfig) under `sources::spawning()` with stdin, stdout and stderr inherited, puts the saved
-  mode back, enters raw mode; when k9s exited non-zero, `open::hold_after_k9s` drops the keys
+  mode back, enters raw mode; when k9s exited non-zero, `open::hold_after` drops the keys
   already typed, writes `k9s exited with <code>: press any key to go back` after k9s's output, waits
   for one key press and clears that line, so the reason k9s wrote stays readable (redirecting k9s's
   stderr would hide the prompts of the credential helpers and plugins it starts; a signal exit is
@@ -418,8 +418,33 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
   `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches
   conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
-  `DemoOpener` refuses with `demo: k9s is not run` and never leaves the terminal. Why each step:
+  `DemoOpener` refuses with `demo: <program> is not run` and never leaves the terminal. Why each step:
   `plans/phase-78-k9s.md` and `plans/phase-87-k9s-splash.md`.
+- **`l` logs in to Teleport again** (`plans/phase-103-tsh-login.md` holds the states). Offered on
+  every Deployed row (`login_offer`), it acts on the letter like `k` and returns
+  `Action::HandOver(Handoff::TshLogin(TshTarget))` with the row's `teleport`
+  (`model::kubeconfig::Teleport`: every fetch sets it on a row whose context is a tsh one, see
+  `src/sources/AGENTS.md`); a row without one is dim with `not a Teleport context`.
+  `SystemOpener::hand_over` runs the `tsh` the kubeconfig's exec names (an absolute path kept as
+  written) as `kube login <kube cluster> [--proxy=<proxy>] [--cluster=<teleport cluster>]
+  [--insecure]` with the exec's `env` set, so the login reaches the proxy, the leaf cluster, the
+  profile home and the TLS setting the context uses; the card's hint stays short.
+  It runs as k9s does, with one difference: tsh draws no screen of its own, so conveyor reads no
+  shell cursor and draws no splash, it leaves the alternate screen and shows the cursor
+  (`open::make_way_for_tsh`; ratatui hid it, and both screens share it) so tsh's prompts show
+  one; a nonzero exit is held the same way (`tsh exited with <code>: press any key to go back`).
+  **The login switches kubectl's current-context**, which an environment with an empty `context`
+  follows, so `open::keeping_context` reads it with `kubectl config current-context` before and
+  after and, when it changed, puts it back with `kubectl config use-context` (`KubeContext`); a
+  failure to do so reads `could not switch kubectl back to <context>: <reason>`, after tsh's own
+  failure when both fail. A current-context that cannot be read first is left as tsh leaves it.
+  **The Deployed reads wait while tsh has the terminal**: `run()` holds `sources::kube::hold()`
+  around the handover, and `DeploySource::fetch` waits while it is held, since an expired
+  session's kubectl starts the `tsh kube credentials` exec, which can open more browser logins
+  beside the user's; a fetch already reading goes on. Once the terminal was left, `run()` drops
+  the hold and asks for a refresh of the shown Deployed tab (`App::refresh_request`), so the rows
+  read with the new session. Footer: `tsh not found on PATH`, `tsh exited with <code>`, `tsh
+  stopped by a signal`; the demo `demo: tsh is not run`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`
@@ -567,7 +592,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   applies it again as the last line before the spawn.
 - **The demo opens nothing.** Under `--demo`, `main` passes `run()` an `open::DemoOpener`:
   `open` fails with `demo: acme/* is made up, so nothing was opened` (the footer notice), `copy`
-  copies as usual, `k9s` fails with `demo: k9s is not run`. Writes fail in `Demo` itself, so they leave the usual failed-write mark.
+  copies as usual, `hand_over` fails with `demo: k9s is not run` (or `tsh`). Writes fail in `Demo` itself, so they leave the usual failed-write mark.
 - **Zoom.** `z` toggles `App::zoom`; `ui::draw` then renders only `app.focus` across the whole
   body and skips the column bar check, so the narrow layout is unaffected. Nothing else reads the flag.
   With the details open on a body where the four columns fit and both panes of a left-right

@@ -127,8 +127,19 @@ still report one as must when it shows new impact.
   ends the first-parent walk as off the branch; a pull request landed through GitHub reaches
   neither (`src/sources/AGENTS.md`, Deployed; #229).
 - **The Teleport login hint names only the kube cluster**: with several Teleport proxies or a
-  leaf cluster, `tsh kube login <name>` runs against the current `tsh` profile, since carrying
-  `--proxy` and `--teleport-cluster` would make the command too long for a card (#203).
+  leaf cluster, the `tsh kube login <name>` it shows runs against the current `tsh` profile, since
+  carrying `--proxy` and `--teleport-cluster` would make the command too long for a card (#203);
+  `l` passes both (`plans/phase-103-tsh-login.md`).
+- **A Deployed fetch already reading when `l` starts is not held**: if tsh switches kubectl's
+  current-context before that fetch's calls end, an environment with an empty `context` can show
+  the other cluster's deployment for one refresh, until the refresh after the login, and on an
+  expired session its kubectl calls, already running, can have opened a browser login of their
+  own beside tsh's; waiting for the fetch would hold the key up to the 15 s deadline (`src/sources/AGENTS.md`, "A logged-out
+  row on a Teleport context says how", the hold; #271).
+- **`l` leaves tsh on the row's proxy**: when a row's exec names a `--proxy` other than the
+  current `tsh` profile's, the login makes that proxy the active profile, and conveyor puts back
+  only kubectl's current-context, since restoring the profile would take a second interactive
+  login (`plans/phase-103-tsh-login.md`, review round 3; #271).
 - **My PRs pages of more than about 35 pull requests time out on busy repositories**: GitHub
   answers the search `HTTP 504` past about 35 a page where pull requests carry many checks (20
   took 4 s, 40 hit the 10 s server timeout), so keep `limit` near its default and let the list

@@ -120,13 +120,17 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   again.
   kubectl may itself start a teleport browser login when the session is expired; `DEADLINE` (below) returns the row to an error instead of hanging, and it kills that
   login with kubectl, so a login cannot be finished through conveyor: log in from a shell.
-  **A logged-out row on a Teleport context says how** (#203, #229): when a fetch has a
-  Deployment call that timed out or failed naming `Active profile expired` or `executable tsh
-  failed` (an expired `tsh` session often fails at once instead of hanging), `Kube::kubeconfig`
-  runs `kubectl config view -o json` once for that fetch (kubectl merges `KUBECONFIG` the way it
-  does for the call itself), and the row's `teleport_cluster`, read as `src/model/AGENTS.md`
-  says, draws `logged out? tsh kube login <name>`. Any other failure, or an exec or kubeconfig
-  that names no cluster, reads as before, and a fetch with neither makes no extra call.
+  **A logged-out row on a Teleport context says how** (#203, #229, phase 103): every fetch
+  runs `Kube::kubeconfig` (`kubectl config view -o json`, a local read; kubectl merges
+  `KUBECONFIG` the way it does for the call itself) once, and every row on a context whose
+  cluster `src/model/AGENTS.md` names carries it in `teleport`, so `S` can offer `l`
+  on it. Only a row that is logged out (`Deployment::logged_out`: its Deployment call timed out
+  or failed naming `Active profile expired` or `executable tsh failed`, since an expired `tsh`
+  session often fails at once instead of hanging) draws `logged out? tsh kube login <name>`. A
+  kubeconfig that cannot be read or parsed names no cluster and fails nothing. `l` reads and
+  sets kubectl's current-context (`KubeContext`: `kubectl config current-context` and `config
+  use-context`, through `CliKubectl::run` like every call) and holds the Deployed reads while tsh
+  runs (`kube::hold`; `DeploySource::fetch` waits while held): `src/app/AGENTS.md`, `l`.
   **The request timeout is not a limit on the call, so the process has one.**
   `--request-timeout=10s` bounds one HTTP request, and kubectl retries API discovery: against a
   proxy that stopped answering, each call took 40 s (three failed attempts 10 s apart, then the

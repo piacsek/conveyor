@@ -70,6 +70,7 @@ fn main() -> ExitCode {
             let log = log_path().map_or_else(Log::default, |path| Log::open(&path));
             let gh_log = log.clone();
             let kube_log = log.clone();
+            let context_log = log.clone();
             let argocd = CliArgocd::default().with_log(log.clone());
             tui(
                 (config, config_error),
@@ -77,7 +78,7 @@ fn main() -> ExitCode {
                 move || CliGh::default().with_log(gh_log.clone()),
                 move || CliKubectl::default().with_log(kube_log.clone()),
                 argocd,
-                SystemOpener::default(),
+                SystemOpener::default().with_kube(CliKubectl::default().with_log(context_log)),
                 false,
             )
         }

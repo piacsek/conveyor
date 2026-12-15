@@ -153,9 +153,13 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   `plans/phase-92-rollout-progress.md`.
 - **The kubeconfig names a context's Teleport cluster** (#203): `kubeconfig::teleport_clusters`
   maps each context whose user's `exec.command` is named `tsh` with args `kube credentials …
-  --kube-cluster=<name>` (or `--kube-cluster <name>`) to `<name>`, and an empty `context` to the
+  --kube-cluster=<name>` (or `--kube-cluster <name>`) to a `Teleport`: `<name>`, the exec's
+  `command` as written, its `--proxy` and `--teleport-cluster` when given (either form), its
+  `--insecure` and its `env` pairs (`TELEPORT_HOME` for a profile kept elsewhere), which `l`
+  passes on; an empty `context` maps to the
   `current-context`'s cluster, as kubectl does. Another exec, no exec, a missing context or user,
-  or output that is not JSON maps nothing. When it is read: `src/sources/AGENTS.md`, Deployed.
+  or output that is not JSON maps nothing. When it is read and when the hint shows:
+  `src/sources/AGENTS.md`, Deployed.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.

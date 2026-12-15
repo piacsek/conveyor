@@ -36,6 +36,8 @@ nix --extra-experimental-features 'nix-command flakes' profile install github:pi
 - `open`/`pbcopy` on macOS, `xdg-open`/`xclip` on Linux, to open links and copy URLs.
 - Optional: [`k9s`](https://k9scli.io), for `S` then `k` on a Deployed environment, which
   opens k9s on its pods.
+- Optional: [`tsh`](https://goteleport.com/docs/connect-your-client/tsh/), for `S` then `l` on a
+  Deployed environment on a Teleport context, which logs in to its cluster again.
 - Optional: the [`argocd`](https://argo-cd.readthedocs.io/en/stable/cli_installation/) CLI,
   logged in, for `S` then `u` on a Deployed environment that names its `argocd_app`, which syncs
   it when it is behind main.
