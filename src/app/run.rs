@@ -116,8 +116,8 @@ where
                 Action::Quit => return Ok(()),
                 Action::Open(url) => attempt(app, opener.open(&url)),
                 Action::Copy(text) => attempt(app, opener.copy(&text)),
-                Action::K9s(target) => {
-                    let handover = opener.k9s(&target);
+                Action::HandOver(handoff) => {
+                    let handover = opener.hand_over(&handoff);
                     attempt(app, handover.result);
                     if handover.left {
                         terminal.clear().map_err(io::Error::other)?;

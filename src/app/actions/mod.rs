@@ -8,7 +8,7 @@ use super::{Action, App, Mode, Stage};
 mod checkout;
 mod copy;
 mod failures;
-mod k9s;
+mod handoff;
 mod merge;
 mod refusal;
 mod rerun;
@@ -23,7 +23,7 @@ pub use copy::Missing;
 pub(super) use copy::copy_offer;
 pub use failures::Failure;
 use failures::{may_have_happened, timed_out};
-pub use k9s::K9sTarget;
+pub use handoff::{Handoff, K9sTarget, TshTarget};
 pub use merge::MergeTarget;
 pub use rerun::Rerun;
 pub(super) use rerun::rerun_offer;
@@ -43,7 +43,7 @@ pub enum Choice {
     Rerun(Rerun),
     Status(StatusTarget),
     Checkout(CheckoutTarget),
-    K9s(K9sTarget),
+    HandOver(Handoff),
     Sync(SyncTarget),
     Copy(Missing),
     Watch(WatchTarget),
@@ -220,7 +220,7 @@ impl App {
             }
             Choice::Status(target) => return self.send_status(target),
             Choice::Checkout(target) => return self.send_checkout(target),
-            Choice::K9s(target) => return Action::K9s(target),
+            Choice::HandOver(handoff) => return Action::HandOver(handoff),
             Choice::Copy(missing) => {
                 self.notice = Some(missing.notice());
                 return Action::Copy(missing.markdown(self.now));

@@ -22,8 +22,8 @@ mod run;
 mod stages;
 
 pub use actions::{
-    CheckoutTarget, Choice, Failure, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
-    StatusTarget, SyncTarget, UpdateTarget, Watch, WatchTarget, Write, WriteKind,
+    CheckoutTarget, Choice, Failure, Handoff, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
+    StatusTarget, SyncTarget, TshTarget, UpdateTarget, Watch, WatchTarget, Write, WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
@@ -88,7 +88,7 @@ pub enum Action {
     UpdateBranch(UpdateTarget),
     ChangeStatus(StatusTarget),
     Checkout(CheckoutTarget),
-    K9s(K9sTarget),
+    HandOver(Handoff),
     Sync(SyncTarget),
     Health(HealthKey),
     RereadHealth(HealthKey),

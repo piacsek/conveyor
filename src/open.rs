@@ -19,7 +19,7 @@ use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 
-use crate::app::K9sTarget;
+use crate::app::{Handoff, K9sTarget};
 use crate::events;
 use crate::events::{Crossterm, EventSource};
 use crate::sources::spawning;
@@ -28,7 +28,7 @@ use crate::ui::splash::Splash;
 pub trait Opener {
     fn open(&self, url: &str) -> io::Result<()>;
     fn copy(&self, text: &str) -> io::Result<()>;
-    fn k9s(&self, target: &K9sTarget) -> Handover;
+    fn hand_over(&self, handoff: &Handoff) -> Handover;
 }
 
 pub struct Handover {
@@ -106,7 +106,18 @@ fn not_found(name: &str, err: io::Error) -> io::Error {
     }
 }
 
-pub fn k9s_command(target: &K9sTarget) -> Command {
+pub fn handoff_command(handoff: &Handoff) -> Command {
+    match handoff {
+        Handoff::K9s(target) => k9s_command(target),
+        Handoff::TshLogin(target) => {
+            let mut command = Command::new("tsh");
+            command.args(["kube", "login", &target.cluster]);
+            command
+        }
+    }
+}
+
+fn k9s_command(target: &K9sTarget) -> Command {
     let mut command = Command::new("k9s");
     for (flag, value) in [
         ("--context", &target.context),
@@ -223,51 +234,53 @@ pub fn take_back(out: &mut impl Write, shell_cursor: Option<(u16, u16)>) -> io::
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum K9sExit {
+pub enum Exit {
     Quit,
     Exited(i32),
     Stopped,
 }
 
-impl K9sExit {
-    fn reason(&self) -> Option<String> {
+impl Exit {
+    fn reason(&self, handoff: &Handoff) -> Option<String> {
+        let program = handoff.program();
         match self {
             Self::Quit => None,
-            Self::Exited(code) => Some(format!("k9s exited with {code}")),
-            Self::Stopped => Some("k9s stopped by a signal".to_string()),
+            Self::Exited(code) => Some(format!("{program} exited with {code}")),
+            Self::Stopped => Some(format!("{program} stopped by a signal")),
         }
     }
 
-    pub fn result(&self) -> io::Result<()> {
-        match (self, self.reason()) {
-            (Self::Exited(_), Some(reason)) => Err(io::Error::other(format!(
+    pub fn result(&self, handoff: &Handoff) -> io::Result<()> {
+        match (self, self.reason(handoff), handoff) {
+            (Self::Exited(_), Some(reason), Handoff::K9s(_)) => Err(io::Error::other(format!(
                 "{reason} (see its log: k9s info)"
             ))),
-            (_, Some(reason)) => Err(io::Error::other(reason)),
-            (_, None) => Ok(()),
+            (_, Some(reason), _) => Err(io::Error::other(reason)),
+            (_, None, _) => Ok(()),
         }
     }
 }
 
-pub fn run_k9s(command: &mut Command) -> io::Result<K9sExit> {
+pub fn run_program(program: &str, command: &mut Command) -> io::Result<Exit> {
     let mut child = {
         let _alone = spawning();
-        command.spawn().map_err(|err| not_found("k9s", err))?
+        command.spawn().map_err(|err| not_found(program, err))?
     };
     Ok(match child.wait()?.code() {
-        Some(0) => K9sExit::Quit,
-        Some(code) => K9sExit::Exited(code),
-        None => K9sExit::Stopped,
+        Some(0) => Exit::Quit,
+        Some(code) => Exit::Exited(code),
+        None => Exit::Stopped,
     })
 }
 
-pub fn hold_after_k9s(
+pub fn hold_after(
     out: &mut impl Write,
     keys: &mut impl EventSource,
-    exit: &K9sExit,
+    handoff: &Handoff,
+    exit: &Exit,
 ) -> io::Result<()> {
-    let result = exit.result();
-    let (K9sExit::Exited(_), Some(reason), Err(failed)) = (exit, exit.reason(), &result) else {
+    let result = exit.result(handoff);
+    let (Exit::Exited(_), Some(reason), Err(failed)) = (exit, exit.reason(handoff), &result) else {
         return result;
     };
     wait_for_a_key(out, keys, &reason)
@@ -323,22 +336,24 @@ impl Opener for SystemOpener {
         check(&args[0], child.wait()?)
     }
 
-    fn k9s(&self, target: &K9sTarget) -> Handover {
+    fn hand_over(&self, handoff: &Handoff) -> Handover {
         let suspended = events::suspend();
         let ignored = ignore_interrupts();
-        let peeked = peek_at_the_shell(&mut io::stdout(), position);
+        let (peeked, splash) = make_way(handoff);
         let shell_cursor = peeked.as_ref().ok().copied().flatten();
-        let splash = make_way_for_k9s(&mut io::stdout(), shell_cursor, target, size);
         let left = disable_raw_mode();
         let (cooked, ran) = match &left {
-            Ok(()) => (terminal_mode(), run_k9s(&mut k9s_command(target))),
-            Err(_) => (Ok(None), Ok(K9sExit::Quit)),
+            Ok(()) => (
+                terminal_mode(),
+                run_program(handoff.program(), &mut handoff_command(handoff)),
+            ),
+            Err(_) => (Ok(None), Ok(Exit::Quit)),
         };
         let restored = cooked.and_then(|mode| mode.map_or(Ok(()), |mode| set_terminal_mode(&mode)));
         let raw = enable_raw_mode();
         let ran = ran.and_then(|exit| match raw {
-            Ok(()) => hold_after_k9s(&mut io::stdout(), &mut Crossterm, &exit),
-            Err(_) => exit.result(),
+            Ok(()) => hold_after(&mut io::stdout(), &mut Crossterm, handoff, &exit),
+            Err(_) => exit.result(handoff),
         });
         let screen = take_back(&mut io::stdout(), shell_cursor);
         drop(ignored);
@@ -353,6 +368,18 @@ impl Opener for SystemOpener {
                 .and(raw)
                 .and(screen),
         }
+    }
+}
+
+fn make_way(handoff: &Handoff) -> (io::Result<Option<(u16, u16)>>, io::Result<()>) {
+    match handoff {
+        Handoff::K9s(target) => {
+            let peeked = peek_at_the_shell(&mut io::stdout(), position);
+            let shell_cursor = peeked.as_ref().ok().copied().flatten();
+            let splash = make_way_for_k9s(&mut io::stdout(), shell_cursor, target, size);
+            (peeked, splash)
+        }
+        Handoff::TshLogin(_) => (Ok(None), execute!(io::stdout(), LeaveAlternateScreen)),
     }
 }
 
@@ -372,10 +399,13 @@ impl Opener for DemoOpener {
         self.system.copy(text)
     }
 
-    fn k9s(&self, _: &K9sTarget) -> Handover {
+    fn hand_over(&self, handoff: &Handoff) -> Handover {
         Handover {
             left: false,
-            result: Err(io::Error::other("demo: k9s is not run")),
+            result: Err(io::Error::other(format!(
+                "demo: {} is not run",
+                handoff.program()
+            ))),
         }
     }
 }

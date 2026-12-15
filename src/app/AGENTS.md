@@ -394,9 +394,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `S` stays refused on that pull request while it runs. The e2e test puts a `git` shim next to the
   `gh` one and logs `pr checkout …` argv with its working directory.
 - **`k` opens k9s on the environment's pods.** It acts on the letter (no confirm: opening k9s
-  writes nothing) and returns `Action::K9s(K9sTarget)` with the row's `context` and `namespace`,
+  writes nothing) and returns `Action::HandOver(Handoff::K9s(K9sTarget))` with the row's `context` and `namespace`,
   copied from `[[repo.deploy.env]]` by the fetch, so a row whose kubectl failed still offers it.
-  `run()` calls `Opener::k9s`, not a worker, because it owns the terminal. `SystemOpener::k9s`
+  `run()` calls `Opener::hand_over`, not a worker, because it owns the terminal. `SystemOpener::hand_over`
   stops the terminal events thread (`events::suspend`, joined, crossterm's pending events
   drained), ignores SIGINT and SIGQUIT until it is back in raw mode, leaves the alternate screen
   for a moment to read where the shell's cursor is now (`open::peek_at_the_shell`), draws the splash
@@ -407,7 +407,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   with `stty -g`, runs
   `k9s [--context C] [--namespace NS] --command pods` (an empty value leaves its flag to the
   kubeconfig) under `sources::spawning()` with stdin, stdout and stderr inherited, puts the saved
-  mode back, enters raw mode; when k9s exited non-zero, `open::hold_after_k9s` drops the keys
+  mode back, enters raw mode; when k9s exited non-zero, `open::hold_after` drops the keys
   already typed, writes `k9s exited with <code>: press any key to go back` after k9s's output, waits
   for one key press and clears that line, so the reason k9s wrote stays readable (redirecting k9s's
   stderr would hide the prompts of the credential helpers and plugins it starts; a signal exit is
@@ -418,7 +418,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   starts a fresh events thread, which sends `Input::Resumed` first. When the terminal was left (`Handover::left`),
   `run()` clears it and drops every key until `Resumed`, so no key typed for k9s reaches
   conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
-  `DemoOpener` refuses with `demo: k9s is not run` and never leaves the terminal. Why each step:
+  `DemoOpener` refuses with `demo: <program> is not run` and never leaves the terminal. Why each step:
   `plans/phase-78-k9s.md` and `plans/phase-87-k9s-splash.md`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
@@ -567,7 +567,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   applies it again as the last line before the spawn.
 - **The demo opens nothing.** Under `--demo`, `main` passes `run()` an `open::DemoOpener`:
   `open` fails with `demo: acme/* is made up, so nothing was opened` (the footer notice), `copy`
-  copies as usual, `k9s` fails with `demo: k9s is not run`. Writes fail in `Demo` itself, so they leave the usual failed-write mark.
+  copies as usual, `hand_over` fails with `demo: k9s is not run` (or `tsh`). Writes fail in `Demo` itself, so they leave the usual failed-write mark.
 - **Zoom.** `z` toggles `App::zoom`; `ui::draw` then renders only `app.focus` across the whole
   body and skips the column bar check, so the narrow layout is unaffected. Nothing else reads the flag.
   With the details open on a body where the four columns fit and both panes of a left-right

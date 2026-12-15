@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use crate::app::actions::{copy_offer, offer, sync_offer};
-use crate::app::{Choice, Column, K9sTarget, Listing, Menu, Row};
+use crate::app::{Choice, Column, Handoff, K9sTarget, Listing, Menu, Row};
 use crate::model::deployed::Deployment;
 use crate::sources::failure::Failure;
 
@@ -145,11 +145,11 @@ impl StageView for DeployedStage {
                 offer(
                     'k',
                     "open in k9s",
-                    Ok(Choice::K9s(K9sTarget {
+                    Ok(Choice::HandOver(Handoff::K9s(K9sTarget {
                         env: row.env.clone(),
                         context: row.context.clone(),
                         namespace: row.namespace.clone(),
-                    })),
+                    }))),
                 ),
                 sync_offer(row, context),
                 copy_offer(row, context),

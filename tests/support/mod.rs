@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use conveyor::app::{
-    App, CheckoutTarget, CompareAsk, HealthKey, Input, K9sTarget, MergeTarget, Request, Rows,
-    Stage, StatusTarget, SyncTarget, UpdateTarget, run,
+    App, CheckoutTarget, CompareAsk, Handoff, HealthKey, Input, K9sTarget, MergeTarget, Request,
+    Rows, Stage, StatusTarget, SyncTarget, UpdateTarget, run,
 };
 use conveyor::config::{Config, MergeMethod, UpdateMethod};
 use conveyor::model::builds::{Build, BuildStatus, Builds, PullRef};
@@ -27,7 +27,7 @@ pub const NOW: u64 = 1_800_000_000;
 pub struct FakeOpener {
     opened: RefCell<Vec<String>>,
     copied: RefCell<Vec<String>>,
-    k9s: RefCell<Vec<K9sTarget>>,
+    handoffs: RefCell<Vec<Handoff>>,
     stays: RefCell<bool>,
     failure: RefCell<Option<String>>,
 }
@@ -41,8 +41,19 @@ impl FakeOpener {
         self.copied.borrow().clone()
     }
 
+    pub fn handoffs(&self) -> Vec<Handoff> {
+        self.handoffs.borrow().clone()
+    }
+
     pub fn k9s_targets(&self) -> Vec<K9sTarget> {
-        self.k9s.borrow().clone()
+        self.handoffs
+            .borrow()
+            .iter()
+            .filter_map(|handoff| match handoff {
+                Handoff::K9s(target) => Some(target.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn keep_the_terminal(&self) {
@@ -74,8 +85,8 @@ impl Opener for FakeOpener {
         Ok(())
     }
 
-    fn k9s(&self, target: &K9sTarget) -> Handover {
-        self.k9s.borrow_mut().push(target.clone());
+    fn hand_over(&self, handoff: &Handoff) -> Handover {
+        self.handoffs.borrow_mut().push(handoff.clone());
         Handover {
             left: !*self.stays.borrow(),
             result: self.maybe_fail(),
