@@ -158,10 +158,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   reason after a `·` (`m  merge · #12 is a draft`), and its letter does nothing, so the popup
   explains itself instead of hiding actions. Any key that is not an offer closes it (`nothing
   changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i w`) avoid every
-  Normal-mode key, so a press from habit closes the popup instead of writing. There are two
-  exceptions, both because they write nothing: `c` (the changelog key in Normal mode) checks the
-  pull request out, undone with `git switch -` (in Deployed it copies the missing merges), and
-  `k` (move up in Normal mode) opens k9s.
+  Normal-mode key, so a press from habit closes the popup instead of writing. There are three
+  exceptions, all because they write nothing to GitHub: `c` (the changelog key in Normal mode) checks the
+  pull request out, undone with `git switch -` (in Deployed it copies the missing merges),
+  `k` (move up in Normal mode) opens k9s, and `l` (focus right) logs in to Teleport in Deployed.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
   footer notice while the focused column's last refresh failed (the rows it would judge by are
   older than they look; in My PRs, after a later page failed, only on the rows that result kept,
@@ -193,7 +193,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
     merge queue, `c` check out locally, `x` close PR, `v` approve, `w` watch / unwatch (below). Main builds: `f` only.
-    Deployed: `k`, `u` sync and `c` copy missing (below).
+    Deployed: `k`, `l` log in to Teleport, `u` sync and `c` copy missing (below).
   - Merge queue: `e` remove from the merge queue (`StatusChange::Dequeue`) and `i` move to the
     front (`StatusChange::Enqueue { jump: true }`: `enqueuePullRequest` with `jump: true` and the
     head as `expectedHeadOid`), both asking `y`: the pull request may be someone else's, and a
@@ -420,6 +420,18 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   conveyor. Footer: `k9s not found on PATH`, `k9s exited with <code> (see its log: k9s info)`, `k9s stopped by a signal`;
   `DemoOpener` refuses with `demo: <program> is not run` and never leaves the terminal. Why each step:
   `plans/phase-78-k9s.md` and `plans/phase-87-k9s-splash.md`.
+- **`l` logs in to Teleport again** (`plans/phase-103-tsh-login.md` holds the states). Offered on
+  every Deployed row (`login_offer`), it acts on the letter like `k` and returns
+  `Action::HandOver(Handoff::TshLogin(TshTarget))` with the row's `teleport_cluster` (every fetch
+  sets it on a row whose context is a tsh one, see `src/sources/AGENTS.md`); a row without one is
+  dim with `not a Teleport context`. `SystemOpener::hand_over` runs `tsh kube login <cluster>`
+  as it runs k9s, with one difference: tsh draws no screen of its own, so conveyor reads no
+  shell cursor and draws no splash, it leaves the alternate screen and tsh prompts and prints on
+  the shell screen; a nonzero exit is held the same way (`tsh exited with <code>: press any key
+  to go back`). The login switches kubectl's current-context, which the owner accepted. Once the
+  terminal was left, `run()` asks for a refresh of the shown Deployed tab
+  (`App::refresh_request`), so the rows read with the new session. Footer: `tsh not found on
+  PATH`, `tsh exited with <code>`, `tsh stopped by a signal`; the demo `demo: tsh is not run`.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

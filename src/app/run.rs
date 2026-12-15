@@ -7,7 +7,7 @@ use crate::model::prs::StatusChange;
 use crate::open::Opener;
 use crate::ui;
 
-use super::{Action, App, Input, Request, Stage};
+use super::{Action, App, Handoff, Input, Request, Stage};
 
 fn attempt(app: &mut App, result: io::Result<()>) {
     if let Err(err) = result {
@@ -122,6 +122,9 @@ where
                     if handover.left {
                         terminal.clear().map_err(io::Error::other)?;
                         resuming = true;
+                        if matches!(handoff, Handoff::TshLogin(_)) {
+                            request(app.refresh_request(Stage::Deployed));
+                        }
                     }
                 }
                 Action::Refresh(stage) => request(app.refresh_request(stage)),

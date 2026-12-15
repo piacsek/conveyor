@@ -23,6 +23,7 @@ pub use copy::Missing;
 pub(super) use copy::copy_offer;
 pub use failures::Failure;
 use failures::{may_have_happened, timed_out};
+pub(super) use handoff::login_offer;
 pub use handoff::{Handoff, K9sTarget, TshTarget};
 pub use merge::MergeTarget;
 pub use rerun::Rerun;

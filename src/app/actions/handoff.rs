@@ -25,3 +25,19 @@ impl Handoff {
         }
     }
 }
+
+pub(in crate::app) fn login_offer(row: &crate::model::deployed::Deployment) -> super::Offer {
+    super::offer(
+        'l',
+        "log in to Teleport",
+        row.teleport_cluster
+            .as_ref()
+            .map(|cluster| {
+                super::Choice::HandOver(Handoff::TshLogin(TshTarget {
+                    env: row.env.clone(),
+                    cluster: cluster.clone(),
+                }))
+            })
+            .ok_or_else(|| "not a Teleport context".to_string()),
+    )
+}
