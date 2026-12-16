@@ -107,7 +107,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 100 | [My PRs counts every pull request and loads more at the end of the list (#259)](plans/phase-100-prs-paging.md) | v0.55.0 |
 | 101 | [merge queue health shows the last 3 months instead of the calendar quarter (#264)](plans/phase-101-last-3-months.md) | v0.56.0 |
 | 102 | [zoom shows the details beside the column on a wide terminal](plans/phase-102-zoom-side-details.md) | v0.56.3 |
-| 103 | [`l` in a Deployed environment's popup logs in to Teleport again](plans/phase-103-tsh-login.md) | |
+| 103 | [`l` in a Deployed environment's popup logs in to Teleport again](plans/phase-103-tsh-login.md) | v0.57.0 |
+| 104 | [each column title starts with its own icon under Nerd Font icons (#272)](plans/phase-104-title-icons.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

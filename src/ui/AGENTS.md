@@ -65,7 +65,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   deploy or selection glyph. `nerd` draws GitHub's octicons U+F407, U+F4DB (git-merge-queue)
   and U+F4DD, the watch's eye U+F441, the merge queue health lightbulb U+F0EB and the footer's
   cube U+F01A8 (`md-cube_send`, which needs Nerd Fonts v3: v2 lacks the supplementary-plane
-  Material Design range), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  Material Design range), and the column titles' U+F47F (git-compare), U+F238 (train), U+F487
+  (package) and U+F0C2 (cloud), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
@@ -127,7 +128,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   or `argocd` (`Unanswered::program`), the time being when
   conveyor gave up, never worded as when the write was sent. The column title counts marks after the row count, before the
   `⚠`: `My PRs (5) !1`. The count covers every row of the column, rows hidden by the filter
-  included, like the `/total` half of the title. `column_title` feeds the column bar of the narrow layout too, so
+  included, like the `/total` half of the title. `bare_title`, the title without its icon, feeds the column bar of the narrow layout too, so
   a mark behind it still shows. With My PRs tabs, `!N` counts the marked rows of the active tab. No mark, no suffix. What marks and what clears: see
   `src/app/AGENTS.md`.
 - **My PRs counts what its search matches.** Its title reads `issueCount` (`PrsStage::total`),
@@ -138,6 +139,11 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   one source for the column border, the narrow layout's bar and the help header; with a repo or
   system known, `column_title` puts it after the custom name, or after the short fixed one
   (`Queue`, `Main`, `Deployed`) when none is set.
+  Under `nerd` icons, `column_title` puts the column's icon and a space before all of it for the
+  border, only when the bare title plus those 2 cells fits the column's inner width (else it
+  draws the bare title), since the icon would push the title's marks off the border; the column bar (`bare_title`) and the help header get none, since the bar has no
+  fitting and 8 more cells would cut its last title and its marks. `plain` adds nothing, since a
+  plain glyph's width was never checked in the five fonts above.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
   jobs, the sha, the pull request. A URL is 60 columns of noise nobody retypes, and both keys
   that need one (`b`, `p`) already hand it to the browser. `y`/`Y` copy them.

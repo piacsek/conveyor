@@ -5,6 +5,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 
 use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
+use crate::config::Icons;
 use crate::text::{cells, display_width, short_repo, take_width, truncate};
 use crate::ui::card::quiet;
 use crate::ui::help::{column_name, custom_title};
@@ -34,7 +35,26 @@ fn titled<T: Row>(base: &str, column: &Column<T>, marks: usize, counted: Option<
     }
 }
 
-pub(crate) fn column_title(app: &App, stage: Stage) -> String {
+fn column_title(app: &App, stage: Stage, inner: usize) -> String {
+    let title = bare_title(app, stage);
+    match app.config.ui.icons {
+        Icons::Nerd if display_width(&title) + 2 <= inner => {
+            format!("{} {title}", title_icon(stage))
+        }
+        _ => title,
+    }
+}
+
+fn title_icon(stage: Stage) -> char {
+    match stage {
+        Stage::Prs => '\u{f47f}',
+        Stage::Queue => '\u{f238}',
+        Stage::Builds => '\u{f487}',
+        Stage::Deployed => '\u{f0c2}',
+    }
+}
+
+pub(crate) fn bare_title(app: &App, stage: Stage) -> String {
     let marks = app.failure_count(stage);
     match stage {
         Stage::Prs => titled(
@@ -103,7 +123,7 @@ fn named(app: &App, stage: Stage, short: &str, suffix: Option<&str>) -> String {
     }
 }
 
-fn column_block(app: &App, stage: Stage, titled: bool) -> Block<'static> {
+fn column_block(app: &App, stage: Stage, titled: bool, width: u16) -> Block<'static> {
     let block = if stage == app.focus {
         Block::bordered().border_style(Style::default().fg(ACCENT))
     } else {
@@ -119,7 +139,10 @@ fn column_block(app: &App, stage: Stage, titled: bool) -> Block<'static> {
     } else {
         dim()
     };
-    block.title(Span::styled(column_title(app, stage), style))
+    block.title(Span::styled(
+        column_title(app, stage, usize::from(width.saturating_sub(2))),
+        style,
+    ))
 }
 
 pub(crate) fn draw_column(
@@ -129,7 +152,7 @@ pub(crate) fn draw_column(
     area: Rect,
     titled: bool,
 ) {
-    let block = column_block(app, stage, titled);
+    let block = column_block(app, stage, titled, area.width);
     let view = app.stage(stage);
     let (area, block) = match tab_bar(view, area.width) {
         Some(bar) => {
