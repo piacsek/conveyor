@@ -98,6 +98,31 @@ fn a_popup_too_short_for_the_chart_says_so() {
     assert!(screen.contains("too short for the chart"), "{screen}");
 }
 
+#[test]
+fn pods_past_the_legends_room_fold_into_a_count_and_the_chart_keeps_its_rows() {
+    let mut h = sized(160, 16);
+
+    h.run(chart_of(pods(30))).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("━ api-7c9d8b6f5-p17  +12 more"), "{screen}");
+    assert!(!screen.contains("api-7c9d8b6f5-p18"), "{screen}");
+    assert!(!screen.contains("too short for the chart"), "{screen}");
+}
+
+#[test]
+fn at_the_narrowest_width_the_count_takes_the_last_legend_line_alone() {
+    let mut h = sized(28, 16);
+
+    h.run(chart_of(pods(30))).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("━ api-7c9d8b6f5-p04"), "{screen}");
+    assert!(screen.contains("│ +25 more"), "{screen}");
+    assert!(!screen.contains("api-7c9d8b6f5-p05"), "{screen}");
+    assert!(!screen.contains("too short for the chart"), "{screen}");
+}
+
 fn sized(width: u16, height: u16) -> Harness {
     let config = Config {
         newrelic: Newrelic {
@@ -141,4 +166,10 @@ fn pod(name: &str, base: u32) -> PodMemory {
             })
             .collect(),
     }
+}
+
+fn pods(count: u32) -> Vec<PodMemory> {
+    (0..count)
+        .map(|index| pod(&format!("api-7c9d8b6f5-p{index:02}"), 2000 + index * 50))
+        .collect()
 }

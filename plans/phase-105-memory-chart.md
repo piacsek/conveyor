@@ -50,9 +50,11 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
    refused at load like `argocd_app`, since the query would match nothing.
 2. The query is the owner's, one call per read:
    `SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = '<cluster>'
-   AND namespaceName = '<namespace>' AND containerName = '<deployment>' FACET podName SINCE 1
-   hour ago TIMESERIES 1 minute`. Each value is escaped (`\` then `'`), not refused: Kubernetes
-   names cannot hold a quote, and the cluster is the user's own text.
+   AND namespaceName = '<namespace>' AND containerName = '<deployment>' FACET podName LIMIT MAX
+   SINCE 1 hour ago TIMESERIES 1 minute`. Each value is escaped (`\` then `'`), not refused:
+   Kubernetes names cannot hold a quote, and the cluster is the user's own text. An environment
+   without a `namespace` (kubectl then takes the context's) leaves the `namespaceName` clause
+   out, since `''` matches nothing. `LIMIT MAX` because NRQL keeps only the top 10 facets.
 3. `g  memory` is offered on every Deployed row; dim with `no [newrelic] account_id` first, else
    `no newrelic_cluster for <env>`. It acts on the letter: it writes nothing.
 4. The popup is `Mode::Memory(MemoryView)`, holding the target, the serial of its last ask and
@@ -65,6 +67,8 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
 6. The legend is drawn by conveyor under the chart, not ratatui's, which hides itself past a
    quarter of the chart: one entry per pod, packed on lines, each name cut from the left
    (`…x2k4q`) when wider than the popup, since pods of one deployment differ only at the end.
+   The legend takes at most the rows the chart's 5 leave; pods past them fold into a dim
+   `+N more` at the end of its last line, which drops pods from that line until the count fits.
 7. One `memory` worker; `newrelic` gets a 30 s deadline (`did not answer within 30s`). A failed
    call shows its first `FATA[`/`level=fatal` line without the logrus prefix, else its last
    line, else `newrelic exited with <code>`.
@@ -103,6 +107,12 @@ chart needs room for the y labels (`100%`), the x labels and one column of brail
 the popup reads `too narrow for the chart`. A long pod name is cut from the left with `…` to
 the popup's inner width; the title (`memory · <env>`) is cut as the health title is. A CJK
 environment name only changes the title.
+
+| Popup inner width | Legend line | Chart |
+| --- | --- | --- |
+| 76 (a body 80 wide or more) | three `━ api-7c9d8b6f5-x2k4q` entries, then `+N more` on the last | drawn |
+| 24 (a body 28 wide, the narrowest) | one entry, the last line `+N more` alone | drawn, 5 rows |
+| under 24 | none | `too narrow for the chart` |
 
 ## Outcome
 

@@ -15,10 +15,14 @@ pub struct Sample {
 }
 
 pub fn nrql(cluster: &str, namespace: &str, deployment: &str) -> String {
+    let namespace = if namespace.is_empty() {
+        String::new()
+    } else {
+        format!(" AND namespaceName = '{}'", quoted(namespace))
+    };
     format!(
-        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = '{}' AND namespaceName = '{}' AND containerName = '{}' FACET podName SINCE 1 hour ago TIMESERIES 1 minute",
+        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = '{}'{namespace} AND containerName = '{}' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute",
         quoted(cluster),
-        quoted(namespace),
         quoted(deployment)
     )
 }

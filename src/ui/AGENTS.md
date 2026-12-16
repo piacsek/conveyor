@@ -235,7 +235,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   (labels `0%`, half, top), the x axis from the first to the last sample with three `HH:MM`
   labels; then conveyor's own legend (`━ <pod>`, packed on lines, a name wider than the popup cut
   from the left with `…`, since pods of one deployment differ at the end; ratatui's legend hides
-  itself past a quarter of the chart) and the dim `read at HH:MM:SS`. Under 24 cells:
+  itself past a quarter of the chart; it takes at most the rows the chart's 5 leave, and the pods
+  past them fold into a dim `+N more` that ends its last line) and the dim `read at HH:MM:SS`. Under 24 cells:
   `too narrow for the chart`; under 5 chart rows: `too short for the chart`.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while

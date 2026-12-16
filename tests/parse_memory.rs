@@ -48,7 +48,15 @@ fn an_answer_that_is_not_a_list_says_so() {
 fn the_query_names_the_cluster_namespace_and_container() {
     assert_eq!(
         nrql("acme-prod", "web", "api"),
-        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND namespaceName = 'web' AND containerName = 'api' FACET podName SINCE 1 hour ago TIMESERIES 1 minute"
+        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND namespaceName = 'web' AND containerName = 'api' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute"
+    );
+}
+
+#[test]
+fn without_a_namespace_the_query_leaves_the_namespace_out() {
+    assert_eq!(
+        nrql("acme-prod", "", "api"),
+        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND containerName = 'api' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute"
     );
 }
 

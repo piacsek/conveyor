@@ -30,7 +30,7 @@ fn a_read_runs_one_nrql_query_on_the_account_and_logs_it() {
     let argv = fs::read_to_string(&args).unwrap();
     assert_eq!(
         argv,
-        "nrql\nquery\n--accountId\n1234567\n--query\nSELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND namespaceName = 'web' AND containerName = 'api' FACET podName SINCE 1 hour ago TIMESERIES 1 minute\n"
+        "nrql\nquery\n--accountId\n1234567\n--query\nSELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND namespaceName = 'web' AND containerName = 'api' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute\n"
     );
     let text = fs::read_to_string(&file).unwrap();
     assert!(

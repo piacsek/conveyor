@@ -67,7 +67,8 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
 
 fn draw_read(frame: &mut Frame, body: Rect, read: &MemoryRead, utc_offset_secs: i32) {
     let width = usize::from(body.width);
-    let legend = legend(&read.pods, width);
+    let lines_left = usize::from(body.height).saturating_sub(1 + MIN_PLOT_ROWS);
+    let legend = legend(&read.pods, width, lines_left.max(1));
     let scope = Line::styled(
         truncate(
             &format!("read at {}", clock(read.at, utc_offset_secs)),
@@ -170,31 +171,84 @@ fn colour(index: usize) -> Color {
     COLOURS[index % COLOURS.len()]
 }
 
-fn legend(pods: &[PodMemory], width: usize) -> Vec<Line<'static>> {
+fn legend(pods: &[PodMemory], width: usize, most: usize) -> Vec<Line<'static>> {
     let room = width.saturating_sub(display_width(MARK));
-    let mut lines: Vec<Line<'static>> = Vec::new();
-    let mut line: Vec<Span<'static>> = Vec::new();
-    let mut used = 0;
-    for (index, pod) in pods.iter().enumerate() {
-        let name = tail(&pod.pod, room);
-        let entry = display_width(MARK) + display_width(&name);
-        let gap = if line.is_empty() { 0 } else { GAP.len() };
-        if !line.is_empty() && used + gap + entry > width {
-            lines.push(Line::from(std::mem::take(&mut line)));
-            used = 0;
+    let entries: Vec<(usize, String)> = pods
+        .iter()
+        .enumerate()
+        .map(|(index, pod)| (index, tail(&pod.pod, room)))
+        .collect();
+    let mut rows = packed(&entries, width);
+    let mut more = None;
+    if rows.len() > most {
+        rows.truncate(most);
+        let shown = |rows: &[Vec<usize>]| rows.iter().map(Vec::len).sum::<usize>();
+        let mut hidden = entries.len() - shown(&rows);
+        loop {
+            let last = rows.last_mut().expect("at least one legend line");
+            let used = used(&entries, last);
+            let count = format!("+{hidden} more");
+            let gap = if last.is_empty() { 0 } else { GAP.len() };
+            if last.is_empty() || used + gap + display_width(&count) <= width {
+                more = Some(count);
+                break;
+            }
+            last.pop();
+            hidden += 1;
         }
-        if !line.is_empty() {
-            line.push(Span::raw(GAP));
-            used += GAP.len();
+    }
+    let count = rows.len();
+    rows.into_iter()
+        .enumerate()
+        .map(|(row, indexes)| {
+            let mut spans: Vec<Span<'static>> = Vec::new();
+            for &entry in &indexes {
+                if !spans.is_empty() {
+                    spans.push(Span::raw(GAP));
+                }
+                let (index, name) = &entries[entry];
+                spans.push(Span::styled(MARK, Style::default().fg(colour(*index))));
+                spans.push(Span::raw(name.clone()));
+            }
+            if row + 1 == count
+                && let Some(more) = &more
+            {
+                if !spans.is_empty() {
+                    spans.push(Span::raw(GAP));
+                }
+                spans.push(Span::styled(more.clone(), dim()));
+            }
+            Line::from(spans)
+        })
+        .collect()
+}
+
+fn packed(entries: &[(usize, String)], width: usize) -> Vec<Vec<usize>> {
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    let mut row: Vec<usize> = Vec::new();
+    for entry in 0..entries.len() {
+        let gap = if row.is_empty() { 0 } else { GAP.len() };
+        if !row.is_empty() && used(entries, &row) + gap + entry_width(&entries[entry].1) > width {
+            rows.push(std::mem::take(&mut row));
         }
-        line.push(Span::styled(MARK, Style::default().fg(colour(index))));
-        line.push(Span::raw(name));
-        used += entry;
+        row.push(entry);
     }
-    if !line.is_empty() {
-        lines.push(Line::from(line));
+    if !row.is_empty() {
+        rows.push(row);
     }
-    lines
+    rows
+}
+
+fn used(entries: &[(usize, String)], row: &[usize]) -> usize {
+    let names: usize = row
+        .iter()
+        .map(|&entry| entry_width(&entries[entry].1))
+        .sum();
+    names + GAP.len() * row.len().saturating_sub(1)
+}
+
+fn entry_width(name: &str) -> usize {
+    display_width(MARK) + display_width(name)
 }
 
 fn tail(name: &str, width: usize) -> String {
