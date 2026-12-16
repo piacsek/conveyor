@@ -12,7 +12,22 @@ mod values;
 pub struct Config {
     pub prs: Prs,
     pub ui: Ui,
+    #[serde(skip_serializing_if = "Newrelic::is_unset")]
+    pub newrelic: Newrelic,
     pub repo: Vec<Repo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Newrelic {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<u64>,
+}
+
+impl Newrelic {
+    fn is_unset(&self) -> bool {
+        *self == Newrelic::default()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -377,6 +392,8 @@ pub struct DeployEnv {
     pub deployment: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub argocd_app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newrelic_cluster: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

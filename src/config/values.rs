@@ -148,10 +148,23 @@ fn check_env(env: &DeployEnv, repo: &str) -> Result<(), String> {
             env.name
         ));
     }
+    let entry = format!("[[repo.deploy.env]] {:?} of {repo}", env.name);
+    if let Some(cluster) = env.newrelic_cluster.as_deref() {
+        let trimmed = cluster.trim();
+        if trimmed.is_empty() {
+            return Err(format!(
+                "{entry} has a blank newrelic_cluster; remove it or name the cluster New Relic knows"
+            ));
+        }
+        if trimmed != cluster {
+            return Err(format!(
+                "{entry} has spaces around its newrelic_cluster; write it as \"{trimmed}\""
+            ));
+        }
+    }
     let Some(app) = env.argocd_app.as_deref() else {
         return Ok(());
     };
-    let entry = format!("[[repo.deploy.env]] {:?} of {repo}", env.name);
     let trimmed = app.trim();
     if trimmed.is_empty() {
         return Err(format!(
