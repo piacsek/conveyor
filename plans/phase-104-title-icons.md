@@ -41,4 +41,21 @@ own; under the default `plain` icons nothing changes.
 
 ## Outcome
 
+- Under `nerd` icons each column border title starts with its own icon: U+F47F for My PRs,
+  U+F238 for Merge queue, U+F487 for Main builds and U+F0C2 for Deployed, before a custom title,
+  the repository or system, the count, ` !N` and ` ⚠`. Under `plain` nothing changes.
+- Round 1: the narrow layout's column bar keeps the bare titles (`bare_title`), like the help
+  header, since it has no fitting; the README's Dependencies, config comment and FAQ name the
+  new icons.
+- Round 2: the border draws the icon only when the bare title plus its 2 cells fits the column's
+  inner width, so the icon never pushes the marks off the border; a title too long without it
+  is cut as before.
+- Tests in `tests/titles.rs`: the four icons with a count and a warning, a custom title, the
+  bare column bar, a title that fits only bare, and a CJK title too wide for its column.
+- `docs/details.png` and `docs/demo.gif` show the icons; `docs/plain.png` did not change.
+
 ## Hurdles
+
+- `review-loop` round 1 found the narrow column bar overflowing and the README missing the new glyphs → code
+- `review-loop` round 2 found a title that only fitted bare losing its marks, the second width hole in the same mechanism, so the icon now shows only when the whole title fits → code
+- `tooling` the CJK test first ran at a width that draws the column bar instead of the columns → none
