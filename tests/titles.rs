@@ -115,7 +115,7 @@ fn with_nerd_icons_the_column_bar_of_a_narrow_terminal_keeps_the_bare_titles() {
 }
 
 #[test]
-fn with_nerd_icons_a_wide_custom_title_on_a_narrow_column_keeps_its_icon_and_corner() {
+fn with_nerd_icons_a_custom_title_too_wide_for_its_column_draws_no_icon_and_keeps_its_corner() {
     let mut config = nerd(Config::default());
     config.ui.titles.prs = Some("自分が作成したプルリクエストすべての一覧".to_string());
     let mut h = Harness::with_config(144, 12, config);
@@ -123,8 +123,29 @@ fn with_nerd_icons_a_wide_custom_title_on_a_narrow_column_keeps_its_icon_and_cor
     h.run(vec![prs(vec![pr(12, "Retry webhooks")])]).unwrap();
 
     let top = h.screen().lines().next().unwrap_or_default().to_string();
-    assert!(top.starts_with("┌\u{f47f} 自 分 が 作 成 し た"), "{top}");
+    assert!(top.starts_with("┌自 分 が 作 成 し た"), "{top}");
+    assert!(!top.contains("\u{f47f}"), "{top}");
     assert!(top.contains("┐┌"), "{top}");
+}
+
+#[test]
+fn with_nerd_icons_a_title_that_only_fits_bare_keeps_its_warning_and_drops_its_icon() {
+    let mut config = nerd(Config::default());
+    config.ui.titles.deployed = Some("Environments of the team".to_string());
+    let mut h = Harness::with_config(144, 12, config);
+
+    h.run(vec![
+        deployed(vec![deployment("staging", 1, None)]),
+        failed(Stage::Deployed, "HTTP 502"),
+    ])
+    .unwrap();
+
+    let top = h.screen().lines().next().unwrap_or_default().to_string();
+    assert!(
+        top.contains("┌Environments of the team api (1) ⚠┐"),
+        "{top}"
+    );
+    assert!(!top.contains("\u{f0c2}"), "{top}");
 }
 
 fn titled() -> Config {

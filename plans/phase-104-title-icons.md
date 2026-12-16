@@ -23,7 +23,11 @@ own; under the default `plain` icons nothing changes.
 2. The column bar of the narrow layout keeps the bare titles (`bare_title`), like the help
    header: it is a plain line with no fitting, so the 8 cells of four icons would cut the last
    title, its count, its `!N` and the focus marker sooner (review round 1).
-3. `plain` adds nothing: a plain fallback would first need its width checked in the five fonts
+3. The border gets the icon only when the bare title plus its 2 cells fits whole in the column's
+   inner width (`display_width`); otherwise it draws the bare title as `plain` does, so the icon
+   never pushes the count, ` !N` or ` ⚠` off the border (review round 2). A title already too long
+   without the icon is cut as before.
+4. `plain` adds nothing: a plain fallback would first need its width checked in the five fonts
    `src/ui/AGENTS.md` lists.
 
 ## Widths (`nerd`, default `min_column_width = 36`)
@@ -31,7 +35,8 @@ own; under the default `plain` icons nothing changes.
 | Body width | Layout | Title | What shows |
 | --- | --- | --- | --- |
 | 160 | four columns, 40 each | `My PRs (1) ⚠` | `┌<icon> My PRs (1) ⚠─`, whole |
-| 144 | four columns, 36 each | a 20-character CJK custom title (40 cells) | the icon, then the title cut by the block at its inner width; the `┐` corner stays |
+| 144 | four columns, 36 each | `Environments of the team api (1) ⚠` (34 cells, the inner width) | the bare title, whole, `⚠` included; no icon, which would need 36 |
+| 144 | four columns, 36 each | a 20-character CJK custom title (40 cells) | no icon (too wide anyway), the title cut by the block at its inner width; the `┐` corner stays |
 | 143 and under | the column bar | `Mine (1)`, `Line`, ... | `Mine (1) │ Line │ ...`, no icons, cut by the bar's width as before |
 
 ## Outcome

@@ -140,7 +140,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   system known, `column_title` puts it after the custom name, or after the short fixed one
   (`Queue`, `Main`, `Deployed`) when none is set.
   Under `nerd` icons, `column_title` puts the column's icon and a space before all of it for the
-  border; the column bar (`bare_title`) and the help header get none, since the bar has no
+  border, only when the bare title plus those 2 cells fits the column's inner width (else it
+  draws the bare title), since the icon would push the title's marks off the border; the column bar (`bare_title`) and the help header get none, since the bar has no
   fitting and 8 more cells would cut its last title and its marks. `plain` adds nothing, since a
   plain glyph's width was never checked in the five fonts above.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
