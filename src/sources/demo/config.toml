@@ -1,3 +1,6 @@
+[newrelic]
+account_id = 1000001
+
 [[prs.tab]]
 name = "mine"
 query = "is:pr is:open author:@me"
@@ -23,6 +26,7 @@ name = "staging"
 context = "ctx-staging"
 namespace = "api"
 deployment = "api"
+newrelic_cluster = "acme-staging"
 argocd_app = "acme-staging"
 
 [[repo.deploy.env]]
@@ -30,12 +34,14 @@ name = "prod"
 context = "ctx-prod"
 namespace = "api"
 deployment = "api"
+newrelic_cluster = "acme-prod"
 
 [[repo.deploy.env]]
 name = "uat"
 context = "teleport.acme.example-uat"
 namespace = "api"
 deployment = "api"
+newrelic_cluster = "acme-uat"
 
 [[repo.deploy]]
 system = "worker"
@@ -45,12 +51,14 @@ name = "staging"
 context = "ctx-staging"
 namespace = "worker"
 deployment = "worker"
+newrelic_cluster = "acme-staging"
 
 [[repo.deploy.env]]
 name = "prod"
 context = "ctx-prod"
 namespace = "worker"
 deployment = "worker"
+newrelic_cluster = "acme-prod"
 
 [[repo]]
 name = "acme/infra"

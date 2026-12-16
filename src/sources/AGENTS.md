@@ -353,6 +353,10 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `pods.json` (`api` in four environments, `worker` in staging and prod, the second Deployed
   tab); any other environment (`uat`) times out like a hung kubectl, and `kubeconfig.json` gives
   its context a `tsh` exec, so the demo shows the login hint below a timed-out row.
+- **`newrelic` answers an invented hour** (`demo/memory.rs`): three pods of the queried container,
+  one sample a minute up to the demo's clock, one of them climbing, so the chart and
+  `docs/memory.png` show three lines. `demo/config.toml` sets its own `[newrelic] account_id` and
+  a `newrelic_cluster` on every environment but `dev`, so `dev` shows the dim offer.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
@@ -367,15 +371,15 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
 - **`CONVEYOR_DEMO_NOW` (RFC 3339) stops the demo's clock** at that time: `events::now`, which
   the fetchers, the ticks and `Demo` read, returns it for the whole run, so the screenshots never
   drift; a value that is not a time exits 1. Outside `--demo` it is never read.
-- **`demo::config` keeps the user's config and replaces `[prs]` and `[[repo]]`** with
+- **`demo::config` keeps the user's config and replaces `[prs]`, `[[repo]]` and `[newrelic]`** with
   `demo/config.toml`; `[ui]`, `[keys]` and `[prs] limit` still apply, the last so a small page
   walks the demo's pages (the demo tabs set none). The demo runs with `Log::default()`: no
   log file is opened, rotated or written.
 
 ## Behaviour that is easy to break
 
-- **Every `gh`, `kubectl` and `argocd` call is logged, nothing else from them.** `CliGh::exec`,
-  `CliKubectl::run` and `CliArgocd::sync` time the spawn and hand the raw `Output` to `Log::call`: argv (a
+- **Every `gh`, `kubectl`, `argocd` and `newrelic` call is logged, nothing else from them.** `CliGh::exec`,
+  `CliKubectl::run`, `CliArgocd::sync` and `CliNewrelic::nrql` time the spawn and hand the raw `Output` to `Log::call`: argv (a
   `query=` argument becomes `query=<N chars>`), milliseconds, then `ok`, `exit N: <stderr lines
   joined by |>`, `timed out[: <stderr lines>]` (`gh`, `git`, kubectl or `argocd` killed at its deadline) or `did not start: <err>`. Stdout is never written: it is megabytes of JSON and
   the job logs. A new runner of an external program takes a `Log` the same way. The file is
@@ -387,8 +391,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `CONVEYOR_LOG` counts as unset, a relative `XDG_STATE_HOME` is ignored (the XDG spec says so) and
   a non-absolute `HOME` gives up. A relative `CONVEYOR_LOG` is an explicit choice and is used as
   given.
-- **Every `gh`, `kubectl` and `argocd` is spawned under one lock.** `sources::spawning()` is held across
-  the `spawn()` call and nothing else, in `runner::run`, which `CliGh`, `CliKubectl` and `CliArgocd` call. On macOS
+- **Every `gh`, `kubectl`, `argocd` and `newrelic` is spawned under one lock.** `sources::spawning()` is held across
+  the `spawn()` call and nothing else, in `runner::run`, which `CliGh`, `CliKubectl`, `CliArgocd` and `CliNewrelic` call. On macOS
   Rust creates a child's pipes with `pipe()` and marks them close-on-exec afterwards, so a
   thread that spawns at that instant hands its child the other child's pipe ends (Linux has
   `pipe2(O_CLOEXEC)` and is immune, so CI cannot see it). The pipe then stays open for as long
@@ -407,7 +411,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
 
   | Kind | Recognised by |
   | --- | --- |
-  | `ProgramMissing` | spawning `gh`, `git`, `kubectl` or `argocd` fails with `NotFound` (`From<io::Error>`) |
+  | `ProgramMissing` | spawning `gh`, `git`, `kubectl`, `argocd` or `newrelic` fails with `NotFound` (`From<io::Error>`) |
   | `RateLimited` | `gh` failed and its stderr holds `rate limit`, in any case |
   | `NotSignedIn` | `gh` failed and its stderr holds `gh auth login` or `HTTP 401`; `argocd` failed with its not-logged-in forms (below) |
   | `Offline` | `gh` failed and its stderr holds `error connecting to` or `dial tcp`; `argocd` failed with its network forms (below) |
@@ -471,4 +475,13 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   CLI`. The deadline is `Failure::unanswered_by` (`Unanswered::program` is `argocd`), worded
   `can't reach ArgoCD: connect to the VPN and retry; the sync may have started`. The patterns are the issue's; no real
   `argocd` was run. Tests use an `argocd` shim (`tests/argocd.rs`, `tests/e2e/argocd.rs`).
+- **`newrelic` reads the memory chart** (`newrelic.rs`, `CliNewrelic`, phase 105). `S` then `g`
+  runs `newrelic nrql query --accountId <[newrelic] account_id> --query <NRQL>` through
+  `runner::run` with a null stdin and `newrelic::DEADLINE` (30 s, `newrelic did not answer within
+  30s`), logged as `newrelic`; the NRQL is `model::memory::nrql` (in `src/model/AGENTS.md`). Not
+  found on PATH reads `newrelic not found on PATH`; a failure shows the first `FATA[` or
+  `level=fatal` line of stderr without its logrus prefix, else its last line, else `newrelic
+  exited with <code>`. No real query was run: the shape is from the CLI's help, the owner's
+  script and New Relic's NerdGraph examples (`plans/phase-105-memory-chart.md`). Tests use a
+  `newrelic` shim (`tests/newrelic.rs`).
 - What each `S` action makes `CliGh` run (`merge`, `update_branch`, `change_status`, `checkout` and its remotes guard, `rerun_failed`, `log_failed`): see `src/app/AGENTS.md`.

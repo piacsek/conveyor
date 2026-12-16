@@ -97,6 +97,14 @@ impl Task for CompareAsk {
     }
 }
 
+impl Task for crate::app::MemoryAsk {
+    const WORKER: &'static str = "memory";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::Memory(self, Err(failure))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrStateAsk {
     pub repo: String,

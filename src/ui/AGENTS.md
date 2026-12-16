@@ -227,6 +227,16 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   written to `App::health_plot`. No step fits: `too narrow for the chart`; no row
   for a bar: `too short for the chart`; the tree still drawn either way. The hint line at the bottom is dim, its `t rate` reading `t count` in rate mode; while `R` asks, its question takes the hint's place,
   not dimmed, wrapped to two lines.
+- **The memory popup** (`memory.rs`) is centred over the body, at most 80 × 24, titled
+  `memory · <env>`, with the dim `r re-read · Esc close` at the bottom. Before the first answer:
+  `reading memory from New Relic…`; a failure: its message in red, wrapped; no sample: `no
+  samples in the last hour`. An answer draws ratatui's `Chart`, one braille line per pod in the
+  ANSI colours of `COLOURS` (cycled), the y axis from 0 to the highest sample rounded up to 10 %
+  (labels `0%`, half, top), the x axis from the first to the last sample with three `HH:MM`
+  labels; then conveyor's own legend (`━ <pod>`, packed on lines, a name wider than the popup cut
+  from the left with `…`, since pods of one deployment differ at the end; ratatui's legend hides
+  itself past a quarter of the chart) and the dim `read at HH:MM:SS`. Under 24 cells:
+  `too narrow for the chart`; under 5 chart rows: `too short for the chart`.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.
@@ -299,6 +309,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - `scripts/svg-cells.py` moves freeze's background cells onto the font's advance: freeze places
   them on a grid of `font size / 1.68` while Chrome draws FiraCode at 0.615 em a cell, so a
   reversed tab drifted up to four cells left of its text by the right edge.
+- `svg-cells.py` also gives each run of braille a `textLength` of its cells
+  (`lengthAdjust="spacingAndGlyphs"`): FiraCode has no braille, and the fallback's advance
+  pushed the rest of every chart row, and the border, to the right (`docs/memory.png`).
 - The cell after a CJK character shows a gap, which keeps CJK out of the demo fixture: freeze
   puts `dx` = two of its cells minus 1 em before each wide character, and the CJK fallback font
   draws 1 em where two FiraCode cells are 1.23 em. Giving each wide character's `tspan` a

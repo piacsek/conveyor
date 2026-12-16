@@ -5,5 +5,6 @@ pub mod history;
 pub mod jobs;
 pub mod kubeconfig;
 pub mod log;
+pub mod memory;
 pub mod prs;
 pub mod queue;

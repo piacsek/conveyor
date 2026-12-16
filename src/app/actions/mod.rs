@@ -9,6 +9,7 @@ mod checkout;
 mod copy;
 mod failures;
 mod handoff;
+mod memory;
 mod merge;
 mod refusal;
 mod rerun;
@@ -25,6 +26,8 @@ pub use failures::Failure;
 use failures::{may_have_happened, timed_out};
 pub(super) use handoff::login_offer;
 pub use handoff::{Handoff, K9sTarget, TshTarget};
+pub use memory::MemoryTarget;
+pub(super) use memory::memory_offer;
 pub use merge::MergeTarget;
 pub use rerun::Rerun;
 pub(super) use rerun::rerun_offer;
@@ -49,6 +52,7 @@ pub enum Choice {
     Copy(Missing),
     Watch(WatchTarget),
     Unwatch(WatchTarget),
+    Memory(MemoryTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +232,7 @@ impl App {
             }
             Choice::Sync(target) => self.mode = Mode::Confirm(Pending::Sync(target)),
             Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
+            Choice::Memory(target) => return self.open_memory(target),
             Choice::Unwatch(_) => {}
         }
         Action::Continue

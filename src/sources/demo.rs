@@ -11,8 +11,10 @@ use crate::sources::fetch::{HISTORY_QUERY, PRS_QUERY, QUEUE_QUERY};
 use crate::sources::github::{Github, Variable};
 use crate::sources::health::HEALTH_QUERY;
 use crate::sources::kube::Kube;
+use crate::sources::newrelic::Newrelic;
 
 pub mod health;
+mod memory;
 
 const PRS: &str = include_str!("demo/prs.json");
 const REVIEW: &str = include_str!("demo/review.json");
@@ -45,6 +47,7 @@ pub fn config(config: Config) -> Config {
             ..demo.prs
         },
         repo: demo.repo,
+        newrelic: demo.newrelic,
         ..config
     }
 }
@@ -285,6 +288,12 @@ impl Github for Demo {
 impl Argocd for Demo {
     fn sync(&self, _app: &str) -> Result<(), Failure> {
         Err(nothing_changed())
+    }
+}
+
+impl Newrelic for Demo {
+    fn nrql(&self, _account_id: u64, query: &str) -> Result<String, Failure> {
+        Ok(memory::answer(crate::events::now(), query))
     }
 }
 

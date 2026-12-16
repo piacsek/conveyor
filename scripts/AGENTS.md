@@ -35,7 +35,7 @@ scripts/sweep-issue.sh        the `issue` job of `.github/workflows/sweep.yml`: 
 scripts/screenshots.sh        `[--only <name>]... [out-dir]`: renders docs/details.png and one `shoot` per extra view from `conveyor --demo`, or only the named ones; how: src/ui/AGENTS.md
 scripts/test-speed.py         `<junit.xml>...`: the `test-speed` job of `.github/workflows/ci.yml`; prints an SVG of the 15 slowest tests and the count and sum of all
 scripts/truecolor.py          converts the ANSI colours of a capture for scripts/screenshots.sh, reverse and strike kept
-scripts/svg-cells.py          `<svg> <advance in em>`: moves freeze's background cells onto the font's advance for scripts/screenshots.sh
+scripts/svg-cells.py          `<svg> <advance in em>`: moves freeze's background cells onto the font's advance, and fits braille runs to it, for scripts/screenshots.sh
 scripts/demo.sh               records docs/demo.gif from scripts/demo.tape
 ```
 

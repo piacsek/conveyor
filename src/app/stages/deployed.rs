@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use crate::app::actions::{copy_offer, login_offer, offer, sync_offer};
+use crate::app::actions::{copy_offer, login_offer, memory_offer, offer, sync_offer};
 use crate::app::{Choice, Column, Handoff, K9sTarget, Listing, Menu, Row};
 use crate::model::deployed::Deployment;
 use crate::sources::failure::Failure;
@@ -154,6 +154,7 @@ impl StageView for DeployedStage {
                 login_offer(row),
                 sync_offer(row, context),
                 copy_offer(row, context),
+                memory_offer(row, context),
             ],
         })
     }

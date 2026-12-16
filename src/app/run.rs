@@ -42,6 +42,9 @@ where
                 app.now = now;
                 app.resume_compares();
                 app.ask_for_hidden_watches();
+                if let Some(ask) = app.memory_due() {
+                    request(Request::Memory(ask));
+                }
                 if app.follow_up_due() {
                     request(app.refresh_request(Stage::Prs));
                 }
@@ -100,6 +103,7 @@ where
                     request(Request::Health(key));
                 }
             }
+            Input::Memory(ask, result) => app.receive_memory(ask, result),
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
                     if stage != Stage::Prs || tab == app.stage(stage).active_tab() {
@@ -153,6 +157,7 @@ where
                 Action::Sync(target) => request(Request::Sync(target)),
                 Action::Health(key) => request(Request::Health(key)),
                 Action::RereadHealth(key) => request(Request::RereadHealth(key)),
+                Action::Memory(ask) => request(Request::Memory(ask)),
                 Action::Continue => {}
             },
         }

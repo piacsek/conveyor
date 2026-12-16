@@ -344,3 +344,34 @@ impl conveyor::sources::kube::Kube for PanickingKube {
         Err("no kubeconfig".to_string().into())
     }
 }
+
+#[test]
+fn a_fetched_row_carries_its_deployment_and_newrelic_cluster_even_when_kubectl_fails() {
+    use conveyor::config::{Deploy, DeployEnv};
+    use conveyor::sources::fetch::DeploySource;
+    let gh = FakeGithub::with_response(Ok(serde_json::Value::Null));
+    let kube = FakeKube::with(vec![(
+        "prod".to_string(),
+        Err(io::Error::other("ERROR: Active profile expired.")),
+    )]);
+    let deploy = Deploy {
+        system: "api".to_string(),
+        env: vec![DeployEnv {
+            name: "prod".to_string(),
+            namespace: "web".to_string(),
+            deployment: "api".to_string(),
+            newrelic_cluster: Some("acme-prod".to_string()),
+            ..DeployEnv::default()
+        }],
+        ..Deploy::default()
+    };
+    let mut source = DeploySource::new("acme/webapp".to_string(), deploy);
+
+    let deployed = source.fetch(&gh, &kube, std::time::SystemTime::UNIX_EPOCH);
+
+    assert_eq!(deployed.rows[0].deployment, "api");
+    assert_eq!(
+        deployed.rows[0].newrelic_cluster.as_deref(),
+        Some("acme-prod")
+    );
+}

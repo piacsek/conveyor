@@ -158,8 +158,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   reason after a `·` (`m  merge · #12 is a draft`), and its letter does nothing, so the popup
   explains itself instead of hiding actions. Any key that is not an offer closes it (`nothing
   changed`), `q` included; `q` never quits from the popup. Letters (`m u f t a e x v i w`) avoid every
-  Normal-mode key, so a press from habit closes the popup instead of writing. There are three
-  exceptions, all because they write nothing to GitHub: `c` (the changelog key in Normal mode) checks the
+  Normal-mode key, so a press from habit closes the popup instead of writing. There are four
+  exceptions, all because they write nothing to GitHub (`g`, the memory chart, below): `c` (the changelog key in Normal mode) checks the
   pull request out, undone with `git switch -` (in Deployed it copies the missing merges),
   `k` (move up in Normal mode) opens k9s, and `l` (focus right) logs in to Teleport in Deployed.
   Keep any new letter that writes to GitHub off the Normal-mode keys. `S` refuses with a
@@ -193,7 +193,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   - My PRs: `m` merge (`add to merge queue` on a merge-queue base), `u` update/rebase branch, `f` rerun failed jobs (`(k runs)` when more
     than one), `t` mark ready / convert to draft, `a` enable/disable auto-merge, `e` leave the
     merge queue, `c` check out locally, `x` close PR, `v` approve, `w` watch / unwatch (below). Main builds: `f` only.
-    Deployed: `k`, `l` log in to Teleport, `u` sync and `c` copy missing (below).
+    Deployed: `k`, `l` log in to Teleport, `u` sync, `c` copy missing and `g` memory (below).
   - Merge queue: `e` remove from the merge queue (`StatusChange::Dequeue`) and `i` move to the
     front (`StatusChange::Enqueue { jump: true }`: `enqueuePullRequest` with `jump: true` and the
     head as `expectedHeadOid`), both asking `y`: the pull request may be someone else's, and a
@@ -445,6 +445,17 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the hold and asks for a refresh of the shown Deployed tab (`App::refresh_request`), so the rows
   read with the new session. Footer: `tsh not found on PATH`, `tsh exited with <code>`, `tsh
   stopped by a signal`; the demo `demo: tsh is not run`.
+- **`g` charts an environment's memory** (`plans/phase-105-memory-chart.md` holds the states).
+  Offered on every Deployed row (`memory_offer`), dim with `no [newrelic] account_id`, else `no
+  newrelic_cluster for <env>` (copied from `[[repo.deploy.env]]` by the fetch, with its
+  `deployment`). It acts on the letter and opens `Mode::Memory(MemoryView)`, which sends
+  `Request::Memory(MemoryAsk)` to the `memory` worker. Every ask takes the next
+  `App::memory_serial`; `Input::Memory` lands only while the popup shows that serial, so a result
+  after `Esc`, `q` or for another environment is dropped (a queued ask still runs first, up to
+  its 30 s deadline). `r` asks again unless an ask is in flight, and the first tick 30 s
+  (`MEMORY_EVERY`) after the last ask asks again while the popup is open (`App::memory_due`, from
+  `run()`'s tick); the last answer stays on screen meanwhile. `Esc` and `q` close it, `q` never
+  quits; other keys do nothing.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

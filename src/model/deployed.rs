@@ -20,6 +20,8 @@ pub struct Deployment {
     pub pods: Vec<Pod>,
     pub pods_error: Option<Failure>,
     pub argocd_app: Option<String>,
+    pub deployment: String,
+    pub newrelic_cluster: Option<String>,
     pub teleport: Option<crate::model::kubeconfig::Teleport>,
 }
 

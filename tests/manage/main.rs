@@ -7,6 +7,8 @@ mod failures;
 mod helpers;
 mod jump;
 mod k9s;
+mod memory;
+mod memory_chart;
 mod parallel;
 mod popup;
 mod queue;

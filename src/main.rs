@@ -29,6 +29,7 @@ use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::health::RateLimit;
 use conveyor::sources::health_cache::{self, HealthCache};
 use conveyor::sources::kube::{CliKubectl, Kube};
+use conveyor::sources::newrelic::{CliNewrelic, Newrelic, read_memory};
 use conveyor::worker;
 
 fn main() -> ExitCode {
@@ -72,12 +73,13 @@ fn main() -> ExitCode {
             let kube_log = log.clone();
             let context_log = log.clone();
             let argocd = CliArgocd::default().with_log(log.clone());
+            let newrelic = CliNewrelic::default().with_log(log.clone());
             tui(
                 (config, config_error),
                 log,
                 move || CliGh::default().with_log(gh_log.clone()),
                 move || CliKubectl::default().with_log(kube_log.clone()),
-                argocd,
+                (argocd, newrelic),
                 SystemOpener::default().with_kube(CliKubectl::default().with_log(context_log)),
                 false,
             )
@@ -91,7 +93,7 @@ fn main() -> ExitCode {
                 Log::default(),
                 Demo::default,
                 Demo::default,
-                Demo,
+                (Demo, Demo),
                 DemoOpener::default(),
                 true,
             )
@@ -179,7 +181,7 @@ fn tui<G, K>(
     log: Log,
     gh: impl Fn() -> G,
     kube: impl Fn() -> K,
-    argocd: impl Argocd + Send + 'static,
+    (argocd, newrelic): (impl Argocd + Send + 'static, impl Newrelic + Send + 'static),
     opener: impl Opener,
     demo: bool,
 ) -> io::Result<()>
@@ -272,6 +274,17 @@ where
     let syncs = worker::spawn(tx.clone(), move |target: SyncTarget| {
         let result = argocd.sync(&target.app);
         Input::Synced(target, result)
+    });
+    let memories = worker::spawn(tx.clone(), move |ask: conveyor::app::MemoryAsk| {
+        let target = &ask.target;
+        let result = read_memory(
+            &newrelic,
+            target.account_id,
+            &target.cluster,
+            &target.namespace,
+            &target.deployment,
+        );
+        Input::Memory(ask, result)
     });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
@@ -368,6 +381,9 @@ where
             }
             Request::RereadHealth(key) => {
                 let _ = health.send(worker::HealthAsk { key, fresh: true });
+            }
+            Request::Memory(ask) => {
+                let _ = memories.send(ask);
             }
             Request::Compare(ask) => {
                 let _ = compares.send(ask);

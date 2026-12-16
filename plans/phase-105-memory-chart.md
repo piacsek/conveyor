@@ -70,6 +70,8 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
    line, else `newrelic exited with <code>`.
 8. The demo answers invented pods for every environment, so the demo and the screenshot draw a
    chart; a new `shoot memory` renders the popup, and the Deployed popup's images are shot again.
+   `scripts/svg-cells.py` fits each run of braille to its cells, since FiraCode has none and the
+   fallback's wider advance pushed every chart row's border to the right.
 
 ## States (the memory popup)
 
@@ -96,7 +98,7 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
 
 ## Widths
 
-The popup is at most 80 × 24, 2 cells off each edge of the body. The narrowest body that draws a
+The popup is at most 80 × 24, centred over the body like the health popup. The narrowest body that draws a
 chart needs room for the y labels (`100%`), the x labels and one column of braille; below that
 the popup reads `too narrow for the chart`. A long pod name is cut from the left with `…` to
 the popup's inner width; the title (`memory · <env>`) is cut as the health title is. A CJK
