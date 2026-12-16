@@ -121,11 +121,19 @@ impl App {
     pub(super) fn ask_to_manage(&mut self) {
         if let Some(busy) = self.write_in_flight() {
             match self.menu() {
-                Ok(mut menu) if self.focus == Stage::Prs && self.watching(menu.subject) => {
-                    menu.offers.retain(|offer| offer.key == 'w');
-                    self.mode = Mode::Manage(menu);
+                Ok(mut menu) => {
+                    let watched = self.focus == Stage::Prs && self.watching(menu.subject);
+                    menu.offers.retain(|offer| {
+                        (watched && offer.key == 'w')
+                            || matches!(offer.choice, Ok(Choice::Memory(_)))
+                    });
+                    if menu.offers.is_empty() {
+                        self.notice = Some(busy);
+                    } else {
+                        self.mode = Mode::Manage(menu);
+                    }
                 }
-                _ => self.notice = Some(busy),
+                Err(_) => self.notice = Some(busy),
             }
             return;
         }
@@ -174,7 +182,9 @@ impl App {
             self.unwatch(target);
             return Action::Continue;
         }
-        if let Some(busy) = self.busy_with(menu.subject) {
+        if let Some(busy) = self.busy_with(menu.subject)
+            && !matches!(choice, Choice::Memory(_))
+        {
             self.notice = Some(busy);
             return Action::Continue;
         }

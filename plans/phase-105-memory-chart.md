@@ -70,8 +70,8 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
    The legend takes at most the rows the chart's 5 leave; pods past them fold into a dim
    `+N more` at the end of its last line, which drops pods from that line until the count fits.
 7. One `memory` worker; `newrelic` gets a 30 s deadline (`did not answer within 30s`). A failed
-   call shows its first `FATA[`/`level=fatal` line without the logrus prefix, else its last
-   line, else `newrelic exited with <code>`.
+   call shows its first `FATA[`/`level=fatal` line without the logrus prefix (a piped
+   `level=fatal` line: its `msg` value, unquoted), else its last line, else `newrelic exited with <code>`.
 8. The demo answers invented pods for every environment, so the demo and the screenshot draw a
    chart; a new `shoot memory` renders the popup, and the Deployed popup's images are shot again.
    `scripts/svg-cells.py` fits each run of braille to its cells, since FiraCode has none and the

@@ -88,6 +88,15 @@ fn a_fatal_line_is_shown_without_its_log_prefix() {
 }
 
 #[test]
+fn a_piped_fatal_line_shows_only_its_message_unquoted() {
+    let err = said(
+        "time=\"2026-12-16T23:40:01Z\" level=warning msg=\"a newer version is available\"\ntime=\"2026-12-16T23:40:02Z\" level=fatal msg=\"NRQL error: \\\"podName\\\" is not a facet\"\n",
+    );
+
+    assert_eq!(err.to_string(), "NRQL error: \"podName\" is not a facet");
+}
+
+#[test]
 fn without_a_fatal_line_the_last_line_is_shown() {
     let err = said("first\n401 Unauthorized\n\n");
 

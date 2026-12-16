@@ -115,7 +115,24 @@ fn said(stderr: &str, exited: String) -> String {
         Some(line) if line.starts_with("FATA[") => line
             .split_once("] ")
             .map_or(line.to_string(), |(_, said)| said.trim().to_string()),
-        Some(line) => line.to_string(),
+        Some(line) => message(line).unwrap_or_else(|| line.to_string()),
         None => exited,
     }
+}
+
+fn message(line: &str) -> Option<String> {
+    let (_, rest) = line.split_once(" msg=")?;
+    let Some(quoted) = rest.strip_prefix('"') else {
+        return rest.split_whitespace().next().map(str::to_string);
+    };
+    let mut said = String::new();
+    let mut chars = quoted.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(said),
+            '\\' => said.push(chars.next()?),
+            _ => said.push(c),
+        }
+    }
+    None
 }

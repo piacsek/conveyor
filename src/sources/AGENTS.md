@@ -480,7 +480,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `runner::run` with a null stdin and `newrelic::DEADLINE` (30 s, `newrelic did not answer within
   30s`), logged as `newrelic`; the NRQL is `model::memory::nrql` (in `src/model/AGENTS.md`). Not
   found on PATH reads `newrelic not found on PATH`; a failure shows the first `FATA[` or
-  `level=fatal` line of stderr without its logrus prefix, else its last line, else `newrelic
+  `level=fatal` line of stderr without its logrus prefix (for the `time=… level=fatal msg="…"`
+  form logrus prints to a pipe, the `msg` value unquoted), else its last line, else `newrelic
   exited with <code>`. No real query was run: the shape is from the CLI's help, the owner's
   script and New Relic's NerdGraph examples (`plans/phase-105-memory-chart.md`). Tests use a
   `newrelic` shim (`tests/newrelic.rs`).
