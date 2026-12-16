@@ -35,7 +35,7 @@ fn titled<T: Row>(base: &str, column: &Column<T>, marks: usize, counted: Option<
     }
 }
 
-pub(crate) fn column_title(app: &App, stage: Stage) -> String {
+fn column_title(app: &App, stage: Stage) -> String {
     let title = bare_title(app, stage);
     match app.config.ui.icons {
         Icons::Plain => title,
@@ -52,7 +52,7 @@ fn title_icon(stage: Stage) -> char {
     }
 }
 
-fn bare_title(app: &App, stage: Stage) -> String {
+pub(crate) fn bare_title(app: &App, stage: Stage) -> String {
     let marks = app.failure_count(stage);
     match stage {
         Stage::Prs => titled(

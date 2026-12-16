@@ -128,7 +128,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   or `argocd` (`Unanswered::program`), the time being when
   conveyor gave up, never worded as when the write was sent. The column title counts marks after the row count, before the
   `⚠`: `My PRs (5) !1`. The count covers every row of the column, rows hidden by the filter
-  included, like the `/total` half of the title. `column_title` feeds the column bar of the narrow layout too, so
+  included, like the `/total` half of the title. `bare_title`, the title without its icon, feeds the column bar of the narrow layout too, so
   a mark behind it still shows. With My PRs tabs, `!N` counts the marked rows of the active tab. No mark, no suffix. What marks and what clears: see
   `src/app/AGENTS.md`.
 - **My PRs counts what its search matches.** Its title reads `issueCount` (`PrsStage::total`),
@@ -139,8 +139,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   one source for the column border, the narrow layout's bar and the help header; with a repo or
   system known, `column_title` puts it after the custom name, or after the short fixed one
   (`Queue`, `Main`, `Deployed`) when none is set.
-  Under `nerd` icons, `column_title` puts the column's icon and a space before all of it, so the
-  border and the column bar get it and the help header does not; `plain` adds nothing, since a
+  Under `nerd` icons, `column_title` puts the column's icon and a space before all of it for the
+  border; the column bar (`bare_title`) and the help header get none, since the bar has no
+  fitting and 8 more cells would cut its last title and its marks. `plain` adds nothing, since a
   plain glyph's width was never checked in the five fonts above.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
   jobs, the sha, the pull request. A URL is 60 columns of noise nobody retypes, and both keys

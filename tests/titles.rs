@@ -105,16 +105,13 @@ fn with_nerd_icons_the_icon_comes_before_a_custom_title() {
 }
 
 #[test]
-fn with_nerd_icons_the_column_bar_of_a_narrow_terminal_shows_the_icons() {
+fn with_nerd_icons_the_column_bar_of_a_narrow_terminal_keeps_the_bare_titles() {
     let mut h = Harness::with_config(80, 12, nerd(titled()));
 
     h.run(vec![prs(vec![pr(12, "Retry webhooks")])]).unwrap();
 
     let bar = h.screen().lines().next().unwrap_or_default().to_string();
-    assert!(
-        bar.starts_with("\u{f47f} Mine (1) │ \u{f238} Line │ "),
-        "{bar}"
-    );
+    assert!(bar.starts_with("Mine (1) │ Line │ Trunk │ Envs"), "{bar}");
 }
 
 #[test]

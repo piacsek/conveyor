@@ -20,7 +20,7 @@ use ratatui::widgets::Paragraph;
 use crate::app::{App, Mode, Stage};
 use crate::text::cells;
 use crate::ui::changelog::draw_changelog;
-use crate::ui::columns::{column_title, draw_column};
+use crate::ui::columns::{bare_title, draw_column};
 use crate::ui::details::draw_details;
 use crate::ui::dialog::{draw_confirm, draw_manage};
 use crate::ui::footer::{draw_footer, draw_overlay_footer};
@@ -120,7 +120,7 @@ fn draw_column_bar(frame: &mut Frame, app: &mut App, area: Rect) {
         } else {
             dim()
         };
-        spans.push(Span::styled(column_title(app, stage), style));
+        spans.push(Span::styled(bare_title(app, stage), style));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), bar);
     draw_column(frame, app, app.focus, body, false);

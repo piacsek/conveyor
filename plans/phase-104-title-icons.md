@@ -20,8 +20,9 @@ own; under the default `plain` icons nothing changes.
 
 1. Under `nerd`, `column_title` prefixes its whole result with the icon and a space, so the icon
    comes before a custom title, a repository or system, a count, ` !N` and ` ⚠`.
-2. The column bar of the narrow layout gets the icons too: it shows the column titles, and
-   finding a column at a glance is the point there as well. The help header keeps the bare name.
+2. The column bar of the narrow layout keeps the bare titles (`bare_title`), like the help
+   header: it is a plain line with no fitting, so the 8 cells of four icons would cut the last
+   title, its count, its `!N` and the focus marker sooner (review round 1).
 3. `plain` adds nothing: a plain fallback would first need its width checked in the five fonts
    `src/ui/AGENTS.md` lists.
 
@@ -31,7 +32,7 @@ own; under the default `plain` icons nothing changes.
 | --- | --- | --- | --- |
 | 160 | four columns, 40 each | `My PRs (1) ⚠` | `┌<icon> My PRs (1) ⚠─`, whole |
 | 144 | four columns, 36 each | a 20-character CJK custom title (40 cells) | the icon, then the title cut by the block at its inner width; the `┐` corner stays |
-| 143 and under | the column bar | `Mine (1)`, `Line`, ... | `<icon> Mine (1) │ <icon> Line │ ...`, cut by the bar's width as before |
+| 143 and under | the column bar | `Mine (1)`, `Line`, ... | `Mine (1) │ Line │ ...`, no icons, cut by the bar's width as before |
 
 ## Outcome
 
