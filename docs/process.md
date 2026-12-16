@@ -310,7 +310,7 @@ the root only when it must hold on every turn.
   with each option checked against what the screen already draws: one asked during review stops
   the loop until it is answered. A plan that reads from outside conveyor carries a table too,
   with, for each thing it reads (a path, the user's environment or configuration, another
-  process or host), what the user sees when it is missing, changed in between, or shared. A
+  process or host), what the user sees when it is missing, changed in between, or shared, and, for a program it runs, which of the user's own settings for it the run must carry (its path, flags, environment) and what it changes outside conveyor (a current context, a profile, a browser login). Phase 103 found these one review round at a time. A
   plan whose change draws text carries one with the narrowest column and a CJK title as rows.
 
 ## Releasing, in full
