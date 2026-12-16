@@ -65,7 +65,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   deploy or selection glyph. `nerd` draws GitHub's octicons U+F407, U+F4DB (git-merge-queue)
   and U+F4DD, the watch's eye U+F441, the merge queue health lightbulb U+F0EB and the footer's
   cube U+F01A8 (`md-cube_send`, which needs Nerd Fonts v3: v2 lacks the supplementary-plane
-  Material Design range), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  Material Design range), and the column titles' U+F47F (git-compare), U+F238 (train), U+F487
+  (package) and U+F0C2 (cloud), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
@@ -138,6 +139,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   one source for the column border, the narrow layout's bar and the help header; with a repo or
   system known, `column_title` puts it after the custom name, or after the short fixed one
   (`Queue`, `Main`, `Deployed`) when none is set.
+  Under `nerd` icons, `column_title` puts the column's icon and a space before all of it, so the
+  border and the column bar get it and the help header does not; `plain` adds nothing, since a
+  plain glyph's width was never checked in the five fonts above.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
   jobs, the sha, the pull request. A URL is 60 columns of noise nobody retypes, and both keys
   that need one (`b`, `p`) already hand it to the browser. `y`/`Y` copy them.

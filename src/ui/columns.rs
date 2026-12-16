@@ -5,6 +5,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 
 use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
+use crate::config::Icons;
 use crate::text::{cells, display_width, short_repo, take_width, truncate};
 use crate::ui::card::quiet;
 use crate::ui::help::{column_name, custom_title};
@@ -35,6 +36,23 @@ fn titled<T: Row>(base: &str, column: &Column<T>, marks: usize, counted: Option<
 }
 
 pub(crate) fn column_title(app: &App, stage: Stage) -> String {
+    let title = bare_title(app, stage);
+    match app.config.ui.icons {
+        Icons::Plain => title,
+        Icons::Nerd => format!("{} {title}", title_icon(stage)),
+    }
+}
+
+fn title_icon(stage: Stage) -> char {
+    match stage {
+        Stage::Prs => '\u{f47f}',
+        Stage::Queue => '\u{f238}',
+        Stage::Builds => '\u{f487}',
+        Stage::Deployed => '\u{f0c2}',
+    }
+}
+
+fn bare_title(app: &App, stage: Stage) -> String {
     let marks = app.failure_count(stage);
     match stage {
         Stage::Prs => titled(
