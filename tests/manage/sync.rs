@@ -221,6 +221,7 @@ fn while_the_sync_runs_s_still_offers_the_memory_chart_and_g_opens_it() {
     let mut h = Harness::with_config(160, 20, config);
     let mut uat = with_app(deployment("uat", 28, None), "acme-uat");
     uat.newrelic_cluster = Some("acme-staging".to_string());
+    uat.namespace = "web".to_string();
 
     h.run(focused(vec![
         builds(main_builds()),

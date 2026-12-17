@@ -17,6 +17,9 @@ pub(in crate::app) fn memory_offer(row: &Deployment, context: &Context) -> Offer
     let choice = match (context.config.newrelic.account_id, &row.newrelic_cluster) {
         (None, _) => Err("no [newrelic] account_id".to_string()),
         (Some(_), None) => Err(format!("no newrelic_cluster for {}", row.env)),
+        (Some(_), Some(_)) if row.namespace.is_empty() => {
+            Err(format!("no namespace for {}", row.env))
+        }
         (Some(account_id), Some(cluster)) => Ok(Choice::Memory(MemoryTarget {
             env: row.env.clone(),
             target: row.target.clone(),

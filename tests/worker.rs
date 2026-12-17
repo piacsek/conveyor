@@ -1,11 +1,15 @@
+use std::cell::Cell;
 use std::io;
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
-use conveyor::app::{CheckoutTarget, Input, MergeTarget, StatusTarget, UpdateTarget};
+use conveyor::app::{
+    CheckoutTarget, Input, MemoryAsk, MemoryTarget, MergeTarget, StatusTarget, UpdateTarget,
+};
 use conveyor::config::UpdateMethod;
 use conveyor::model::prs::{BranchUpdate, PrState, PullRequest, StatusChange};
 use conveyor::sources::failure::{Failure, FailureKind};
+use conveyor::sources::newrelic::Newrelic;
 use conveyor::worker;
 
 mod support;
@@ -355,6 +359,28 @@ fn a_crashed_merge_marks_its_card_with_the_crash() {
     assert!(screen.contains("! merge failed: crashed: boom"), "{screen}");
 }
 
+#[test]
+fn a_memory_ask_no_longer_the_latest_runs_nothing() {
+    let newrelic = Counted::default();
+    let latest = Mutex::new(Some(2));
+
+    let input = worker::read_memory(&newrelic, memory_ask(1), &latest);
+
+    assert_eq!(newrelic.calls.get(), 0);
+    assert!(matches!(input, Input::Memory(ref ask, Err(_)) if ask.serial == 1));
+}
+
+#[test]
+fn the_latest_memory_ask_reads_new_relic() {
+    let newrelic = Counted::default();
+    let latest = Mutex::new(Some(2));
+
+    let input = worker::read_memory(&newrelic, memory_ask(2), &latest);
+
+    assert_eq!(newrelic.calls.get(), 1);
+    assert!(matches!(input, Input::Memory(ref ask, Ok(_)) if ask.serial == 2));
+}
+
 const WAIT: Duration = Duration::from_secs(5);
 
 fn next(inputs: &mpsc::Receiver<io::Result<Input>>) -> Input {
@@ -383,5 +409,31 @@ fn ask(number: u64) -> worker::PrStateAsk {
     worker::PrStateAsk {
         repo: "acme/webapp".to_string(),
         number,
+    }
+}
+
+#[derive(Default)]
+struct Counted {
+    calls: Cell<u32>,
+}
+
+impl Newrelic for Counted {
+    fn nrql(&self, _account_id: u64, _query: &str) -> Result<String, Failure> {
+        self.calls.set(self.calls.get() + 1);
+        Ok("[]".to_string())
+    }
+}
+
+fn memory_ask(serial: u64) -> MemoryAsk {
+    MemoryAsk {
+        target: MemoryTarget {
+            env: "prod".to_string(),
+            target: "ctx / web / api".to_string(),
+            account_id: 7,
+            cluster: "acme-prod".to_string(),
+            namespace: "web".to_string(),
+            deployment: "api".to_string(),
+        },
+        serial,
     }
 }

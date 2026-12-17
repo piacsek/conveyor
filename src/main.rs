@@ -29,7 +29,7 @@ use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::health::RateLimit;
 use conveyor::sources::health_cache::{self, HealthCache};
 use conveyor::sources::kube::{CliKubectl, Kube};
-use conveyor::sources::newrelic::{CliNewrelic, Newrelic, read_memory};
+use conveyor::sources::newrelic::{CliNewrelic, Newrelic};
 use conveyor::worker;
 
 fn main() -> ExitCode {
@@ -275,16 +275,10 @@ where
         let result = argocd.sync(&target.app);
         Input::Synced(target, result)
     });
+    let memory_latest = Arc::new(Mutex::new(None));
+    let newest_memory = Arc::clone(&memory_latest);
     let memories = worker::spawn(tx.clone(), move |ask: conveyor::app::MemoryAsk| {
-        let target = &ask.target;
-        let result = read_memory(
-            &newrelic,
-            target.account_id,
-            &target.cluster,
-            &target.namespace,
-            &target.deployment,
-        );
-        Input::Memory(ask, result)
+        worker::read_memory(&newrelic, ask, &newest_memory)
     });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
@@ -326,6 +320,7 @@ where
     app.demo = demo;
     app.utc_offset_secs = utc_offset_secs;
     app.health_latest = health_latest;
+    app.memory_latest = memory_latest;
     app.health_asked = health_asked;
     let result = run(
         &mut terminal,

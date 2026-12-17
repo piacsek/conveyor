@@ -53,10 +53,12 @@ impl App {
         view.serial = self.memory_serial;
         view.asked_at = self.now;
         view.in_flight = true;
-        Some(MemoryAsk {
+        let ask = MemoryAsk {
             target: view.target.clone(),
             serial: view.serial,
-        })
+        };
+        self.mark_memory_latest(Some(ask.serial));
+        Some(ask)
     }
 
     pub fn receive_memory(&mut self, ask: MemoryAsk, result: Result<Vec<PodMemory>, Failure>) {
@@ -83,12 +85,21 @@ impl App {
 
     pub(super) fn memory_key(&mut self, key: KeyEvent) -> Action {
         match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.mode = Mode::Normal;
+                self.mark_memory_latest(None);
+            }
             KeyCode::Char('r') => {
                 return self.ask_memory().map_or(Action::Continue, Action::Memory);
             }
             _ => {}
         }
         Action::Continue
+    }
+
+    fn mark_memory_latest(&self, serial: Option<u64>) {
+        if let Ok(mut latest) = self.memory_latest.lock() {
+            *latest = serial;
+        }
     }
 }

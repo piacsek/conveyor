@@ -52,17 +52,21 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
    `SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = '<cluster>'
    AND namespaceName = '<namespace>' AND containerName = '<deployment>' FACET podName LIMIT MAX
    SINCE 1 hour ago TIMESERIES 1 minute`. Each value is escaped (`\` then `'`), not refused:
-   Kubernetes names cannot hold a quote, and the cluster is the user's own text. An environment
-   without a `namespace` (kubectl then takes the context's) leaves the `namespaceName` clause
-   out, since `''` matches nothing. `LIMIT MAX` because NRQL keeps only the top 10 facets.
+   Kubernetes names cannot hold a quote, and the cluster is the user's own text. The clause on
+   `namespaceName` is always sent: without it two environments on one cluster would chart each
+   other's pods. `LIMIT MAX` because NRQL keeps only the top 10 facets.
 3. `g  memory` is offered on every Deployed row; dim with `no [newrelic] account_id` first, else
-   `no newrelic_cluster for <env>`. It acts on the letter: it writes nothing.
+   `no newrelic_cluster for <env>`, else `no namespace for <env>` (an environment that leaves
+   `namespace` to its context; conveyor does not resolve kubectl's default). It acts on the letter: it writes nothing.
 4. The popup is `Mode::Memory(MemoryView)`, holding the target, the serial of its last ask and
    what it read. Every ask takes the next serial; a result lands only while the popup shows that
    serial, so one that arrives after `Esc`, or for another environment, is dropped. `r` asks
    again unless an ask is in flight; a tick 30 s after the last ask asks again while the popup
    is open (`App::memory_due`, from `run()`'s tick, the simplest seam: the refresh fetchers
-   are per stage and tab). The last chart stays on screen while a re-read runs.
+   are per stage and tab). The last chart stays on screen while a re-read runs. Each ask also
+   writes its serial to `App::memory_latest` (`None` once the popup closes), shared with the
+   worker like `health_latest`, and `worker::read_memory` skips an ask that is no longer the
+   latest before it spawns `newrelic`, so a fresh popup never waits behind dropped reads.
 5. Values are kept as hundredths of a percent (`u32`), so `Input` and `Mode` keep `Eq`.
 6. The legend is drawn by conveyor under the chart, not ratatui's, which hides itself past a
    quarter of the chart: one entry per pod, packed on lines, each name cut from the left

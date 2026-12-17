@@ -167,8 +167,7 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   without a sample) is skipped; pods sort by name, samples by time. Values are kept as
   hundredths of a percent (`u32`) so `Input` and `Mode` keep `Eq`. An answer that is not a list
   reads `could not read New Relic's answer: …`. `nrql` escapes `\` and `'` in the cluster,
-  namespace and deployment, the NRQL string rules, leaves `namespaceName` out for an environment
-  without a namespace, and asks `LIMIT MAX` facets (NRQL keeps 10 by default). `tests/fixtures/memory.json` is invented.
+  namespace and deployment, the NRQL string rules, and asks `LIMIT MAX` facets (NRQL keeps 10 by default). `tests/fixtures/memory.json` is invented.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.

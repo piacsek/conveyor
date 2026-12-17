@@ -59,6 +59,26 @@ fn without_a_newrelic_cluster_g_is_dim_and_reads_nothing() {
 }
 
 #[test]
+fn without_a_namespace_g_is_dim_and_reads_nothing() {
+    let mut h = watched();
+    let mut row = prod();
+    row.namespace = String::new();
+
+    h.run(on(
+        row,
+        vec![key(KeyCode::Char('S')), key(KeyCode::Char('g'))],
+    ))
+    .unwrap();
+
+    assert!(
+        h.screen().contains("g  memory · no namespace for prod"),
+        "{}",
+        h.screen()
+    );
+    assert!(!h.requests.iter().any(is_memory), "{:?}", h.requests);
+}
+
+#[test]
 fn g_opens_the_popup_and_reads_the_environment() {
     let mut h = watched();
 
@@ -98,6 +118,18 @@ fn a_failed_read_shows_its_message_in_the_popup() {
     let screen = h.screen();
     assert!(screen.contains("memory · prod"), "{screen}");
     assert!(screen.contains("newrelic not found on PATH"), "{screen}");
+}
+
+#[test]
+fn an_ask_is_the_latest_until_the_popup_closes() {
+    let mut h = watched();
+
+    h.run(open_prod(Vec::new())).unwrap();
+    let asked = *h.app.memory_latest.lock().unwrap();
+    h.run(vec![key(KeyCode::Esc)]).unwrap();
+
+    assert_eq!(asked, Some(1));
+    assert_eq!(*h.app.memory_latest.lock().unwrap(), None);
 }
 
 #[test]

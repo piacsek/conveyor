@@ -53,14 +53,6 @@ fn the_query_names_the_cluster_namespace_and_container() {
 }
 
 #[test]
-fn without_a_namespace_the_query_leaves_the_namespace_out() {
-    assert_eq!(
-        nrql("acme-prod", "", "api"),
-        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND containerName = 'api' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute"
-    );
-}
-
-#[test]
 fn a_quote_or_a_backslash_in_a_value_is_escaped() {
     let query = nrql("acme's \\ prod", "web", "api");
 

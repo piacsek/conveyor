@@ -137,12 +137,13 @@ fn chart_of(pods: Vec<PodMemory>) -> Vec<io::Result<Input>> {
     let mut row = deployment("prod", 2, None);
     row.deployment = "api".to_string();
     row.newrelic_cluster = Some("acme-prod".to_string());
+    row.namespace = "web".to_string();
     let target = MemoryTarget {
         env: "prod".to_string(),
         target: row.target.clone(),
         account_id: 7,
         cluster: "acme-prod".to_string(),
-        namespace: String::new(),
+        namespace: "web".to_string(),
         deployment: "api".to_string(),
     };
     vec![

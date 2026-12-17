@@ -5,14 +5,15 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use crate::app::{
-    CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MergeTarget, News, StatusTarget,
-    SyncTarget, UpdateTarget,
+    CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MemoryAsk, MergeTarget, News,
+    StatusTarget, SyncTarget, UpdateTarget,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
 use crate::sources::github::Github;
 use crate::sources::health::{Pace, RateLimit, Search};
 use crate::sources::health_cache::{Cached, HealthCache, Keep, read_cached};
+use crate::sources::newrelic::Newrelic;
 
 pub trait Task: Clone + Send + 'static {
     const WORKER: &'static str;
@@ -95,6 +96,27 @@ impl Task for CompareAsk {
     fn crashed(self, failure: Failure) -> Input {
         Input::Compared(self, Err(failure))
     }
+}
+
+pub fn read_memory(newrelic: &impl Newrelic, ask: MemoryAsk, latest: &Mutex<Option<u64>>) -> Input {
+    if !latest
+        .lock()
+        .is_ok_and(|newest| *newest == Some(ask.serial))
+    {
+        return Input::Memory(
+            ask,
+            Err(Failure::from("a newer read was asked".to_string())),
+        );
+    }
+    let target = &ask.target;
+    let result = crate::sources::newrelic::read_memory(
+        newrelic,
+        target.account_id,
+        &target.cluster,
+        &target.namespace,
+        &target.deployment,
+    );
+    Input::Memory(ask, result)
 }
 
 impl Task for crate::app::MemoryAsk {
