@@ -15,7 +15,7 @@ same window, built from the chart's own reading.
 - `ui::memory` colours running pods `COLOURS[index % 6]` by their place in the running list and
   draws replaced ones `Color::DarkGray`; the popup is at most 80 × 24, the chart needs 24 cells
   (`MIN_PLOT_WIDTH`) and 5 rows (`MIN_PLOT_ROWS`).
-- A pod name is `<deployment>-<replicaset hash>-<pod suffix>`; the demo answers three running
+- A pod name is `<deployment>-<replicaset hash>-<pod suffix>`; the demo answered three running
   pods of `api-7c9d8b6f5` and one of `api-5f4e3d2c1` replaced at minute 24, both ReplicaSets from
   minute 0.
 - `d` is free in `Mode::Memory`: `memory_key` reads only `Esc`, `q`, `r`, `h` and `l`.
@@ -25,8 +25,10 @@ same window, built from the chart's own reading.
 1. Everything the issue asks: `d` toggles a side-by-side split (chart left, pod timeline right,
    same window); one row per pod labelled with its name's last `-` part, a bar from its first to
    its last sample in its chart colour; pods grouped under their ReplicaSet hash (the name minus
-   its last `-` part, then minus `<deployment>-` for the label); each group after the first shows
-   `▾ HH:MM`, its earliest sample; running pods (`split_running`) reach the latest minute,
+   its last `-` part, then minus `<deployment>-` for the label); a group shows `▾ HH:MM`, its
+   earliest sample, only when that sample is after the reading's first sample (review round 1: a
+   group already there when the window starts was not deployed then, and the window clips its
+   start); running pods (`split_running`) reach the latest minute,
    replaced ones end in `╸` and are dim; the chart's legend is hidden while the split is open;
    `d` again closes it; `h`/`l`, `r`, `Esc` unchanged; the hint and the help view list `d` (the
    README key table mirrors `KEYS`); no New Relic call of its own.
@@ -36,8 +38,9 @@ same window, built from the chart's own reading.
    usual 80); its height is unchanged. When its inner width cannot give the chart its 24 cells
    plus a timeline of at least 24 and the 3-cell separator (inner width under 51), the timeline
    shows full width in place of the chart.
-4. Groups are ordered by their earliest sample, oldest first, a tie by hash; pods inside a group
-   by name. Rows that do not fit fold into a dim `+N more` last line, `N` counting pods.
+4. Groups are ordered by their earliest sample, oldest first, a tie by hash (no deploy order is
+   claimed for a tie, since groups already there at the window's start show no time); pods
+   inside a group by name. Rows that do not fit fold into a dim `+N more` last line, `N` counting pods.
 5. Times are `HH:MM` local time, as the chart's axis labels.
 6. Smallest options for what the issue leaves open:
    - The chart takes half the inner width less the separator, rounded down, and the timeline the
@@ -46,7 +49,7 @@ same window, built from the chart's own reading.
    - The timeline's first line reads `Pods`, plain, on the resource line's row; then a dim axis
      line with the chart's three labels (first, middle, last minute) over the bars, a label left
      out where it would overlap; then the rows.
-   - A group's header is its hash, plain, then ` ▾ HH:MM` for every group after the first; pod
+   - A group's header is its hash, plain, then ` ▾ HH:MM` when it started inside the window; pod
      rows are indented two cells, and the bars start one cell after the widest pod label.
    - A replaced pod's bar is `DarkGray`, its label plain; a running pod's bar takes its chart
      colour (`COLOURS` by its place among running pods).
@@ -59,8 +62,10 @@ same window, built from the chart's own reading.
    - The hint reads `h/l resource · d pods · r re-read · Esc close` whether the split is open or
      not, as the issue's mockup; the help view gains `d` · `chart pods` after `h l` ·
      `chart resource`.
-   - The demo already answers two ReplicaSets and a replaced pod; it is unchanged. A new
-     `shoot pods` renders the popup with the split open.
+   - The demo's newer ReplicaSet (three pods) starts at minute 22 and its older one (two pods) is
+     replaced at minute 24 (review round 1), so `docs/pods.png` shows a real `▾ HH:MM`;
+     `docs/memory.png` and `docs/cpu.png` show the same hour. A new `shoot pods` renders the
+     popup with the split open.
 
 ## States (the timeline)
 
@@ -70,7 +75,8 @@ same window, built from the chart's own reading.
 | every pod replaced (nothing reported for 180 s) | every group and pod | every bar `DarkGray`, ending in `╸` |
 | one pod | one header, one row | the pod's bar alone |
 | two deploys in the hour | the oldest group first, the second with `▾ HH:MM` of its first sample | the second group's bars start where its pods' first samples are |
-| groups starting the same minute | by hash | as above |
+| groups already there at the window's start (a stuck rollout, a canary) | by hash, none with `▾ HH:MM` | from the window's first column |
+| groups starting the same minute inside the window | by hash, each with `▾ HH:MM` | as above |
 | more rows than the popup holds | the rows that fit less one, then a dim `+N more` | as above |
 | narrow body (inner width under 51) | the timeline full width in place of the chart | as above |
 | short body (under 5 chart rows) | the chart half reads `too short for the chart`; the timeline shows what fits with its fold | as above |

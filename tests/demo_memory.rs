@@ -15,16 +15,31 @@ fn the_demo_reads_an_hour_of_memory_for_three_pods_of_the_deployment() {
         "{:?}",
         running[0].pod
     );
-    assert_eq!(running[0].samples.len(), 60);
+    assert_eq!(running[0].samples.len(), 38);
 }
 
 #[test]
-fn the_demo_replaced_one_pod_during_the_hour() {
+fn the_demo_replaced_two_pods_of_an_older_deploy_during_the_hour() {
     let pods = read_usage(&Demo, Resource::Memory, 1, "acme-prod", "worker", "worker").unwrap();
 
-    let (_, replaced) = split_running(&pods, events::now());
-    assert_eq!(replaced.len(), 1);
+    let (running, replaced) = split_running(&pods, events::now());
+    assert_eq!(replaced.len(), 2);
     assert_eq!(replaced[0].samples.len(), 24);
+    assert_eq!(replaced[1].samples.len(), 24);
+    assert!(
+        replaced[0].pod.starts_with("worker-5f4e3d2c1-"),
+        "{:?}",
+        replaced[0].pod
+    );
+    assert!(
+        running[0].pod.starts_with("worker-7c9d8b6f5-"),
+        "{:?}",
+        running[0].pod
+    );
+    assert_eq!(
+        running[0].samples[0].at - replaced[0].samples[0].at,
+        22 * 60
+    );
 }
 
 #[test]
@@ -33,7 +48,7 @@ fn the_demo_reads_an_hour_of_cpu_with_a_pod_bursting_past_its_limit() {
 
     let (running, _) = split_running(&pods, events::now());
     assert_eq!(running.len(), 3);
-    assert_eq!(running[0].samples.len(), 60);
+    assert_eq!(running[0].samples.len(), 38);
     let highest = pods
         .iter()
         .flat_map(|pod| pod.samples.iter().map(|sample| sample.hundredths))

@@ -251,7 +251,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   under the resource line, a blank, `│` and a blank part it from the timeline, and `read at`
   spans both. The timeline reads `Pods`, a dim axis with the chart's three labels, then one
   group per ReplicaSet (the pod name less its last `-` part, shown less `<deployment>-`), oldest
-  first by earliest sample, each after the first with `▾ HH:MM`; under it one row per pod by
+  first by earliest sample (a tie by hash), each that started after the reading's first sample
+  with `▾ HH:MM` (one already there at the window's start shows no time, since the window
+  clips it); under it one row per pod by
   name, its last `-` part indented two cells and a bar from its first sample: a running pod's
   in its chart colour to the last column, a replaced one's `DarkGray` ending in `╸` at its last
   sample. Rows past the room fold into a dim `+N more`, `N` counting pods. An inner width under

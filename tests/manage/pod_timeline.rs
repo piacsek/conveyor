@@ -258,6 +258,22 @@ fn a_body_too_short_for_the_chart_still_shows_the_pods() {
     assert!(screen.contains("│ 5b8c7d9e4 "), "{screen}");
 }
 
+#[test]
+fn groups_already_there_at_the_windows_start_show_no_time() {
+    let mut h = sized(160, 30);
+
+    h.run(split(vec![
+        ran("api-5b8c7d9e4-a1b2c", 0, 60),
+        ran("api-7c9d8b6f5-m8w3z", 0, 60),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ 5b8c7d9e4 "), "{screen}");
+    assert!(screen.contains("│ 7c9d8b6f5 "), "{screen}");
+    assert!(!screen.contains("▾"), "{screen}");
+}
+
 fn sized(width: u16, height: u16) -> Harness {
     let config = Config {
         newrelic: Newrelic {

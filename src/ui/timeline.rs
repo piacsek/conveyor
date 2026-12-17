@@ -56,12 +56,12 @@ pub(super) fn draw_timeline(
         ),
     ];
     let prefix = format!("{deployment}-");
-    for (index, group) in groups.iter().enumerate() {
+    for group in &groups {
         let name = group.name.strip_prefix(&prefix).unwrap_or(group.name);
-        let header = if index == 0 {
-            name.to_string()
-        } else {
+        let header = if group.start > first {
             format!("{name} ▾ {}", minute(group.start, utc_offset_secs))
+        } else {
+            name.to_string()
         };
         rows.push((Line::raw(header), 0));
         for pod in &group.pods {
