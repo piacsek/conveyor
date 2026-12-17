@@ -461,8 +461,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `l` show the previous and next `model::memory::Resource` without wrapping (#277,
   `plans/phase-107-cpu-chart.md`): a switch drops the chart on screen and asks at once with a new
   serial, so an answer still coming for the old resource is dropped; nothing is kept per
-  resource. `MemoryAsk::resource` picks the query. `Esc` and `q` close it, `q` never
-  quits; other keys do nothing.
+  resource. `MemoryAsk::resource` picks the query. `d` toggles `MemoryView::timeline`, the pod
+  timeline beside the chart (#280), which `h`/`l` and `r` keep and a new popup starts without.
+  `Esc` and `q` close it, `q` never quits; other keys do nothing.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

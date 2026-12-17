@@ -1,9 +1,7 @@
 ---
 source: tests/snapshots.rs
-assertion_line: 242
 expression: versionless(h.screen())
 ---
-                                                                                                                                                                
                                          ┌Keys · My PRs────────────────────────────────────────────────────────────────┐                                        
                                          │                                                                             │                                        
                                          │  MOVE                                 OPEN                                  │                                        
@@ -19,8 +17,9 @@ expression: versionless(h.screen())
                                          │  L          log of failed step                                              │                                        
                                          │  H          merge queue health        OTHER                                 │                                        
                                          │  h l        chart resource            c  changelog                          │                                        
-                                         │  /          filter                    ?  help                               │                                        
-                                         │  Esc        close / clear / dismiss   q  quit                               │                                        
+                                         │  d          chart pods                ?  help                               │                                        
+                                         │  /          filter                    q  quit                               │                                        
+                                         │  Esc        close / clear / dismiss                                         │                                        
                                          │  Z          zen: titles, failures                                           │                                        
                                          │                                                                             │                                        
                                          │  ✓ passed   ✗ failed   ● running   ○ no checks   ? unknown   ↑ open         │                                        

@@ -353,10 +353,11 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `pods.json` (`api` in four environments, `worker` in staging and prod, the second Deployed
   tab); any other environment (`uat`) times out like a hung kubectl, and `kubeconfig.json` gives
   its context a `tsh` exec, so the demo shows the login hint below a timed-out row.
-- **`newrelic` answers an invented hour** (`demo/memory.rs`): three pods of the queried container,
-  one sample a minute up to the demo's clock, under the key of the aggregate the query asks; for
-  memory one of them climbs, for CPU one bursts past 100 %, so the charts, `docs/memory.png` and
-  `docs/cpu.png` show three lines. `demo/config.toml` sets its own `[newrelic] account_id` and
+- **`newrelic` answers an invented hour** (`demo/memory.rs`): three pods of the queried container
+  from minute 22 and two of an older ReplicaSet replaced at minute 24, one sample a minute up to
+  the demo's clock, under the key of the aggregate the query asks; for memory one of them climbs,
+  for CPU one bursts past 100 %, so `docs/memory.png`, `docs/cpu.png` and `docs/pods.png` show a
+  deploy inside the hour. `demo/config.toml` sets its own `[newrelic] account_id` and
   a `newrelic_cluster` on every environment but `dev`, so `dev` shows the dim offer.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in

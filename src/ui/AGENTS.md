@@ -229,7 +229,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   not dimmed, wrapped to two lines.
 - **The memory popup** (`memory.rs`) is centred over the body, at most 80 × 24, titled
   `<system> · <env>` (the application, the `[[repo.deploy]] system`; `<env>` alone when it is
-  blank, #277), with the dim `h/l resource · r re-read · Esc close` at the bottom. Its first line
+  blank, #277), with the dim `h/l resource · d pods · r re-read · Esc close` at the bottom. Its first line
   names every `Resource` (`Memory  CPU`, two spaces apart), the shown one bold and reversed like
   the tab bar's active tab, the others dim, so the title no longer names the resource. Before the
   first answer: `reading <memory|CPU> from New Relic…`; a failure: its message in red, wrapped; no sample: `no
@@ -245,6 +245,19 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   past them fold into a dim `+N more` that ends its last line, `N` counting pods, so a hidden
   `replaced` entry adds its `N`) and the dim `read at HH:MM:SS`. Under 24 cells:
   `too narrow for the chart`; under 5 chart rows: `too short for the chart`.
+- **`d` splits the chart popup with a pod timeline** (`timeline.rs`, #280,
+  `plans/phase-109-pod-timeline.md` holds the states and widths). While it is open the popup
+  grows to at most 160 columns, and once an answer with samples is on screen the chart (no legend) takes the left half
+  under the resource line, a blank, `│` and a blank part it from the timeline, and `read at`
+  spans both. The timeline reads `Pods`, a dim axis with the chart's three labels, then one
+  group per ReplicaSet (the pod name less its last `-` part, shown less `<deployment>-`), oldest
+  first by earliest sample (a tie by hash), each whose earliest sample is more than 180 s
+  (`RUNNING_WITHIN_SECS`) after the reading's first with `▾ HH:MM` (one there at the window's
+  start, or that only missed a scrape or two, shows no time); under it one row per pod by
+  name, its last `-` part indented two cells and a bar from its first sample: a running pod's
+  in its chart colour to the last column, a replaced one's `DarkGray` ending in `╸` at its last
+  sample. Rows past the room fold into a dim `+N more`, `N` counting pods. An inner width under
+  51 (24 for each half and the separator) shows the timeline alone under the resource line.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while
   the pane was open) the footer shows the notice instead; the next key clears it as usual.

@@ -3,12 +3,14 @@ use std::time::SystemTime;
 use serde_json::{Value, json};
 
 const MINUTES: i64 = 60;
+const DEPLOYED_AT: i64 = 22;
 const REPLACED_AT: i64 = 24;
-const PODS: [(&str, i64); 4] = [
-    ("7c9d8b6f5-x2k4q", MINUTES),
-    ("7c9d8b6f5-m8w3z", MINUTES),
-    ("7c9d8b6f5-p5n7c", MINUTES),
-    ("5f4e3d2c1-k7j6h", REPLACED_AT),
+const PODS: [(&str, i64, i64); 5] = [
+    ("7c9d8b6f5-x2k4q", DEPLOYED_AT, MINUTES),
+    ("7c9d8b6f5-m8w3z", DEPLOYED_AT, MINUTES),
+    ("7c9d8b6f5-p5n7c", DEPLOYED_AT, MINUTES),
+    ("5f4e3d2c1-k7j6h", 0, REPLACED_AT),
+    ("5f4e3d2c1-r2t9w", 0, REPLACED_AT),
 ];
 
 pub fn answer(now: SystemTime, query: &str) -> String {
@@ -32,9 +34,9 @@ pub fn answer(now: SystemTime, query: &str) -> String {
     let rows: Vec<Value> = PODS
         .iter()
         .enumerate()
-        .flat_map(|(index, (suffix, minutes))| {
+        .flat_map(|(index, (suffix, from, to))| {
             let pod = format!("{container}-{suffix}");
-            (0..*minutes).map(move |minute| {
+            (*from..*to).map(move |minute| {
                 let at = start + minute * 60;
                 json!({
                     "beginTimeSeconds": at,

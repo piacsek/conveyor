@@ -19,7 +19,7 @@ const OPEN: &str = "OPEN";
 const ACT: &str = "ACT";
 const OTHER: &str = "OTHER";
 
-pub const KEYS: [(&str, &str, &str); 23] = [
+pub const KEYS: [(&str, &str, &str); 24] = [
     (MOVE, "j k ↓ ↑", "select down / up"),
     (MOVE, "h l", "focus column"),
     (MOVE, TAB_KEYS, "next / previous tab"),
@@ -30,6 +30,7 @@ pub const KEYS: [(&str, &str, &str); 23] = [
     (VIEW, "L", "log of failed step"),
     (VIEW, "H", "merge queue health"),
     (VIEW, "h l", "chart resource"),
+    (VIEW, "d", "chart pods"),
     (VIEW, "/", "filter"),
     (VIEW, "Esc", "close / clear / dismiss"),
     (VIEW, "Z", "zen: titles, failures"),

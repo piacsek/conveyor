@@ -5,22 +5,27 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Padding, Paragraph};
+use ratatui::widgets::{
+    Axis, Block, Borders, Chart, Clear, Dataset, GraphType, Padding, Paragraph,
+};
 
 use crate::app::{MemoryRead, MemoryView};
 use crate::model::memory::{PodMemory, Resource, split_running};
 use crate::text::{clock, display_width, truncate, wrap};
 use crate::ui::style::dim;
+use crate::ui::timeline::draw_timeline;
 
 const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 24;
 const MIN_PLOT_WIDTH: usize = 24;
 const MIN_PLOT_ROWS: usize = 5;
-const HINT: &str = "h/l resource · r re-read · Esc close";
+const SEPARATOR: usize = 3;
+const SPLIT_WIDTH: usize = 2 * MIN_PLOT_WIDTH + SEPARATOR;
+const HINT: &str = "h/l resource · d pods · r re-read · Esc close";
 const RESOURCE_GAP: &str = "  ";
 const MARK: &str = "━ ";
 const GAP: &str = "  ";
-const REPLACED: Color = Color::DarkGray;
+pub(super) const REPLACED: Color = Color::DarkGray;
 const COLOURS: [Color; 6] = [
     Color::Cyan,
     Color::Yellow,
@@ -31,8 +36,13 @@ const COLOURS: [Color; 6] = [
 ];
 
 pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_offset_secs: i32) {
+    let most = if view.timeline {
+        2 * MAX_WIDTH
+    } else {
+        MAX_WIDTH
+    };
     let popup = area.centered(
-        Constraint::Length(area.width.min(MAX_WIDTH)),
+        Constraint::Length(area.width.min(most)),
         Constraint::Length(area.height.min(MAX_HEIGHT)),
     );
     let block = Block::bordered()
@@ -45,17 +55,20 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
     frame.render_widget(Clear, popup);
     frame.render_widget(block, popup);
     let width = usize::from(inner.width);
-    let [resources, body, hint] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Fill(1),
-        Constraint::Length(1),
-    ])
-    .areas(inner);
-    frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
+    let [upper, hint] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(inner);
     frame.render_widget(
         Paragraph::new(Line::styled(truncate(HINT, width), dim())),
         hint,
     );
+    if view.timeline
+        && let Some(Ok(read)) = &view.read
+        && read.pods.iter().any(|pod| !pod.samples.is_empty())
+    {
+        return draw_split(frame, upper, view, read, utc_offset_secs);
+    }
+    let [resources, body] =
+        Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(upper);
+    frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
     let height = usize::from(body.height);
     let lines = match &view.read {
         None => vec![Line::raw(truncate(
@@ -79,6 +92,60 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
         Some(Ok(read)) => return draw_read(frame, body, read, utc_offset_secs),
     };
     frame.render_widget(Paragraph::new(lines), body);
+}
+
+fn draw_split(
+    frame: &mut Frame,
+    area: Rect,
+    view: &MemoryView,
+    read: &MemoryRead,
+    utc_offset_secs: i32,
+) {
+    let [upper, scope] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+    frame.render_widget(
+        Paragraph::new(scope_line(read, usize::from(area.width), utc_offset_secs)),
+        scope,
+    );
+    let deployment = &view.target.deployment;
+    if usize::from(area.width) < SPLIT_WIDTH {
+        let [resources, body] =
+            Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(upper);
+        frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
+        return draw_timeline(frame, body, read, deployment, utc_offset_secs);
+    }
+    let half = u16::try_from((usize::from(area.width) - SEPARATOR) / 2).unwrap_or(u16::MAX);
+    let [left, _, right] = Layout::horizontal([
+        Constraint::Length(half),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ])
+    .areas(upper);
+    let [resources, plot] =
+        Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(left);
+    frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
+    if usize::from(plot.height) < MIN_PLOT_ROWS {
+        note(frame, plot, "too short for the chart");
+    } else {
+        let (running, replaced) = split_running(&read.pods, read.at);
+        let lines = lines(&running, &replaced);
+        frame.render_widget(chart(&lines, &read.pods, utc_offset_secs), plot);
+    }
+    let block = Block::new()
+        .borders(Borders::LEFT)
+        .padding(Padding::left(1));
+    let pods = block.inner(right);
+    frame.render_widget(block, right);
+    draw_timeline(frame, pods, read, deployment, utc_offset_secs);
+}
+
+fn scope_line(read: &MemoryRead, width: usize, utc_offset_secs: i32) -> Line<'static> {
+    Line::styled(
+        truncate(
+            &format!("read at {}", clock(read.at, utc_offset_secs)),
+            width,
+        ),
+        dim(),
+    )
 }
 
 fn title(system: &str, env: &str) -> String {
@@ -110,13 +177,7 @@ fn draw_read(frame: &mut Frame, body: Rect, read: &MemoryRead, utc_offset_secs: 
     let lines_left = usize::from(body.height).saturating_sub(1 + MIN_PLOT_ROWS);
     let (running, replaced) = split_running(&read.pods, read.at);
     let legend = legend(&running, replaced.len(), width, lines_left.max(1));
-    let scope = Line::styled(
-        truncate(
-            &format!("read at {}", clock(read.at, utc_offset_secs)),
-            width,
-        ),
-        dim(),
-    );
+    let scope = scope_line(read, width, utc_offset_secs);
     let tail = legend.len() + 1;
     let room = usize::from(body.height).saturating_sub(tail);
     if width < MIN_PLOT_WIDTH {
@@ -165,17 +226,7 @@ fn chart<'a>(
     pods: &[PodMemory],
     utc_offset_secs: i32,
 ) -> Chart<'a> {
-    let first = pods
-        .iter()
-        .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
-        .min()
-        .unwrap_or_default();
-    let last = pods
-        .iter()
-        .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
-        .max()
-        .unwrap_or_default()
-        .max(first + 60);
+    let (first, last) = window(pods);
     let top = top(pods);
     let datasets: Vec<Dataset<'a>> = lines
         .iter()
@@ -187,10 +238,7 @@ fn chart<'a>(
                 .data(points)
         })
         .collect();
-    let at = |secs: i64| {
-        let time = UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).unwrap_or_default());
-        clock(time, utc_offset_secs)[..5].to_string()
-    };
+    let at = |secs: i64| minute(secs, utc_offset_secs);
     Chart::new(datasets)
         .x_axis(
             Axis::default()
@@ -207,6 +255,26 @@ fn chart<'a>(
         .legend_position(None)
 }
 
+pub(super) fn window(pods: &[PodMemory]) -> (i64, i64) {
+    let first = pods
+        .iter()
+        .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
+        .min()
+        .unwrap_or_default();
+    let last = pods
+        .iter()
+        .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
+        .max()
+        .unwrap_or_default()
+        .max(first + 60);
+    (first, last)
+}
+
+pub(super) fn minute(secs: i64, utc_offset_secs: i32) -> String {
+    let time = UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).unwrap_or_default());
+    clock(time, utc_offset_secs)[..5].to_string()
+}
+
 fn top(pods: &[PodMemory]) -> u32 {
     let highest = pods
         .iter()
@@ -216,7 +284,7 @@ fn top(pods: &[PodMemory]) -> u32 {
     highest.div_ceil(1000).max(1) * 10
 }
 
-fn colour(index: usize) -> Color {
+pub(super) fn colour(index: usize) -> Color {
     COLOURS[index % COLOURS.len()]
 }
 
