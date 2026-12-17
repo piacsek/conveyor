@@ -55,6 +55,9 @@ where
             Input::Fetching(stage, tab) => app.fetching(stage, tab),
             Input::Data(stage, tab, data) => {
                 let landed_deploy = stage == Stage::Deployed && data.is_ok();
+                if stage == Stage::Deployed && data.is_err() {
+                    app.hot_failed(tab);
+                }
                 let shown_deploy = landed_deploy && tab == app.stage(stage).active_tab();
                 app.receive(stage, tab, data);
                 if shown_deploy {

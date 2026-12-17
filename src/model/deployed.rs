@@ -49,7 +49,7 @@ impl Deployment {
         let sha = self.sha.as_deref()?;
         self.pods
             .iter()
-            .filter(|pod| pod.sha.as_deref() == Some(sha))
+            .filter(|pod| pod.sha.as_deref() == Some(sha) && pod.owner.is_some())
             .max_by_key(|pod| pod.started_at)?
             .owner
             .as_deref()

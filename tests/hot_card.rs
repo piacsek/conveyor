@@ -358,6 +358,67 @@ fn a_pod_without_a_replicaset_owner_gives_no_warning() {
 }
 
 #[test]
+fn a_failed_fetch_of_the_tab_clears_its_warning() {
+    let mut h = watched(220);
+    let mut inputs = answered_on(staging_then_prod(), Ok(vec![current(Some(97), None)]));
+    inputs.push(failed_in(Stage::Deployed, 0, "kubectl did not answer"));
+
+    h.run(inputs).unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(!prod.contains('%'), "{prod}");
+}
+
+#[test]
+fn an_answer_in_flight_when_the_tab_fails_is_dropped() {
+    let mut h = watched(220);
+
+    h.run(vec![
+        builds(main_builds()),
+        deployed(staging_then_prod()),
+        failed_in(Stage::Deployed, 0, "kubectl did not answer"),
+        answered(0, "prod", Ok(vec![current(Some(97), None)])),
+    ])
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(!prod.contains('%'), "{prod}");
+}
+
+#[test]
+fn another_tabs_failed_fetch_keeps_this_tabs_warning() {
+    let mut h = two_tabs();
+    let mut inputs = answered_on(staging_then_prod(), Ok(vec![current(Some(97), None)]));
+    inputs.push(failed_in(Stage::Deployed, 1, "kubectl did not answer"));
+
+    h.run(inputs).unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.contains("CPU 97%"), "{prod}");
+}
+
+#[test]
+fn a_newer_pod_without_an_owner_does_not_hide_the_replicaset() {
+    let mut h = watched(220);
+    let mut prod = hot("prod", 26);
+    let mut older = pod("api-7d9c6b5f48-x2k9p", 26);
+    older.started_at = Some(UNIX_EPOCH + Duration::from_secs(NOW - 3600));
+    let mut copy = pod("api-debug", 26);
+    copy.owner = None;
+    copy.started_at = Some(UNIX_EPOCH + Duration::from_secs(NOW - 60));
+    prod.pods = vec![older, copy];
+
+    h.run(answered_on(
+        vec![hot("staging", 29), prod],
+        Ok(vec![current(Some(97), None)]),
+    ))
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.contains("CPU 97%"), "{prod}");
+}
+
+#[test]
 fn zen_keeps_the_warning_on_the_title_row() {
     let mut h = watched(220);
     let mut inputs = answered_on(staging_then_prod(), Ok(vec![current(Some(97), None)]));

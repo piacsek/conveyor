@@ -47,7 +47,7 @@ memory limit.
    `metadata.ownerReferences`). Review round 1 replaced the pod name less its last `-` part,
    since Kubernetes cuts a generated pod name's base to 58 characters, so a long Deployment name
    gave a prefix no facet matched. With none (no pods read yet, none of that version, or no
-   ReplicaSet owner), or no facet of that name in the answer, no warning shows.
+   ReplicaSet owner; only owned pods are picked from, so a newer bare pod hides nothing), or no facet of that name in the answer, no warning shows.
 4. The read runs once per environment with `newrelic_cluster` (and the chart's other conditions:
    a `[newrelic] account_id` and a namespace), when a successful fetch of that Deployed tab
    lands, for that tab's rows only, and lands in that tab. A failed fetch asks nothing. An
@@ -81,6 +81,7 @@ memory limit.
 | no reading yet (asked, before the answer) | as today |
 | pods not read, or none of the deployed version | as today |
 | the pod of the deployed version has no ReplicaSet owner | as today |
+| a newer ownerless pod of the deployed version beside an owned one (`kubectl debug --copy-to`) | the owned pod's ReplicaSet |
 | the answer has no facet for the current ReplicaSet | as today |
 | both under 85 (84.4 rounds to 84) | as today |
 | CPU only at 85 or more (84.5 rounds to 85) | `CPU 85%` orange before the marker |
@@ -93,7 +94,8 @@ memory limit.
 | failure (not found, timeout, NerdGraph error, unreadable) | as today, no error |
 | a later fetch lands | the last reading until the new answer |
 | another tab's fetch lands | asks for that tab's rows only |
-| a failed fetch lands | nothing asked |
+| a failed fetch of the tab lands | nothing asked, the tab's warnings cleared and an answer still in flight for it dropped, until the next successful fetch and answer (review round 2: a dropped Teleport or VPN otherwise kept a stale warning for hours) |
+| another tab's fetch fails | this tab's warnings stay |
 | zen | the title row with its warning |
 
 ## Reads from outside conveyor

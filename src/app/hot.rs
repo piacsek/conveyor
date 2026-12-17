@@ -32,7 +32,9 @@ impl App {
 
     pub fn receive_hot(&mut self, ask: HotAsk, result: Result<Vec<ReplicaSetUsage>, Failure>) {
         let key = hot_key(&ask);
-        self.hot_asked.remove(&key);
+        if !self.hot_asked.remove(&key) {
+            return;
+        }
         match result {
             Ok(sets) => {
                 self.hot.insert(key, sets);
@@ -41,6 +43,11 @@ impl App {
                 self.hot.remove(&key);
             }
         }
+    }
+
+    pub(super) fn hot_failed(&mut self, tab: usize) {
+        self.hot.retain(|(shown, _), _| *shown != tab);
+        self.hot_asked.retain(|(shown, _)| *shown != tab);
     }
 
     pub fn hot_on(&self, tab: usize, row: &Deployment) -> Option<&ReplicaSetUsage> {

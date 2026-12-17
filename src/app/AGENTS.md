@@ -478,8 +478,10 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   successful fetch of any Deployed tab sends `Request::Hot(HotAsk)` for each of that tab's rows
   with a chart target (`App::hot_needed`), one per row not already in flight (`App::hot_asked`),
   so a slow New Relic never queues reads; `Input::Hot` lands in `App::hot` under its tab and row
-  key, and a failure clears it. `App::hot_on` picks the facet of the row's current ReplicaSet
-  (`Deployment::replica_set`: the ReplicaSet owner of the newest pod of the deployed sha, from
+  key, and a failure clears it. A failed fetch of a tab clears that tab's readings and drops an
+  answer still in flight for it (`App::hot_failed`), so a dropped Teleport or VPN never leaves a
+  stale warning. `App::hot_on` picks the facet of the row's current ReplicaSet
+  (`Deployment::replica_set`: the ReplicaSet owner of the newest owned pod of the deployed sha, from
   `metadata.ownerReferences`, since Kubernetes cuts a long generated pod name; no owner, no warning).
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
