@@ -108,7 +108,7 @@ fn resource_line(shown: Resource) -> Line<'static> {
 fn draw_read(frame: &mut Frame, body: Rect, read: &MemoryRead, utc_offset_secs: i32) {
     let width = usize::from(body.width);
     let lines_left = usize::from(body.height).saturating_sub(1 + MIN_PLOT_ROWS);
-    let (running, replaced) = split_running(&read.pods);
+    let (running, replaced) = split_running(&read.pods, read.at);
     let legend = legend(&running, replaced.len(), width, lines_left.max(1));
     let scope = Line::styled(
         truncate(

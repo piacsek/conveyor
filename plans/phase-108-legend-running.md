@@ -17,18 +17,20 @@ lines. The legend should name only the pods running now.
 
 ## Decided
 
-1. Everything the issue asks: a pod is running when it has a sample in the latest minute of the
-   reading; each running pod keeps its own colour and `━ <pod>` entry; pods replaced during the
+1. Everything the issue asks: a pod is running when it has a sample in the latest minute (decision
+   2 says how recent); each running pod keeps its own colour and `━ <pod>` entry; pods replaced during the
    window are drawn in dim grey and share one entry, `━ N replaced`; colours go to running pods
    only; no `replaced` entry when none was replaced; with no running pod every pod counts as
    replaced and the empty line is unchanged; memory and CPU alike.
-2. The latest minute is the latest `beginTimeSeconds` of the whole reading, not the wall clock,
-   so a reading is judged on its own data. A pod counts as running when its last sample is at or
-   after that minute less 120 s (the latest bucket or the two before it): the latest bucket is
-   the minute still filling, and New Relic answers `null` for a live pod whose scrape has not
-   landed yet, or that missed one (review round 1). A pod replaced in the last two minutes reads
-   as running until then; accepted. A reading with any sample therefore has a running pod, and
-   "no running pod" is the reading with no sample, which keeps its empty line.
+2. A pod counts as running when its last sample's `beginTimeSeconds` is at or after the
+   reading's own time (`MemoryRead::at`, when the answer landed; both Unix seconds) less 180 s.
+   That covers the still-filling newest minute, which New Relic answers `null` for a live pod
+   whose scrape has not landed, and one or two late scrapes (review round 1), and stays
+   deterministic: no clock is read at draw time. Anchored on the read and not on the reading's
+   newest sample (review round 2), so a reading nothing reported in lately (an environment scaled
+   to 0, an agent that stopped) has no running pod: every pod is drawn grey and the legend is
+   `━ N replaced` alone. A pod replaced in the last three minutes reads as running until then;
+   accepted. A reading with no sample at all keeps its empty line.
 3. Replaced pods are drawn before running ones, so a running pod's line is on top where they
    cross.
 4. The `+N more` fold for running pods stays as it is when they overflow the legend rows.
@@ -50,10 +52,11 @@ lines. The legend should name only the pods running now.
 | every pod running (no deploy in the hour) | one colour per pod, as today | `━ <pod>` per pod, no `replaced` entry |
 | running and replaced pods | replaced in grey under the running ones, colours from the first running pod | `━ <pod>` per running pod, then `━ N replaced` |
 | a live pod without a sample in the newest one or two minutes | its colour | `━ <pod>`, still running |
-| a pod whose last sample is three minutes or more before the newest | grey | counted in `━ N replaced` |
-| a pod replaced one or two minutes ago | its colour | `━ <pod>` until its last sample is three minutes back |
+| a pod whose last sample began more than 180 s before the read | grey | counted in `━ N replaced` |
+| a pod replaced within the last three minutes | its colour | `━ <pod>` until its last sample is more than 180 s before a read |
 | one pod | its colour | `━ <pod>` |
-| no running pod (no sample at all) | none | `no samples in the last hour for container <deployment> in <namespace>`, as today |
+| no running pod, samples ended more than 180 s before the read | every line grey | `━ N replaced` alone |
+| no sample at all | none | `no samples in the last hour for container <deployment> in <namespace>`, as today |
 | more running pods than the legend's rows hold | as above | `+N more` on the last line, as today; `N` counts the replaced pods when it hides their entry |
 | more than six running pods | colours repeat from the seventh running pod | as above |
 

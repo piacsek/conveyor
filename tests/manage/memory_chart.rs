@@ -249,7 +249,7 @@ fn a_pod_missing_the_newest_two_minutes_is_still_running() {
 }
 
 #[test]
-fn a_pod_whose_last_sample_is_three_minutes_back_is_replaced() {
+fn a_pod_whose_last_sample_is_four_minutes_before_the_read_is_replaced() {
     let mut h = sized(160, 30);
 
     h.run(chart_of(vec![
@@ -264,6 +264,23 @@ fn a_pod_whose_last_sample_is_three_minutes_back_is_replaced() {
         "{screen}"
     );
     assert!(!screen.contains("api-7c9d8b6f5-m8w3z"), "{screen}");
+}
+
+#[test]
+fn with_nothing_reported_lately_every_pod_counts_as_replaced() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        missing_newest("api-7c9d8b6f5-x2k4q", 4000, 10),
+        missing_newest("api-7c9d8b6f5-m8w3z", 2000, 10),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ ━ 2 replaced "), "{screen}");
+    assert!(!screen.contains("api-7c9d8b6f5-x2k4q"), "{screen}");
+    assert!(!screen.contains("api-7c9d8b6f5-m8w3z"), "{screen}");
+    assert!(!braille_colours(&h).contains(&Color::Cyan));
 }
 
 fn sized(width: u16, height: u16) -> Harness {

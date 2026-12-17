@@ -171,10 +171,10 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   without a sample) is skipped; pods sort by name, samples by time. Values are kept as
   hundredths of a percent (`u32`) so `Input` and `Mode` keep `Eq`. `nrql` escapes `\` and `'` in the cluster,
   namespace and deployment, the NRQL string rules, and asks `LIMIT MAX` facets (NRQL keeps 10 by default). `tests/fixtures/memory.json` is invented.
-- **A pod is running when it has a sample in the reading's last three minutes** (`split_running`,
-  #279): at or after the latest `beginTimeSeconds` of the whole reading less 120 s, not the
-  clock, since New Relic answers `null` for a live pod whose scrape of the newest, still-filling
-  minute has not landed; every other pod was replaced during the hour.
+- **A pod is running when its last sample began within 180 s of the read** (`split_running`,
+  #279): `beginTimeSeconds` against `MemoryRead::at` (both Unix seconds), not the clock at draw
+  time, which covers the still-filling minute New Relic answers `null` for and a late scrape or
+  two; every other pod was replaced, and a reading nothing reported in lately is all replaced.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.
   `tests/fixtures/` carries verbatim `gh` output; refresh it when GitHub changes shape.
