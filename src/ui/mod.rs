@@ -7,6 +7,7 @@ mod footer;
 mod health;
 pub mod help;
 mod link;
+mod memory;
 mod rows;
 pub mod splash;
 mod style;
@@ -26,6 +27,7 @@ use crate::ui::dialog::{draw_confirm, draw_manage};
 use crate::ui::footer::{draw_footer, draw_overlay_footer};
 use crate::ui::health::draw_health;
 use crate::ui::help::draw_help;
+use crate::ui::memory::draw_memory;
 use crate::ui::style::dim;
 
 pub use crate::ui::footer::logo;
@@ -105,6 +107,9 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     if let Mode::Health(view) = &app.mode {
         let view = view.clone();
         draw_health(frame, whole, app, &view);
+    }
+    if let Mode::Memory(view) = &app.mode {
+        draw_memory(frame, whole, view, app.utc_offset_secs);
     }
 }
 

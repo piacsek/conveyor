@@ -1,7 +1,7 @@
 use std::io;
 
 use conveyor::app::{Input, Request, Stage};
-use conveyor::config::{Config, Deploy, DeployEnv, Repo};
+use conveyor::config::{Config, Deploy, DeployEnv, Newrelic, Repo};
 use conveyor::model::builds::BuildStatus;
 use conveyor::model::deployed::Deployment;
 use conveyor::sources::failure::Failure;
@@ -208,6 +208,40 @@ fn s_is_refused_while_the_sync_runs() {
 
     assert!(!h.screen().contains("Manage uat"), "{}", h.screen());
     assert!(h.screen().contains("syncing acme-uat…"), "{}", h.screen());
+}
+
+#[test]
+fn while_the_sync_runs_s_still_offers_the_memory_chart_and_g_opens_it() {
+    let config = Config {
+        newrelic: Newrelic {
+            account_id: Some(7),
+        },
+        ..Config::default()
+    };
+    let mut h = Harness::with_config(160, 20, config);
+    let mut uat = with_app(deployment("uat", 28, None), "acme-uat");
+    uat.newrelic_cluster = Some("acme-staging".to_string());
+    uat.namespace = "web".to_string();
+
+    h.run(focused(vec![
+        builds(main_builds()),
+        deployed(vec![uat]),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('u')),
+        key(KeyCode::Char('y')),
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('g')),
+    ]))
+    .unwrap();
+
+    assert!(h.screen().contains("memory · uat"), "{}", h.screen());
+    assert!(
+        h.requests
+            .iter()
+            .any(|request| matches!(request, Request::Memory(_))),
+        "{:?}",
+        h.requests
+    );
 }
 
 #[test]

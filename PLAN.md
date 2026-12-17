@@ -108,7 +108,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 101 | [merge queue health shows the last 3 months instead of the calendar quarter (#264)](plans/phase-101-last-3-months.md) | v0.56.0 |
 | 102 | [zoom shows the details beside the column on a wide terminal](plans/phase-102-zoom-side-details.md) | v0.56.3 |
 | 103 | [`l` in a Deployed environment's popup logs in to Teleport again](plans/phase-103-tsh-login.md) | v0.57.0 |
-| 104 | [each column title starts with its own icon under Nerd Font icons (#272)](plans/phase-104-title-icons.md) | |
+| 104 | [each column title starts with its own icon under Nerd Font icons (#272)](plans/phase-104-title-icons.md) | v0.57.1 |
+| 105 | [a memory chart for a Deployed environment](plans/phase-105-memory-chart.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
@@ -148,3 +149,5 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
   them, `set_filter` takes a filter, never `None`, and the follow-up refresh of a merge, update
   or status change (and the `follow_up_prs` timer) asks for the tab the write was made in, not
   the one active when its result arrives or the timer fires (sweep of phase 70: phases 66 and 69).
+- One test that draws each view at every width from the narrowest up and fails on any overflow or
+  lost mark: widths broke three times in phases 102 and 104 despite the widths table.

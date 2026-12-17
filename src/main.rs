@@ -29,6 +29,7 @@ use conveyor::sources::github::{CliGh, Github};
 use conveyor::sources::health::RateLimit;
 use conveyor::sources::health_cache::{self, HealthCache};
 use conveyor::sources::kube::{CliKubectl, Kube};
+use conveyor::sources::newrelic::{CliNewrelic, Newrelic};
 use conveyor::worker;
 
 fn main() -> ExitCode {
@@ -72,12 +73,13 @@ fn main() -> ExitCode {
             let kube_log = log.clone();
             let context_log = log.clone();
             let argocd = CliArgocd::default().with_log(log.clone());
+            let newrelic = CliNewrelic::default().with_log(log.clone());
             tui(
                 (config, config_error),
                 log,
                 move || CliGh::default().with_log(gh_log.clone()),
                 move || CliKubectl::default().with_log(kube_log.clone()),
-                argocd,
+                (argocd, newrelic),
                 SystemOpener::default().with_kube(CliKubectl::default().with_log(context_log)),
                 false,
             )
@@ -91,7 +93,7 @@ fn main() -> ExitCode {
                 Log::default(),
                 Demo::default,
                 Demo::default,
-                Demo,
+                (Demo, Demo),
                 DemoOpener::default(),
                 true,
             )
@@ -179,7 +181,7 @@ fn tui<G, K>(
     log: Log,
     gh: impl Fn() -> G,
     kube: impl Fn() -> K,
-    argocd: impl Argocd + Send + 'static,
+    (argocd, newrelic): (impl Argocd + Send + 'static, impl Newrelic + Send + 'static),
     opener: impl Opener,
     demo: bool,
 ) -> io::Result<()>
@@ -273,6 +275,11 @@ where
         let result = argocd.sync(&target.app);
         Input::Synced(target, result)
     });
+    let memory_latest = Arc::new(Mutex::new(None));
+    let newest_memory = Arc::clone(&memory_latest);
+    let memories = worker::spawn(tx.clone(), move |ask: conveyor::app::MemoryAsk| {
+        worker::read_memory(&newrelic, ask, &newest_memory)
+    });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
     let health_latest = Arc::new(Mutex::new(None));
@@ -313,6 +320,7 @@ where
     app.demo = demo;
     app.utc_offset_secs = utc_offset_secs;
     app.health_latest = health_latest;
+    app.memory_latest = memory_latest;
     app.health_asked = health_asked;
     let result = run(
         &mut terminal,
@@ -368,6 +376,9 @@ where
             }
             Request::RereadHealth(key) => {
                 let _ = health.send(worker::HealthAsk { key, fresh: true });
+            }
+            Request::Memory(ask) => {
+                let _ = memories.send(ask);
             }
             Request::Compare(ask) => {
                 let _ = compares.send(ask);

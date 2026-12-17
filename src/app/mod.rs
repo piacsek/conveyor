@@ -17,19 +17,22 @@ mod compare;
 mod health;
 mod jobs;
 mod keymap;
+mod memory;
 mod navigation;
 mod run;
 mod stages;
 
 pub use actions::{
-    CheckoutTarget, Choice, Failure, Handoff, K9sTarget, Menu, MergeTarget, Offer, Pending, Rerun,
-    StatusTarget, SyncTarget, TshTarget, UpdateTarget, Watch, WatchTarget, Write, WriteKind,
+    CheckoutTarget, Choice, Failure, Handoff, K9sTarget, MemoryTarget, Menu, MergeTarget, Offer,
+    Pending, Rerun, StatusTarget, SyncTarget, TshTarget, UpdateTarget, Watch, WatchTarget, Write,
+    WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
 pub use compare::{CompareAsk, CompareKey, Compared};
 pub use health::{HealthAsked, HealthKey, HealthView, News, Reading};
 pub use jobs::{JobsState, LogState};
+pub use memory::{MEMORY_EVERY, MemoryAsk, MemoryRead, MemoryView};
 pub use run::run;
 pub use stages::{
     BuildsStage, Context, DeployedStage, PrsStage, QueueStage, Rows, Stage, StageView,
@@ -62,6 +65,10 @@ pub enum Input {
         result: Result<PrState, crate::sources::failure::Failure>,
     },
     Health(HealthKey, News),
+    Memory(
+        MemoryAsk,
+        Result<Vec<crate::model::memory::PodMemory>, crate::sources::failure::Failure>,
+    ),
     Tick(SystemTime),
     Resize,
     Resumed,
@@ -92,6 +99,7 @@ pub enum Action {
     Sync(SyncTarget),
     Health(HealthKey),
     RereadHealth(HealthKey),
+    Memory(MemoryAsk),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +132,7 @@ pub enum Request {
     },
     Health(HealthKey),
     RereadHealth(HealthKey),
+    Memory(MemoryAsk),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -136,6 +145,7 @@ pub enum Mode {
     Confirm(Pending),
     Manage(Menu),
     Health(HealthView),
+    Memory(MemoryView),
 }
 
 pub struct App {
@@ -175,6 +185,8 @@ pub struct App {
     pub health_plot: u16,
     pub health_latest: Arc<Mutex<Option<HealthKey>>>,
     pub health_asked: Arc<HealthAsked>,
+    pub memory_latest: Arc<Mutex<Option<u64>>>,
+    memory_serial: u64,
     writes: Vec<Write>,
     watches: Vec<Watch>,
     compares: HashMap<CompareKey, Compared>,
@@ -230,6 +242,8 @@ impl App {
             health_plot: 0,
             health_latest: Arc::default(),
             health_asked: Arc::default(),
+            memory_latest: Arc::default(),
+            memory_serial: 0,
             writes: Vec::new(),
             watches: Vec::new(),
             compares: HashMap::new(),

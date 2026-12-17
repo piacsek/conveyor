@@ -6,6 +6,7 @@ pub mod github;
 pub mod health;
 pub mod health_cache;
 pub mod kube;
+pub mod newrelic;
 mod runner;
 
 use std::sync::{Mutex, MutexGuard};

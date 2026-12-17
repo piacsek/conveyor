@@ -9,6 +9,7 @@ mod checkout;
 mod copy;
 mod failures;
 mod handoff;
+mod memory;
 mod merge;
 mod refusal;
 mod rerun;
@@ -25,6 +26,8 @@ pub use failures::Failure;
 use failures::{may_have_happened, timed_out};
 pub(super) use handoff::login_offer;
 pub use handoff::{Handoff, K9sTarget, TshTarget};
+pub use memory::MemoryTarget;
+pub(super) use memory::memory_offer;
 pub use merge::MergeTarget;
 pub use rerun::Rerun;
 pub(super) use rerun::rerun_offer;
@@ -49,6 +52,7 @@ pub enum Choice {
     Copy(Missing),
     Watch(WatchTarget),
     Unwatch(WatchTarget),
+    Memory(MemoryTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,11 +121,19 @@ impl App {
     pub(super) fn ask_to_manage(&mut self) {
         if let Some(busy) = self.write_in_flight() {
             match self.menu() {
-                Ok(mut menu) if self.focus == Stage::Prs && self.watching(menu.subject) => {
-                    menu.offers.retain(|offer| offer.key == 'w');
-                    self.mode = Mode::Manage(menu);
+                Ok(mut menu) => {
+                    let watched = self.focus == Stage::Prs && self.watching(menu.subject);
+                    menu.offers.retain(|offer| {
+                        (watched && offer.key == 'w')
+                            || matches!(offer.choice, Ok(Choice::Memory(_)))
+                    });
+                    if menu.offers.is_empty() {
+                        self.notice = Some(busy);
+                    } else {
+                        self.mode = Mode::Manage(menu);
+                    }
                 }
-                _ => self.notice = Some(busy),
+                Err(_) => self.notice = Some(busy),
             }
             return;
         }
@@ -170,7 +182,9 @@ impl App {
             self.unwatch(target);
             return Action::Continue;
         }
-        if let Some(busy) = self.busy_with(menu.subject) {
+        if let Some(busy) = self.busy_with(menu.subject)
+            && !matches!(choice, Choice::Memory(_))
+        {
             self.notice = Some(busy);
             return Action::Continue;
         }
@@ -228,6 +242,7 @@ impl App {
             }
             Choice::Sync(target) => self.mode = Mode::Confirm(Pending::Sync(target)),
             Choice::Watch(target) => self.mode = Mode::Confirm(Pending::Watch(target)),
+            Choice::Memory(target) => return self.open_memory(target),
             Choice::Unwatch(_) => {}
         }
         Action::Continue

@@ -25,7 +25,9 @@ tests/dead_code.rs no unused `pub` item
 - **A test must be able to fail for the bug it names.** Pick data where the wrong behaviour
   gives a different answer: select or filter to a row other than the first (a reset to 0 passes
   otherwise), and assert the whole notice, not a prefix (`contains("copied #1")` matched a row
-  hash starting with 1).
+  hash starting with 1). A red run counts only when it fails on the assertion the test is about, for the
+  reason it names; a failure from its data or the terminal width is fixed in the test first, since
+  one such red proved nothing in phases 100 and 104.
 - **`tests/scripts/screenshots.rs` is `#[ignore]` and returns early** without freeze, Google
   Chrome or the FiraCode Nerd Font, since CI runs ignored tests too and has no freeze; run it
   with `cargo nextest run --test scripts --run-ignored only screenshots`.

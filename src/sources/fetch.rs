@@ -515,6 +515,8 @@ impl DeploySource {
             context: env.context.clone(),
             namespace: env.namespace.clone(),
             argocd_app: env.argocd_app.clone(),
+            deployment: env.deployment.clone(),
+            newrelic_cluster: env.newrelic_cluster.clone(),
             ..Default::default()
         };
         let rollout = match read.rollout {
