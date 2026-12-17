@@ -345,12 +345,13 @@ fn pod_lines(
     ];
     parts.extend(pod.started_at.map(|at| age(at, now)));
     parts.extend(pod.sha.as_deref().map(sha8));
-    let mut spans = vec![
-        Span::styled(glyph.to_string(), Style::default().fg(color)),
-        Span::raw(format!(" {}", parts.join("  "))),
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled(glyph.to_string(), Style::default().fg(color)),
+            Span::raw(format!(" {}", parts.join("  "))),
+        ]),
+        Line::from(usage_spans(usage, icons)),
     ];
-    spans.extend(usage_spans(usage, icons));
-    let mut lines = vec![Line::from(spans)];
     let mut why: Vec<String> = pod
         .last_exit
         .iter()

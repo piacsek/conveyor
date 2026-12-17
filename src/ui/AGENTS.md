@@ -157,16 +157,16 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **Colors** come from the ANSI palette so terminal themes apply. Do not hardcode hex. The one
   exception is the pod usage's orange, `Color::Indexed(208)` of the 256-colour palette, since the
   ANSI palette has no orange and the four bands need one between yellow and red.
-- **Each pod row of the Deployed details pane ends with its usage** (`usage.rs`, #282,
-  `plans/phase-110-pod-usage.md` holds the states): two spaces after the row's last field, then
-  `CPU N%  Mem N%`, each segment (under `nerd` its icon, a space, then the label) in its band's
+- **Each pod row of the Deployed details pane has its usage on the line under it** (`usage.rs`,
+  #282, `plans/phase-110-pod-usage.md` holds the states), before its `last exit` and waiting
+  line, so a narrow or zoomed pane never clips it (#293): two spaces of indent, under the pod
+  name, then `CPU N%  Mem N%`, each segment (under `nerd` its icon, a space, then the label) in its band's
   colour on the whole percent shown: under 70 green, under 85 yellow, under 95 `Indexed(208)`,
   else red; CPU past 100 shows as is. Before the answer, for a pod missing from it or with a
   `null` value, after a failure, and for an environment the chart could not read (no
   `newrelic_cluster`, account or namespace), the segment reads a dim `CPU –` or `Mem –`; a
   failure puts nothing else on the pane, since the usage is a glance and the chart shows errors.
-  The usage comes last so a narrow pane clips it before the row's own fields. The chart popup's
-  resource line puts the same icons before `Memory` and `CPU` under `nerd`.
+  The chart popup's resource line puts the same icons before `Memory` and `CPU` under `nerd`.
 - The Deployed row glyphs (`✓`, `◐`, `○`, `✗`): see the Deployed bullet in `src/sources/AGENTS.md`.
 - The deploy health icons (`⚠`, `‼`, `?`) and the rules behind them: see `src/model/AGENTS.md`.
 - A queue card whose run speaks for the entry: see `src/model/AGENTS.md`.

@@ -5,7 +5,7 @@ use std::io;
 use conveyor::app::Stage;
 use conveyor::app::{Input, MemoryTarget, Request, UsageAsk};
 use conveyor::config::{Config, Deploy, Icons, Newrelic, Repo};
-use conveyor::model::deployed::{Deployment, Pod};
+use conveyor::model::deployed::{Deployment, LastExit, Pod};
 use conveyor::model::usage::PodUsage;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
@@ -22,7 +22,7 @@ fn the_details_pane_on_an_environment_asks_new_relic_once_for_its_pods() {
 }
 
 #[test]
-fn an_answer_ends_each_pod_row_with_its_cpu_and_memory() {
+fn an_answer_puts_each_pods_cpu_and_memory_on_a_line_under_its_row() {
     let mut h = watched();
 
     h.run(details_on(
@@ -37,15 +37,16 @@ fn an_answer_ends_each_pod_row_with_its_cpu_and_memory() {
     ))
     .unwrap();
 
-    let screen = h.screen();
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU 12%  Mem 41%"),
-        "{screen}"
+    assert_eq!(
+        row_of(&h, "api-5b8f7c6d94-hq4zt"),
+        "✓ api-5b8f7c6d94-hq4zt  Running  restarts 0"
     );
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-m7wvn  Running  restarts 0  CPU 78%  Mem 88%"),
-        "{screen}"
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU 12%  Mem 41%");
+    assert_eq!(
+        row_of(&h, "api-5b8f7c6d94-m7wvn"),
+        "✓ api-5b8f7c6d94-m7wvn  Running  restarts 0"
     );
+    assert_eq!(under(&h, "api-5b8f7c6d94-m7wvn"), "  CPU 78%  Mem 88%");
 }
 
 #[test]
@@ -54,11 +55,7 @@ fn before_the_answer_each_pod_row_reads_dim_dashes() {
 
     h.run(details_on(prod(), Vec::new())).unwrap();
 
-    let screen = h.screen();
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU –  Mem –"),
-        "{screen}"
-    );
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU –  Mem –");
     assert!(cell_at(&h, "CPU –").add_modifier.contains(Modifier::DIM));
     assert!(cell_at(&h, "Mem –").add_modifier.contains(Modifier::DIM));
 }
@@ -76,15 +73,8 @@ fn a_pod_missing_from_the_answer_reads_dim_dashes() {
     ))
     .unwrap();
 
-    let screen = h.screen();
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU 12%  Mem –"),
-        "{screen}"
-    );
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-m7wvn  Running  restarts 0  CPU –  Mem –"),
-        "{screen}"
-    );
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU 12%  Mem –");
+    assert_eq!(under(&h, "api-5b8f7c6d94-m7wvn"), "  CPU –  Mem –");
 }
 
 #[test]
@@ -97,11 +87,8 @@ fn a_failed_read_reads_dim_dashes_and_puts_no_error_on_the_pane() {
     ))
     .unwrap();
 
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU –  Mem –");
     let screen = h.screen();
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU –  Mem –"),
-        "{screen}"
-    );
     assert!(!screen.contains("newrelic not found on PATH"), "{screen}");
 }
 
@@ -113,17 +100,14 @@ fn without_a_newrelic_cluster_the_rows_read_dashes_and_nothing_is_asked() {
 
     h.run(details_on(row, Vec::new())).unwrap();
 
-    let screen = h.screen();
-    assert!(
-        screen.contains("✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU –  Mem –"),
-        "{screen}"
-    );
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU –  Mem –");
     assert_eq!(usage_requests(&h), Vec::new());
 }
 
 #[test]
 fn each_segment_is_coloured_by_its_band() {
     let mut h = watched();
+    h.terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 36)).unwrap();
     let mut row = prod();
     row.pods = vec![
         running("api-1"),
@@ -171,14 +155,13 @@ fn nerd_icons_lead_each_segment_in_its_colour() {
     ))
     .unwrap();
 
-    let screen = h.screen();
-    assert!(
-        screen.contains("restarts 0  \u{f0e7} CPU 12%  \u{f035b} Mem 88%"),
-        "{screen}"
+    assert_eq!(
+        under(&h, "api-5b8f7c6d94-hq4zt"),
+        "  \u{f0e7} CPU 12%  \u{f035b} Mem 88%"
     );
-    assert!(
-        screen.contains("restarts 0  \u{f0e7} CPU –  \u{f035b} Mem –"),
-        "{screen}"
+    assert_eq!(
+        under(&h, "api-5b8f7c6d94-m7wvn"),
+        "  \u{f0e7} CPU –  \u{f035b} Mem –"
     );
     assert_eq!(cell_at(&h, "\u{f0e7} CPU 12%").fg, Some(Color::Green));
     assert_eq!(
@@ -253,7 +236,7 @@ fn closing_the_pane_ends_the_latest_ask() {
 }
 
 #[test]
-fn on_a_narrow_pane_the_usage_is_cut_after_the_rows_own_fields() {
+fn on_a_narrow_pane_the_usage_stays_whole_on_its_own_line() {
     let mut h = watched();
     h.terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 30)).unwrap();
 
@@ -266,10 +249,31 @@ fn on_a_narrow_pane_the_usage_is_cut_after_the_rows_own_fields() {
     ))
     .unwrap();
 
-    let screen = h.screen();
-    assert!(
-        screen.contains("│✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU 12%  Mem │"),
-        "{screen}"
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU 12%  Mem 41%");
+}
+
+#[test]
+fn the_usage_line_comes_before_the_pods_last_exit() {
+    let mut h = watched();
+    let mut row = prod();
+    row.pods[0].last_exit = Some(LastExit {
+        reason: "OOMKilled".to_string(),
+        exit_code: 137,
+    });
+
+    h.run(details_on(
+        row,
+        vec![answered(
+            1,
+            Ok(vec![usage("api-5b8f7c6d94-hq4zt", Some(12), Some(41))]),
+        )],
+    ))
+    .unwrap();
+
+    assert_eq!(under(&h, "api-5b8f7c6d94-hq4zt"), "  CPU 12%  Mem 41%");
+    assert_eq!(
+        under(&h, "CPU 12%  Mem 41%"),
+        "    last exit: OOMKilled (137)"
     );
 }
 
@@ -435,4 +439,30 @@ fn cell_at(h: &Harness, text: &str) -> ratatui::style::Style {
     let x = line[..line.find(text).unwrap()].chars().count();
     h.cell(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
         .style()
+}
+
+fn row_of(h: &Harness, text: &str) -> String {
+    line_from_pod_column(h, text, 0)
+}
+
+fn under(h: &Harness, text: &str) -> String {
+    line_from_pod_column(h, text, 1)
+}
+
+fn line_from_pod_column(h: &Harness, text: &str, offset: usize) -> String {
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    let y = lines
+        .iter()
+        .position(|line| line.contains(text))
+        .unwrap_or_else(|| panic!("{text} not on screen: {screen}"));
+    let at = lines[y].find(text).unwrap();
+    let border = lines[y][..at].rfind('│').unwrap();
+    let x = lines[y][..border].chars().count() + 1;
+    lines[y + offset]
+        .chars()
+        .skip(x)
+        .collect::<String>()
+        .trim_end_matches(['│', ' '])
+        .to_string()
 }
