@@ -274,6 +274,50 @@ fn groups_already_there_at_the_windows_start_show_no_time() {
     assert!(!screen.contains("▾"), "{screen}");
 }
 
+#[test]
+fn a_group_missing_its_first_minute_shows_no_time() {
+    let mut h = sized(160, 30);
+
+    h.run(split(vec![
+        ran("api-5b8c7d9e4-a1b2c", 0, 60),
+        ran("api-7c9d8b6f5-m8w3z", 1, 60),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ 7c9d8b6f5 "), "{screen}");
+    assert!(!screen.contains("▾"), "{screen}");
+}
+
+#[test]
+fn a_group_starting_three_minutes_in_shows_no_time() {
+    let mut h = sized(160, 30);
+
+    h.run(split(vec![
+        ran("api-5b8c7d9e4-a1b2c", 0, 60),
+        ran("api-7c9d8b6f5-m8w3z", 3, 60),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ 7c9d8b6f5 "), "{screen}");
+    assert!(!screen.contains("▾"), "{screen}");
+}
+
+#[test]
+fn a_group_starting_four_minutes_in_shows_its_time() {
+    let mut h = sized(160, 30);
+
+    h.run(split(vec![
+        ran("api-5b8c7d9e4-a1b2c", 0, 60),
+        ran("api-7c9d8b6f5-m8w3z", 4, 60),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ 7c9d8b6f5 ▾ 07:04 "), "{screen}");
+}
+
 fn sized(width: u16, height: u16) -> Harness {
     let config = Config {
         newrelic: Newrelic {

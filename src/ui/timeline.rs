@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use crate::app::MemoryRead;
-use crate::model::memory::{PodMemory, split_running};
+use crate::model::memory::{PodMemory, RUNNING_WITHIN_SECS, split_running};
 use crate::text::{display_width, pad_right};
 use crate::ui::memory::{REPLACED, colour, minute, window};
 use crate::ui::style::dim;
@@ -58,7 +58,7 @@ pub(super) fn draw_timeline(
     let prefix = format!("{deployment}-");
     for group in &groups {
         let name = group.name.strip_prefix(&prefix).unwrap_or(group.name);
-        let header = if group.start > first {
+        let header = if group.start > first + RUNNING_WITHIN_SECS {
             format!("{name} ▾ {}", minute(group.start, utc_offset_secs))
         } else {
             name.to_string()

@@ -112,7 +112,7 @@ pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
     Ok(pods)
 }
 
-const RUNNING_WITHIN_SECS: i64 = 180;
+pub const RUNNING_WITHIN_SECS: i64 = 180;
 
 pub fn split_running(
     pods: &[PodMemory],

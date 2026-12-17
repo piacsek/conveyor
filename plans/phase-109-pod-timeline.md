@@ -26,9 +26,10 @@ same window, built from the chart's own reading.
    same window); one row per pod labelled with its name's last `-` part, a bar from its first to
    its last sample in its chart colour; pods grouped under their ReplicaSet hash (the name minus
    its last `-` part, then minus `<deployment>-` for the label); a group shows `▾ HH:MM`, its
-   earliest sample, only when that sample is after the reading's first sample (review round 1: a
-   group already there when the window starts was not deployed then, and the window clips its
-   start); running pods (`split_running`) reach the latest minute,
+   earliest sample, only when that sample is more than 180 s after the reading's first sample
+   (review round 1: a group already there when the window starts was not deployed then, and the
+   window clips its start; review round 2: a running group whose pods missed a scrape in the first
+   minutes would read as a deploy, so the margin is phase 108's `RUNNING_WITHIN_SECS`); running pods (`split_running`) reach the latest minute,
    replaced ones end in `╸` and are dim; the chart's legend is hidden while the split is open;
    `d` again closes it; `h`/`l`, `r`, `Esc` unchanged; the hint and the help view list `d` (the
    README key table mirrors `KEYS`); no New Relic call of its own.
@@ -39,7 +40,7 @@ same window, built from the chart's own reading.
    plus a timeline of at least 24 and the 3-cell separator (inner width under 51), the timeline
    shows full width in place of the chart.
 4. Groups are ordered by their earliest sample, oldest first, a tie by hash (no deploy order is
-   claimed for a tie, since groups already there at the window's start show no time); pods
+   claimed for a tie, since groups starting within 180 s of the window's start show no time); pods
    inside a group by name. Rows that do not fit fold into a dim `+N more` last line, `N` counting pods.
 5. Times are `HH:MM` local time, as the chart's axis labels.
 6. Smallest options for what the issue leaves open:
@@ -49,7 +50,8 @@ same window, built from the chart's own reading.
    - The timeline's first line reads `Pods`, plain, on the resource line's row; then a dim axis
      line with the chart's three labels (first, middle, last minute) over the bars, a label left
      out where it would overlap; then the rows.
-   - A group's header is its hash, plain, then ` ▾ HH:MM` when it started inside the window; pod
+   - A group's header is its hash, plain, then ` ▾ HH:MM` when it started more than 180 s into
+     the window; pod
      rows are indented two cells, and the bars start one cell after the widest pod label.
    - A replaced pod's bar is `DarkGray`, its label plain; a running pod's bar takes its chart
      colour (`COLOURS` by its place among running pods).
@@ -76,7 +78,9 @@ same window, built from the chart's own reading.
 | one pod | one header, one row | the pod's bar alone |
 | two deploys in the hour | the oldest group first, the second with `▾ HH:MM` of its first sample | the second group's bars start where its pods' first samples are |
 | groups already there at the window's start (a stuck rollout, a canary) | by hash, none with `▾ HH:MM` | from the window's first column |
-| groups starting the same minute inside the window | by hash, each with `▾ HH:MM` | as above |
+| a group whose earliest sample is 1 to 3 minutes after the reading's first (missed scrapes) | no `▾ HH:MM` | from its first sample |
+| a group whose earliest sample is 4 minutes or more after the reading's first | `▾ HH:MM` of that sample | from its first sample |
+| groups starting the same minute, more than 180 s into the window | by hash, each with `▾ HH:MM` | as above |
 | more rows than the popup holds | the rows that fit less one, then a dim `+N more` | as above |
 | narrow body (inner width under 51) | the timeline full width in place of the chart | as above |
 | short body (under 5 chart rows) | the chart half reads `too short for the chart`; the timeline shows what fits with its fold | as above |
