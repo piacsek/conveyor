@@ -27,7 +27,7 @@ use failures::{may_have_happened, timed_out};
 pub(super) use handoff::login_offer;
 pub use handoff::{Handoff, K9sTarget, TshTarget};
 pub use memory::MemoryTarget;
-pub(super) use memory::memory_offer;
+pub(super) use memory::{memory_offer, memory_target};
 pub use merge::MergeTarget;
 pub use rerun::Rerun;
 pub(super) use rerun::rerun_offer;

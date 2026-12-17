@@ -66,7 +66,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   and U+F4DD, the watch's eye U+F441, the merge queue health lightbulb U+F0EB and the footer's
   cube U+F01A8 (`md-cube_send`, which needs Nerd Fonts v3: v2 lacks the supplementary-plane
   Material Design range), and the column titles' U+F47F (git-compare), U+F238 (train), U+F487
-  (package) and U+F0C2 (cloud), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  (package) and U+F0C2 (cloud), and the pod usage's U+F0E7 (`nf-fa-bolt`, CPU) and U+F035B
+  (`nf-md-memory`, Mem), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
@@ -147,7 +148,18 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
   jobs, the sha, the pull request. A URL is 60 columns of noise nobody retypes, and both keys
   that need one (`b`, `p`) already hand it to the browser. `y`/`Y` copy them.
-- **Colors** come from the ANSI palette so terminal themes apply. Do not hardcode hex.
+- **Colors** come from the ANSI palette so terminal themes apply. Do not hardcode hex. The one
+  exception is the pod usage's orange, `Color::Indexed(208)` of the 256-colour palette, since the
+  ANSI palette has no orange and the four bands need one between yellow and red.
+- **Each pod row of the Deployed details pane ends with its usage** (`usage.rs`, #282,
+  `plans/phase-110-pod-usage.md` holds the states): two spaces after the row's last field, then
+  `CPU N%  Mem N%`, each segment (under `nerd` its icon, a space, then the label) in its band's
+  colour on the whole percent shown: under 70 green, under 85 yellow, under 95 `Indexed(208)`,
+  else red; CPU past 100 shows as is. Before the answer, for a pod missing from it or with a
+  `null` value, after a failure, and for an environment the chart could not read (no
+  `newrelic_cluster`, account or namespace), the segment reads a dim `CPU –` or `Mem –`; a
+  failure puts nothing else on the pane, since the usage is a glance and the chart shows errors.
+  The usage comes last so a narrow pane clips it before the row's own fields.
 - The Deployed row glyphs (`✓`, `◐`, `○`, `✗`): see the Deployed bullet in `src/sources/AGENTS.md`.
 - The deploy health icons (`⚠`, `‼`, `?`) and the rules behind them: see `src/model/AGENTS.md`.
 - A queue card whose run speaks for the entry: see `src/model/AGENTS.md`.

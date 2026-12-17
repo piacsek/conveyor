@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::app::{
     CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MemoryAsk, MergeTarget, News,
-    StatusTarget, SyncTarget, UpdateTarget,
+    StatusTarget, SyncTarget, UpdateTarget, UsageAsk,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
@@ -118,6 +118,35 @@ pub fn read_memory(newrelic: &impl Newrelic, ask: MemoryAsk, latest: &Mutex<Opti
         &target.deployment,
     );
     Input::Memory(ask, result)
+}
+
+pub fn read_usage(newrelic: &impl Newrelic, ask: UsageAsk, latest: &Mutex<Option<u64>>) -> Input {
+    if !latest
+        .lock()
+        .is_ok_and(|newest| *newest == Some(ask.serial))
+    {
+        return Input::Usage(
+            ask,
+            Err(Failure::from("a newer read was asked".to_string())),
+        );
+    }
+    let target = &ask.target;
+    let result = crate::sources::newrelic::read_pod_usage(
+        newrelic,
+        target.account_id,
+        &target.cluster,
+        &target.namespace,
+        &target.deployment,
+    );
+    Input::Usage(ask, result)
+}
+
+impl Task for UsageAsk {
+    const WORKER: &'static str = "usage";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::Usage(self, Err(failure))
+    }
 }
 
 impl Task for crate::app::MemoryAsk {

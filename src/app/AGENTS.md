@@ -464,6 +464,15 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   resource. `MemoryAsk::resource` picks the query. `d` toggles `MemoryView::timeline`, the pod
   timeline beside the chart (#280), which `h`/`l` and `r` keep and a new popup starts without.
   `Esc` and `q` close it, `q` never quits; other keys do nothing.
+- **The details pane reads its pods' usage** (#282, `plans/phase-110-pod-usage.md`).
+  `App::usage_needed`, run after every input like `jobs_needed`, wants the chart's own target
+  (`actions::memory_target`) while the pane is open on a focused Deployed row; a new target
+  replaces `App::usage` (a `UsageView`, so the old answer and its serial go) and asks at once as
+  `Request::Usage(UsageAsk)`, no target clears it. Each ask takes the next `usage_serial` and
+  writes it to `App::usage_latest` (`None` when the view goes), and `Input::Usage` lands only on
+  the view's serial. A Deployed fetch landing (`App::usage_refreshed` from `run()`) makes the view
+  due again unless an ask is in flight, so it re-reads on the pane's existing refresh with one
+  call per environment, and the last answer stays on screen meanwhile.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

@@ -358,7 +358,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   the demo's clock, under the key of the aggregate the query asks; for memory one of them climbs,
   for CPU one bursts past 100 %, so `docs/memory.png`, `docs/cpu.png` and `docs/pods.png` show a
   deploy inside the hour. `demo/config.toml` sets its own `[newrelic] account_id` and
-  a `newrelic_cluster` on every environment but `dev`, so `dev` shows the dim offer.
+  a `newrelic_cluster` on every environment but `dev`, so `dev` shows the dim offer. A
+  `latest(…)` query (the pod usage) is answered with fixed values for the three `api` `staging`
+  pods of `pods.json`, 12/41, 78/88 and 134/97 (CPU/Mem), so `docs/usage.png` shows four bands.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
@@ -492,5 +494,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   CLI (`plans/phase-106-nerdgraph.md`). Tests use a
   `newrelic` shim (`tests/newrelic.rs`). The `memory` worker calls it through
   `worker::read_memory`, which runs nothing for a queued ask that is no longer `App::memory_latest`;
-  a call already running is not stopped.
+  a call already running is not stopped. The details pane's pod usage (#282) runs the same command
+  with `model::usage::nrql` (`read_pod_usage`) on its own `usage` worker (`worker::read_usage`,
+  `App::usage_latest`), so a chart read in flight never delays it.
 - What each `S` action makes `CliGh` run (`merge`, `update_branch`, `change_status`, `checkout` and its remotes guard, `rerun_failed`, `log_failed`): see `src/app/AGENTS.md`.

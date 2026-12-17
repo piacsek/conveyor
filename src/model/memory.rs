@@ -69,23 +69,31 @@ pub fn nrql(resource: Resource, cluster: &str, namespace: &str, deployment: &str
     )
 }
 
-fn quoted(value: &str) -> String {
+pub(super) fn quoted(value: &str) -> String {
     value.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
-pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
+pub(super) fn results(json: &str) -> Result<Vec<Value>, String> {
     let unreadable = |why: &str| format!("could not read New Relic's answer: {why}");
-    let value: Value = serde_json::from_str(json).map_err(|err| unreadable(&err.to_string()))?;
+    let mut value: Value =
+        serde_json::from_str(json).map_err(|err| unreadable(&err.to_string()))?;
     if let Some(message) = value.pointer("/errors/0/message").and_then(Value::as_str) {
         return Err(message.to_string());
     }
-    let rows = value
-        .pointer("/actor/account/nrql/results")
-        .and_then(Value::as_array)
-        .ok_or_else(|| unreadable("expected actor.account.nrql.results"))?;
+    match value
+        .pointer_mut("/actor/account/nrql/results")
+        .map(Value::take)
+    {
+        Some(Value::Array(rows)) => Ok(rows),
+        _ => Err(unreadable("expected actor.account.nrql.results")),
+    }
+}
+
+pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
+    let rows = results(json)?;
     let aggregate = format!("max.{}", resource.attribute());
     let mut pods: Vec<PodMemory> = Vec::new();
-    for row in rows {
+    for row in &rows {
         let (Some(pod), Some(at), Some(percent)) = (
             pod_name(row),
             row.get("beginTimeSeconds").and_then(Value::as_i64),
@@ -128,7 +136,7 @@ pub fn split_running(
     })
 }
 
-fn pod_name(row: &Value) -> Option<&str> {
+pub(super) fn pod_name(row: &Value) -> Option<&str> {
     match row.get("facet") {
         Some(Value::String(name)) => Some(name),
         Some(Value::Array(names)) => names.first().and_then(Value::as_str),

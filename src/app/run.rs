@@ -53,7 +53,12 @@ where
             Input::Resumed => resuming = false,
             Input::Key(_) if resuming => {}
             Input::Fetching(stage, tab) => app.fetching(stage, tab),
-            Input::Data(stage, tab, data) => app.receive(stage, tab, data),
+            Input::Data(stage, tab, data) => {
+                app.receive(stage, tab, data);
+                if stage == Stage::Deployed {
+                    app.usage_refreshed();
+                }
+            }
             Input::Jobs(run_id, result) => app.receive_jobs(run_id, result),
             Input::Log(job_id, result) => app.receive_log(job_id, result),
             Input::BranchUpdated(target, result) => {
@@ -104,6 +109,7 @@ where
                 }
             }
             Input::Memory(ask, result) => app.receive_memory(ask, result),
+            Input::Usage(ask, result) => app.receive_usage(ask, result),
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
                     if stage != Stage::Prs || tab == app.stage(stage).active_tab() {
@@ -166,6 +172,9 @@ where
         }
         if let Some((repo, run_id)) = app.jobs_needed() {
             request(Request::Jobs { repo, run_id });
+        }
+        if let Some(ask) = app.usage_needed() {
+            request(Request::Usage(ask));
         }
     }
 }

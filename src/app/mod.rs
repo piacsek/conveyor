@@ -21,6 +21,7 @@ mod memory;
 mod navigation;
 mod run;
 mod stages;
+mod usage;
 
 pub use actions::{
     CheckoutTarget, Choice, Failure, Handoff, K9sTarget, MemoryTarget, Menu, MergeTarget, Offer,
@@ -37,6 +38,7 @@ pub use run::run;
 pub use stages::{
     BuildsStage, Context, DeployedStage, PrsStage, QueueStage, Rows, Stage, StageView,
 };
+pub use usage::{UsageAsk, UsageView};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
@@ -68,6 +70,10 @@ pub enum Input {
     Memory(
         MemoryAsk,
         Result<Vec<crate::model::memory::PodMemory>, crate::sources::failure::Failure>,
+    ),
+    Usage(
+        UsageAsk,
+        Result<Vec<crate::model::usage::PodUsage>, crate::sources::failure::Failure>,
     ),
     Tick(SystemTime),
     Resize,
@@ -133,6 +139,7 @@ pub enum Request {
     Health(HealthKey),
     RereadHealth(HealthKey),
     Memory(MemoryAsk),
+    Usage(UsageAsk),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -187,6 +194,9 @@ pub struct App {
     pub health_asked: Arc<HealthAsked>,
     pub memory_latest: Arc<Mutex<Option<u64>>>,
     memory_serial: u64,
+    pub usage: Option<UsageView>,
+    pub usage_latest: Arc<Mutex<Option<u64>>>,
+    usage_serial: u64,
     writes: Vec<Write>,
     watches: Vec<Watch>,
     compares: HashMap<CompareKey, Compared>,
@@ -244,6 +254,9 @@ impl App {
             health_asked: Arc::default(),
             memory_latest: Arc::default(),
             memory_serial: 0,
+            usage: None,
+            usage_latest: Arc::default(),
+            usage_serial: 0,
             writes: Vec::new(),
             watches: Vec::new(),
             compares: HashMap::new(),

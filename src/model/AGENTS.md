@@ -171,6 +171,13 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   without a sample) is skipped; pods sort by name, samples by time. Values are kept as
   hundredths of a percent (`u32`) so `Input` and `Mode` keep `Eq`. `nrql` escapes `\` and `'` in the cluster,
   namespace and deployment, the NRQL string rules, and asks `LIMIT MAX` facets (NRQL keeps 10 by default). `tests/fixtures/memory.json` is invented.
+- **The pod usage reads one row per pod** (`usage.rs`, #282,
+  `plans/phase-110-pod-usage.md`): `latest(cpuCoresUtilization)` and
+  `latest(memoryWorkingSetUtilization)` FACET `podName` `SINCE 3 minutes ago`, the window of
+  `RUNNING_WITHIN_SECS` so a late scrape does not blank a live pod; `latest()` skips nulls. It
+  shares `quoted`, the `errors` and results reading and the facet name with `memory.rs`. Each
+  value is rounded to a whole percent (`latest.<attribute>`; a negative one reads 0, `null` or
+  absent reads `None`), since the pane shows whole percents and picks the colour on what it shows.
 - **A pod is running when its last sample began within 180 s of the read** (`split_running`,
   #279): `beginTimeSeconds` against `MemoryRead::at` (both Unix seconds), not the clock at draw
   time, which covers the still-filling minute New Relic answers `null` for and a late scrape or
