@@ -181,7 +181,10 @@ fn tui<G, K>(
     log: Log,
     gh: impl Fn() -> G,
     kube: impl Fn() -> K,
-    (argocd, newrelic): (impl Argocd + Send + 'static, impl Newrelic + Send + 'static),
+    (argocd, newrelic): (
+        impl Argocd + Send + 'static,
+        impl Newrelic + Send + Sync + 'static,
+    ),
     opener: impl Opener,
     demo: bool,
 ) -> io::Result<()>
@@ -275,10 +278,17 @@ where
         let result = argocd.sync(&target.app);
         Input::Synced(target, result)
     });
+    let newrelic = Arc::new(newrelic);
     let memory_latest = Arc::new(Mutex::new(None));
     let newest_memory = Arc::clone(&memory_latest);
+    let memory_newrelic = Arc::clone(&newrelic);
     let memories = worker::spawn(tx.clone(), move |ask: conveyor::app::MemoryAsk| {
-        worker::read_memory(&newrelic, ask, &newest_memory)
+        worker::read_memory(&*memory_newrelic, ask, &newest_memory)
+    });
+    let usage_latest = Arc::new(Mutex::new(None));
+    let newest_usage = Arc::clone(&usage_latest);
+    let usages = worker::spawn(tx.clone(), move |ask: conveyor::app::UsageAsk| {
+        worker::read_usage(&*newrelic, ask, &newest_usage)
     });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
@@ -321,6 +331,7 @@ where
     app.utc_offset_secs = utc_offset_secs;
     app.health_latest = health_latest;
     app.memory_latest = memory_latest;
+    app.usage_latest = usage_latest;
     app.health_asked = health_asked;
     let result = run(
         &mut terminal,
@@ -379,6 +390,9 @@ where
             }
             Request::Memory(ask) => {
                 let _ = memories.send(ask);
+            }
+            Request::Usage(ask) => {
+                let _ = usages.send(ask);
             }
             Request::Compare(ask) => {
                 let _ = compares.send(ask);

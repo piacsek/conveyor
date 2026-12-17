@@ -98,6 +98,7 @@ shoot pods 160 30 "l l l j S g pause d"
 shoot queue-health 160 34 "l H Right Right Right Right pause h h h h h"
 shoot zen 160 26 "Z"
 shoot zoom 160 30 "l l j z d"
+shoot usage 160 35 "l l l j d pause"
 rm "$home/.config/conveyor/config.toml"
 shoot plain 160 26 "j S w y"
 for name in $only; do

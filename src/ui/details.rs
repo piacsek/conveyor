@@ -7,14 +7,17 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 
 use crate::app::{App, JobsState, LogState, Stage};
+use crate::config::Icons;
 use crate::model::builds::Build;
 use crate::model::deployed::{Deployment, Pod, Rollout};
 use crate::model::jobs::Job;
 use crate::model::prs::PullRequest;
 use crate::model::queue::QueueEntry;
+use crate::model::usage::PodUsage;
 use crate::text::{age, cells, clock, duration, elapsed, wrap};
 use crate::ui::rows::build_label;
 use crate::ui::style::{build_glyph, check_word, conclusion_glyph, dim, sha8, status_word};
+use crate::ui::usage::usage_spans;
 
 pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect, log_below: bool) {
     let (title, lines) = match app.focus {
@@ -55,7 +58,7 @@ pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect, log_bel
                     row.env,
                     app.deployed.active().system.clone().unwrap_or_default()
                 ),
-                deployed_details(row, app.now),
+                deployed_details(row, app.now, app.pod_usage(), app.config.ui.icons),
             ),
             None => ("Details".to_string(), vec![Line::from("nothing selected")]),
         },
@@ -224,7 +227,12 @@ fn build_details(build: &Build, now: SystemTime, utc_offset_secs: i32) -> Vec<Li
     lines
 }
 
-fn deployed_details(row: &Deployment, now: SystemTime) -> Vec<Line<'static>> {
+fn deployed_details(
+    row: &Deployment,
+    now: SystemTime,
+    usage: &[PodUsage],
+    icons: Icons,
+) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(format!(
         "{}  {}",
         row.env,
@@ -261,7 +269,8 @@ fn deployed_details(row: &Deployment, now: SystemTime) -> Vec<Line<'static>> {
         lines.extend(rollout_lines(rollout));
     }
     for pod in &row.pods {
-        lines.extend(pod_lines(pod, now));
+        let shown = usage.iter().find(|usage| usage.pod == pod.name);
+        lines.extend(pod_lines(pod, now, shown, icons));
     }
     if let Some(error) = &row.pods_error {
         lines.push(Line::from(Span::styled(
@@ -307,7 +316,12 @@ fn rollout_lines(rollout: &Rollout) -> Vec<Line<'static>> {
     lines
 }
 
-fn pod_lines(pod: &Pod, now: SystemTime) -> Vec<Line<'static>> {
+fn pod_lines(
+    pod: &Pod,
+    now: SystemTime,
+    usage: Option<&PodUsage>,
+    icons: Icons,
+) -> Vec<Line<'static>> {
     let waiting = pod.waiting.as_ref().map(|waiting| waiting.reason.clone());
     let (glyph, color, status) = if pod.terminating {
         ('⊘', Color::DarkGray, "Terminating".to_string())
@@ -331,10 +345,12 @@ fn pod_lines(pod: &Pod, now: SystemTime) -> Vec<Line<'static>> {
     ];
     parts.extend(pod.started_at.map(|at| age(at, now)));
     parts.extend(pod.sha.as_deref().map(sha8));
-    let mut lines = vec![Line::from(vec![
+    let mut spans = vec![
         Span::styled(glyph.to_string(), Style::default().fg(color)),
         Span::raw(format!(" {}", parts.join("  "))),
-    ])];
+    ];
+    spans.extend(usage_spans(usage, icons));
+    let mut lines = vec![Line::from(spans)];
     let mut why: Vec<String> = pod
         .last_exit
         .iter()

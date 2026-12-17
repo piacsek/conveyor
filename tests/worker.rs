@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use conveyor::app::{
     CheckoutTarget, Input, MemoryAsk, MemoryTarget, MergeTarget, StatusTarget, UpdateTarget,
+    UsageAsk,
 };
 use conveyor::config::UpdateMethod;
 use conveyor::model::memory::Resource;
@@ -398,6 +399,33 @@ fn a_cpu_ask_reads_the_cpu_utilization() {
     );
 }
 
+#[test]
+fn a_usage_ask_no_longer_the_latest_reads_nothing() {
+    let newrelic = Counted::default();
+    let latest = Mutex::new(Some(2));
+
+    let input = worker::read_usage(&newrelic, usage_ask(1), &latest);
+
+    assert_eq!(newrelic.calls.get(), 0);
+    assert!(matches!(input, Input::Usage(ref ask, Err(_)) if ask.serial == 1));
+}
+
+#[test]
+fn the_latest_usage_ask_reads_each_pod_once() {
+    let newrelic = Counted::default();
+    let latest = Mutex::new(Some(2));
+
+    let input = worker::read_usage(&newrelic, usage_ask(2), &latest);
+
+    assert!(matches!(input, Input::Usage(ref ask, Ok(_)) if ask.serial == 2));
+    let queries = newrelic.queries.borrow();
+    assert_eq!(queries.len(), 1);
+    assert!(
+        queries[0].starts_with("SELECT latest(cpuCoresUtilization), latest(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' "),
+        "{queries:?}"
+    );
+}
+
 const WAIT: Duration = Duration::from_secs(5);
 
 fn next(inputs: &mpsc::Receiver<io::Result<Input>>) -> Input {
@@ -455,6 +483,13 @@ fn memory_ask(serial: u64) -> MemoryAsk {
             deployment: "api".to_string(),
         },
         resource: Resource::Memory,
+        serial,
+    }
+}
+
+fn usage_ask(serial: u64) -> UsageAsk {
+    UsageAsk {
+        target: memory_ask(serial).target,
         serial,
     }
 }

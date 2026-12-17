@@ -133,6 +133,21 @@ fn a_demo_page_of_two_counts_all_five_and_loads_the_rest_as_the_end_is_reached()
     assert!(screen.contains("PRs (5)"), "{screen}");
 }
 
+#[test]
+#[ignore]
+fn the_demo_details_pane_shows_each_staging_pods_cpu_and_memory() {
+    let home = tempfile::tempdir().unwrap();
+    let server = Server::sized("demo-usage", "40");
+
+    demo(&server, home.path());
+    server.wait_for_screen("🔁 Retry webhook");
+    server.wait_for_screen("CrashLoopBackOff");
+    server.send_keys(&["l", "l", "l", "j", "d"]);
+
+    let screen = server.wait_for_screen("CPU 78%  Mem 88%");
+    assert!(screen.contains("CPU 12%  Mem 41%"), "{screen}");
+}
+
 fn demo(server: &Server, home: &std::path::Path) {
     let empty = home.join("empty-bin");
     fs::create_dir_all(&empty).unwrap();

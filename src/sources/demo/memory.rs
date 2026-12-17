@@ -13,7 +13,16 @@ const PODS: [(&str, i64, i64); 5] = [
     ("5f4e3d2c1-r2t9w", 0, REPLACED_AT),
 ];
 
+const USAGE: [(&str, f64, f64); 3] = [
+    ("api-5b8f7c6d94-hq4zt", 12.3, 41.2),
+    ("api-5b8f7c6d94-m7wvn", 77.8, 88.1),
+    ("api-7d9c6b5f48-x2k9p", 133.6, 96.9),
+];
+
 pub fn answer(now: SystemTime, query: &str) -> String {
+    if query.starts_with("SELECT latest(") {
+        return usage();
+    }
     let container = query
         .split_once("containerName = '")
         .and_then(|(_, rest)| rest.split_once('\''))
@@ -71,4 +80,19 @@ fn cpu(pod: usize, minute: i64) -> f64 {
         0.0
     };
     ((base + wave + burst) * 10.0).round() / 10.0
+}
+
+fn usage() -> String {
+    let rows: Vec<Value> = USAGE
+        .iter()
+        .map(|(pod, cpu, memory)| {
+            json!({
+                "facet": pod,
+                "podName": pod,
+                "latest.cpuCoresUtilization": cpu,
+                "latest.memoryWorkingSetUtilization": memory,
+            })
+        })
+        .collect();
+    json!({"actor": {"account": {"nrql": {"results": rows}}}}).to_string()
 }

@@ -2,7 +2,7 @@ use conveyor::config::{Config, Newrelic};
 use conveyor::events;
 use conveyor::model::memory::{Resource, split_running};
 use conveyor::sources::demo::{self, Demo};
-use conveyor::sources::newrelic::read_usage;
+use conveyor::sources::newrelic::{read_pod_usage, read_usage};
 
 #[test]
 fn the_demo_reads_an_hour_of_memory_for_three_pods_of_the_deployment() {
@@ -72,4 +72,20 @@ fn the_demo_names_its_own_account_and_clusters() {
     let envs = &config.repo[0].deploy[0].env;
     assert_eq!(envs[0].newrelic_cluster, None);
     assert_eq!(envs[2].newrelic_cluster.as_deref(), Some("acme-prod"));
+}
+
+#[test]
+fn the_demo_answers_the_usage_of_its_staging_pods_across_the_colour_bands() {
+    let pods = read_pod_usage(&Demo, 1, "acme-staging", "api", "api").unwrap();
+
+    assert_eq!(pods.len(), 3);
+    assert_eq!(pods[0].pod, "api-5b8f7c6d94-hq4zt");
+    assert_eq!(pods[0].cpu, Some(12));
+    assert_eq!(pods[0].memory, Some(41));
+    assert_eq!(pods[1].pod, "api-5b8f7c6d94-m7wvn");
+    assert_eq!(pods[1].cpu, Some(78));
+    assert_eq!(pods[1].memory, Some(88));
+    assert_eq!(pods[2].pod, "api-7d9c6b5f48-x2k9p");
+    assert_eq!(pods[2].cpu, Some(134));
+    assert_eq!(pods[2].memory, Some(97));
 }
