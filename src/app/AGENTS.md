@@ -479,7 +479,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   with a chart target (`App::hot_needed`), one per row not already in flight (`App::hot_asked`),
   so a slow New Relic never queues reads; `Input::Hot` lands in `App::hot` under its tab and row
   key, and a failure clears it. `App::hot_on` picks the facet of the row's current ReplicaSet
-  (`Deployment::replica_set`: the newest pod of the deployed sha, its name less the last `-` part).
+  (`Deployment::replica_set`: the ReplicaSet owner of the newest pod of the deployed sha, from
+  `metadata.ownerReferences`, since Kubernetes cuts a long generated pod name; no owner, no warning).
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
   fetch) that is `↓N` with N > 0; dim with `no argocd_app for <env>`, `can't read <env>; press r`

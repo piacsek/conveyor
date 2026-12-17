@@ -315,6 +315,49 @@ fn a_card_rolling_out_keeps_the_counts_before_the_warning() {
 }
 
 #[test]
+fn a_pod_whose_name_kubernetes_cut_short_matches_through_its_owner() {
+    let mut h = watched(220);
+    let mut prod = hot("prod", 26);
+    let mut cut = pod(
+        "payments-reconciliation-ledger-export-worker-eu6c4d9bz7x2q",
+        26,
+    );
+    cut.owner = Some("payments-reconciliation-ledger-export-worker-eu-west-6c4d9b".to_string());
+    prod.pods = vec![cut];
+
+    h.run(answered_on(
+        vec![hot("staging", 29), prod],
+        Ok(vec![usage(
+            "payments-reconciliation-ledger-export-worker-eu-west-6c4d9b",
+            Some(99),
+            None,
+        )]),
+    ))
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(prod.contains("CPU 99%"), "{prod}");
+}
+
+#[test]
+fn a_pod_without_a_replicaset_owner_gives_no_warning() {
+    let mut h = watched(220);
+    let mut prod = hot("prod", 26);
+    for pod in &mut prod.pods {
+        pod.owner = None;
+    }
+
+    h.run(answered_on(
+        vec![hot("staging", 29), prod],
+        Ok(vec![current(Some(97), Some(97))]),
+    ))
+    .unwrap();
+
+    let prod = card_line(&h.screen(), "prod");
+    assert!(!prod.contains('%'), "{prod}");
+}
+
+#[test]
 fn zen_keeps_the_warning_on_the_title_row() {
     let mut h = watched(220);
     let mut inputs = answered_on(staging_then_prod(), Ok(vec![current(Some(97), None)]));
@@ -379,6 +422,7 @@ fn pod(name: &str, sha_seed: u64) -> Pod {
         phase: "Running".to_string(),
         ready: true,
         sha: Some(format!("{sha_seed:040x}")),
+        owner: name.rsplit_once('-').map(|(set, _)| set.to_string()),
         ..Pod::default()
     }
 }

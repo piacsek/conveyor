@@ -43,8 +43,11 @@ memory limit.
 2. The value is the current ReplicaSet's average, from the query above, its values quoted with
    `quoted`, rounded as phase 110 rounds them; the threshold compares the rounded number shown.
 3. The current ReplicaSet is the one the pods of the row's deployed version (`Pod::sha` equal to
-   `Deployment::sha`) belong to: the pod name less its last `-` part. With none (no pods read
-   yet, or none of that version), or no facet of that name in the answer, no warning shows.
+   `Deployment::sha`) belong to: the pod's ReplicaSet owner (`Pod::owner`, from
+   `metadata.ownerReferences`). Review round 1 replaced the pod name less its last `-` part,
+   since Kubernetes cuts a generated pod name's base to 58 characters, so a long Deployment name
+   gave a prefix no facet matched. With none (no pods read yet, none of that version, or no
+   ReplicaSet owner), or no facet of that name in the answer, no warning shows.
 4. The read runs once per environment with `newrelic_cluster` (and the chart's other conditions:
    a `[newrelic] account_id` and a namespace), when a successful fetch of that Deployed tab
    lands, for that tab's rows only, and lands in that tab. A failed fetch asks nothing. An
@@ -77,6 +80,7 @@ memory limit.
 | no `newrelic_cluster` (or no account, no namespace) | as today, nothing asked |
 | no reading yet (asked, before the answer) | as today |
 | pods not read, or none of the deployed version | as today |
+| the pod of the deployed version has no ReplicaSet owner | as today |
 | the answer has no facet for the current ReplicaSet | as today |
 | both under 85 (84.4 rounds to 84) | as today |
 | CPU only at 85 or more (84.5 rounds to 85) | `CPU 85%` orange before the marker |

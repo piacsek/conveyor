@@ -7,7 +7,13 @@
    "items": [
     {
      "metadata": {
-      "name": "api-5b8f7c6d94-hq4zt"
+      "name": "api-5b8f7c6d94-hq4zt",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-5b8f7c6d94"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -32,7 +38,13 @@
     },
     {
      "metadata": {
-      "name": "api-5b8f7c6d94-m7wvn"
+      "name": "api-5b8f7c6d94-m7wvn",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-5b8f7c6d94"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -57,7 +69,13 @@
     },
     {
      "metadata": {
-      "name": "api-7d9c6b5f48-x2k9p"
+      "name": "api-7d9c6b5f48-x2k9p",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-7d9c6b5f48"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -95,7 +113,13 @@
    "items": [
     {
      "metadata": {
-      "name": "api-6c4d9b7f85-k3v8n"
+      "name": "api-6c4d9b7f85-k3v8n",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-6c4d9b7f85"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -120,7 +144,13 @@
     },
     {
      "metadata": {
-      "name": "api-6c4d9b7f85-p9w2r"
+      "name": "api-6c4d9b7f85-p9w2r",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-6c4d9b7f85"
+       }
+      ]
      },
      "spec": {
       "containers": [

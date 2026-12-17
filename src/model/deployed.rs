@@ -51,9 +51,8 @@ impl Deployment {
             .iter()
             .filter(|pod| pod.sha.as_deref() == Some(sha))
             .max_by_key(|pod| pod.started_at)?
-            .name
-            .rsplit_once('-')
-            .map(|(set, _)| set)
+            .owner
+            .as_deref()
     }
 }
 

@@ -363,7 +363,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   pods of `pods.json`, 12/41, 78/88 and 134/97 (CPU/Mem), so `docs/usage.png` shows four bands.
   An `average(…)` query (a card's warning) answers `api` staging's current ReplicaSet at CPU 97
   (its old one hot too, which must not show) and `api` prod's, whose two pods `pods.json` lists,
-  at memory 88.
+  at memory 88; the staging and prod pods carry their ReplicaSet in `ownerReferences`.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
