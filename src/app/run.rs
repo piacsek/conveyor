@@ -54,8 +54,11 @@ where
             Input::Key(_) if resuming => {}
             Input::Fetching(stage, tab) => app.fetching(stage, tab),
             Input::Data(stage, tab, data) => {
+                let shown_deploy = stage == Stage::Deployed
+                    && tab == app.stage(stage).active_tab()
+                    && data.is_ok();
                 app.receive(stage, tab, data);
-                if stage == Stage::Deployed {
+                if shown_deploy {
                     app.usage_refreshed();
                 }
             }

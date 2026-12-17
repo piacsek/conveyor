@@ -46,8 +46,9 @@ phases 106 to 109 carry to the next sweep, which passes 106 as its first phase t
    hex is not allowed; `src/ui/AGENTS.md` records it as the one indexed colour.
 5. The reading lives with the details pane (`App::usage`, a `UsageView`): it is asked when the pane
    shows a Deployed row with `newrelic_cluster`, a `[newrelic] account_id` and a namespace (the
-   chart's own conditions), and asked again each time a Deployed fetch lands while it shows that
-   row and no ask is in flight; the last answer stays on screen meanwhile. Each ask takes a serial;
+   chart's own conditions), and asked again each time a successful fetch of the Deployed tab on
+   screen lands while it shows that row and no ask is in flight (review round 1: a background
+   tab's fetch, each tab having its own fetcher, or a failed one re-read the row for nothing); the last answer stays on screen meanwhile. Each ask takes a serial;
    an answer for another serial (another row, tab, focus, or a closed pane) is dropped, and
    `App::usage_latest` lets the `usage` worker skip a queued ask that is no longer the latest, as
    the chart's does. A failure shows the dim `–` values and puts no error on the pane.
@@ -80,7 +81,8 @@ phases 106 to 109 carry to the next sweep, which passes 106 as its first phase t
 | answered, the pod missing from it | `CPU –  Mem –` dim |
 | answered, the pod in it with one value null | that segment `–` dim, the other coloured |
 | failure (any: not found, timeout, NerdGraph error, unreadable) | `CPU –  Mem –` dim, no error line |
-| re-asked on a Deployed refresh | the last answer until the new one lands |
+| re-asked when the shown Deployed tab's fetch lands | the last answer until the new one lands |
+| another Deployed tab's fetch, or a failed one, lands | nothing asked |
 | answer for a row no longer shown | dropped |
 | N under 70 (e.g. 12) | green |
 | 70 to under 85 (69.5 rounds to 70) | yellow |

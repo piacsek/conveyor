@@ -2,14 +2,15 @@ mod support;
 
 use std::io;
 
+use conveyor::app::Stage;
 use conveyor::app::{Input, MemoryTarget, Request, UsageAsk};
-use conveyor::config::{Config, Icons, Newrelic};
+use conveyor::config::{Config, Deploy, Icons, Newrelic, Repo};
 use conveyor::model::deployed::{Deployment, Pod};
 use conveyor::model::usage::PodUsage;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
 
-use support::{Harness, deployed, deployment, key};
+use support::{Harness, deployed, deployed_in, deployment, failed_in, key};
 
 #[test]
 fn the_details_pane_on_an_environment_asks_new_relic_once_for_its_pods() {
@@ -270,6 +271,70 @@ fn on_a_narrow_pane_the_usage_is_cut_after_the_rows_own_fields() {
         screen.contains("│✓ api-5b8f7c6d94-hq4zt  Running  restarts 0  CPU 12%  Mem │"),
         "{screen}"
     );
+}
+
+#[test]
+fn a_background_deployed_tab_landing_asks_nothing() {
+    let mut h = two_tabs();
+
+    h.run(details_on(
+        prod(),
+        vec![
+            answered(1, Ok(Vec::new())),
+            deployed_in(1, "worker", Vec::new()),
+        ],
+    ))
+    .unwrap();
+
+    assert_eq!(usage_requests(&h), vec![ask(1)]);
+}
+
+#[test]
+fn a_failed_fetch_of_the_shown_deployed_tab_asks_nothing() {
+    let mut h = two_tabs();
+
+    h.run(details_on(
+        prod(),
+        vec![
+            answered(1, Ok(Vec::new())),
+            failed_in(Stage::Deployed, 0, "kubectl did not answer"),
+        ],
+    ))
+    .unwrap();
+
+    assert_eq!(usage_requests(&h), vec![ask(1)]);
+}
+
+#[test]
+fn the_shown_deployed_tab_landing_asks_once_more() {
+    let mut h = two_tabs();
+
+    h.run(details_on(
+        prod(),
+        vec![answered(1, Ok(Vec::new())), deployed(vec![prod()])],
+    ))
+    .unwrap();
+
+    assert_eq!(usage_requests(&h), vec![ask(1), ask(2)]);
+}
+
+fn two_tabs() -> Harness {
+    let system = |name: &str| Deploy {
+        system: name.to_string(),
+        ..Deploy::default()
+    };
+    let config = Config {
+        newrelic: Newrelic {
+            account_id: Some(1234567),
+        },
+        repo: vec![Repo {
+            name: "acme/webapp".to_string(),
+            deploy: vec![system("api"), system("worker")],
+            ..Repo::default()
+        }],
+        ..Config::default()
+    };
+    Harness::with_config(160, 30, config)
 }
 
 fn watched() -> Harness {

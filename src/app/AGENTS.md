@@ -470,8 +470,9 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   replaces `App::usage` (a `UsageView`, so the old answer and its serial go) and asks at once as
   `Request::Usage(UsageAsk)`, no target clears it. Each ask takes the next `usage_serial` and
   writes it to `App::usage_latest` (`None` when the view goes), and `Input::Usage` lands only on
-  the view's serial. A Deployed fetch landing (`App::usage_refreshed` from `run()`) makes the view
-  due again unless an ask is in flight, so it re-reads on the pane's existing refresh with one
+  the view's serial. A successful fetch of the shown Deployed tab landing (`App::usage_refreshed`
+  from `run()`) makes the view due again unless an ask is in flight (a background tab's or a
+  failed fetch does not, since each tab has its own fetcher and four tabs read the row four times), so it re-reads on the pane's existing refresh with one
   call per environment, and the last answer stays on screen meanwhile.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every
   state). Offered on a Deployed row with `argocd_app` (copied from `[[repo.deploy.env]]` by the
