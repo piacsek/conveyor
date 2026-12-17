@@ -66,7 +66,8 @@ memory limit.
    - The demo answers `api` `staging` (current ReplicaSet `api-7d9c6b5f48`, CPU 97 red) and adds
      two pods to `api` `prod` (CPU 52, memory 88, orange); the old staging ReplicaSet answers
      cool values, so only the current one counts. `docs/details.png` and `docs/plain.png` show
-     both cards; the chart images (`memory`, `cpu`, `pods`) show the icons.
+     both cards; the chart images (`memory`, `cpu`, `pods`) show the icons; every other image that
+     draws the `api` Deployed tab is rerendered too, and `docs/demo.gif` is recorded again.
    - No key, help line or README change.
 
 ## States (a Deployed card's title row)
