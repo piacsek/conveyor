@@ -23,8 +23,12 @@ lines. The legend should name only the pods running now.
    only; no `replaced` entry when none was replaced; with no running pod every pod counts as
    replaced and the empty line is unchanged; memory and CPU alike.
 2. The latest minute is the latest `beginTimeSeconds` of the whole reading, not the wall clock,
-   so a reading is judged on its own data. A reading with any sample therefore has a running
-   pod, and "no running pod" is the reading with no sample, which keeps its empty line.
+   so a reading is judged on its own data. A pod counts as running when its last sample is at or
+   after that minute less 120 s (the latest bucket or the two before it): the latest bucket is
+   the minute still filling, and New Relic answers `null` for a live pod whose scrape has not
+   landed yet, or that missed one (review round 1). A pod replaced in the last two minutes reads
+   as running until then; accepted. A reading with any sample therefore has a running pod, and
+   "no running pod" is the reading with no sample, which keeps its empty line.
 3. Replaced pods are drawn before running ones, so a running pod's line is on top where they
    cross.
 4. The `+N more` fold for running pods stays as it is when they overflow the legend rows.
@@ -45,6 +49,9 @@ lines. The legend should name only the pods running now.
 | --- | --- | --- |
 | every pod running (no deploy in the hour) | one colour per pod, as today | `━ <pod>` per pod, no `replaced` entry |
 | running and replaced pods | replaced in grey under the running ones, colours from the first running pod | `━ <pod>` per running pod, then `━ N replaced` |
+| a live pod without a sample in the newest one or two minutes | its colour | `━ <pod>`, still running |
+| a pod whose last sample is three minutes or more before the newest | grey | counted in `━ N replaced` |
+| a pod replaced one or two minutes ago | its colour | `━ <pod>` until its last sample is three minutes back |
 | one pod | its colour | `━ <pod>` |
 | no running pod (no sample at all) | none | `no samples in the last hour for container <deployment> in <namespace>`, as today |
 | more running pods than the legend's rows hold | as above | `+N more` on the last line, as today; `N` counts the replaced pods when it hides their entry |

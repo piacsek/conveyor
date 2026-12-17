@@ -110,13 +110,20 @@ pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
     Ok(pods)
 }
 
+const RUNNING_WITHIN_SECS: i64 = 120;
+
 pub fn split_running(pods: &[PodMemory]) -> (Vec<&PodMemory>, Vec<&PodMemory>) {
     let latest = pods
         .iter()
         .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
         .max();
-    pods.iter()
-        .partition(|pod| pod.samples.iter().any(|sample| Some(sample.at) == latest))
+    pods.iter().partition(|pod| {
+        latest.is_some_and(|latest| {
+            pod.samples
+                .iter()
+                .any(|sample| sample.at >= latest - RUNNING_WITHIN_SECS)
+        })
+    })
 }
 
 fn pod_name(row: &Value) -> Option<&str> {

@@ -212,6 +212,60 @@ fn the_fold_counts_the_replaced_pods_it_hides() {
     assert!(!screen.contains("replaced"), "{screen}");
 }
 
+#[test]
+fn a_pod_missing_only_the_newest_minute_is_still_running() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+        missing_newest("api-7c9d8b6f5-m8w3z", 2000, 1),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("━ api-7c9d8b6f5-x2k4q  ━ api-7c9d8b6f5-m8w3z"),
+        "{screen}"
+    );
+    assert!(!screen.contains("replaced"), "{screen}");
+}
+
+#[test]
+fn a_pod_missing_the_newest_two_minutes_is_still_running() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+        missing_newest("api-7c9d8b6f5-m8w3z", 2000, 2),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("━ api-7c9d8b6f5-x2k4q  ━ api-7c9d8b6f5-m8w3z"),
+        "{screen}"
+    );
+    assert!(!screen.contains("replaced"), "{screen}");
+}
+
+#[test]
+fn a_pod_whose_last_sample_is_three_minutes_back_is_replaced() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+        missing_newest("api-7c9d8b6f5-m8w3z", 2000, 3),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("━ api-7c9d8b6f5-x2k4q  ━ 1 replaced"),
+        "{screen}"
+    );
+    assert!(!screen.contains("api-7c9d8b6f5-m8w3z"), "{screen}");
+}
+
 fn sized(width: u16, height: u16) -> Harness {
     let config = Config {
         newrelic: Newrelic {
@@ -269,6 +323,12 @@ fn pod(name: &str, base: u32) -> PodMemory {
 fn replaced(name: &str, base: u32) -> PodMemory {
     let mut pod = pod(name, base);
     pod.samples.truncate(20);
+    pod
+}
+
+fn missing_newest(name: &str, base: u32, minutes: usize) -> PodMemory {
+    let mut pod = pod(name, base);
+    pod.samples.truncate(60 - minutes);
     pod
 }
 

@@ -234,7 +234,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   the tab bar's active tab, the others dim, so the title no longer names the resource. Before the
   first answer: `reading <memory|CPU> from New Relic…`; a failure: its message in red, wrapped; no sample: `no
   samples in the last hour for container <deployment> in <namespace>`, wrapped. An answer draws ratatui's `Chart`, one braille line per pod:
-  each running pod (`model::memory::split_running`) in the ANSI colours of `COLOURS`, cycled
+  each running pod (a sample in the reading's last three minutes, `model::memory::split_running`) in the ANSI colours of `COLOURS`, cycled
   over running pods only, and each replaced pod in `DarkGray`, drawn first so a running line
   stays on top where they cross (#279); the y axis from 0 to the highest sample rounded up to 10 %
   (labels `0%`, half, top), with no cap, since CPU passes 100 % when a pod bursts, the x axis from the first to the last sample with three `HH:MM`
