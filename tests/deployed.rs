@@ -298,7 +298,7 @@ fn p_opens_the_pull_request_and_d_shows_the_image_and_target() {
 
 #[test]
 fn d_lists_the_target_the_replicas_the_failing_condition_and_every_pod() {
-    let mut h = Harness::with_size(160, 30);
+    let mut h = Harness::with_size(160, 36);
     let rollout = parse_deployment(include_str!("fixtures/deployment.json")).unwrap();
     let mut pods = parse_pods(include_str!("fixtures/pods.json")).unwrap();
     pods[0].started_at = Some(UNIX_EPOCH + Duration::from_secs(support::NOW - 2 * 3600));
