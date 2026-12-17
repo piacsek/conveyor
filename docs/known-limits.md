@@ -155,3 +155,11 @@ still report one as must when it shows new impact.
   `details_percent` of the width, and lines do not wrap, so long log lines are cut sooner than
   in the stacked layout; `z` gives the wide log back (`src/app/AGENTS.md`, Zoom;
   `plans/phase-102-zoom-side-details.md`).
+- **The memory chart reads the container named like the `deployment`**: the query filters
+  `containerName` on the environment's `deployment`, so a Deployment whose container is named
+  otherwise, or a container without a memory limit, reads `no samples in the last hour for
+  container <deployment> in <namespace>`; a `newrelic_container` key can come when one is needed
+  (`plans/phase-105-memory-chart.md`; #275).
+- **A memory read already running for a closed popup holds the worker**: only queued stale asks
+  are skipped, so a fresh popup can wait up to the 30 s deadline behind a `newrelic` call that was
+  running when the last one closed (`plans/phase-105-memory-chart.md`; #275).

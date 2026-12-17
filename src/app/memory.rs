@@ -25,7 +25,7 @@ pub struct MemoryRead {
 pub struct MemoryView {
     pub target: MemoryTarget,
     pub serial: u64,
-    pub asked_at: SystemTime,
+    pub settled_at: SystemTime,
     pub in_flight: bool,
     pub read: Option<Result<MemoryRead, Failure>>,
 }
@@ -35,7 +35,7 @@ impl App {
         self.mode = Mode::Memory(MemoryView {
             target,
             serial: 0,
-            asked_at: self.now,
+            settled_at: self.now,
             in_flight: false,
             read: None,
         });
@@ -51,7 +51,6 @@ impl App {
         }
         self.memory_serial += 1;
         view.serial = self.memory_serial;
-        view.asked_at = self.now;
         view.in_flight = true;
         let ask = MemoryAsk {
             target: view.target.clone(),
@@ -69,6 +68,7 @@ impl App {
             return;
         }
         view.in_flight = false;
+        view.settled_at = self.now;
         view.read = Some(result.map(|pods| MemoryRead { pods, at: self.now }));
     }
 
@@ -78,7 +78,7 @@ impl App {
         };
         let due = self
             .now
-            .duration_since(view.asked_at)
+            .duration_since(view.settled_at)
             .is_ok_and(|since| since >= MEMORY_EVERY);
         if due { self.ask_memory() } else { None }
     }

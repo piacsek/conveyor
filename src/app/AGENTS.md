@@ -452,9 +452,11 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   `Request::Memory(MemoryAsk)` to the `memory` worker. Every ask takes the next
   `App::memory_serial`; `Input::Memory` lands only while the popup shows that serial, so a result
   after `Esc`, `q` or for another environment is dropped. Each ask writes its serial to
-  `App::memory_latest` (`None` once the popup closes), and `worker::read_memory` skips an ask
-  that is no longer the latest before spawning `newrelic`, as `health_latest` does. It stays offered while a sync runs on the row (above). `r` asks again unless an ask is in flight, and the first tick 30 s
-  (`MEMORY_EVERY`) after the last ask asks again while the popup is open (`App::memory_due`, from
+  `App::memory_latest` (`None` once the popup closes), and `worker::read_memory` skips a queued ask
+  that is no longer the latest before spawning `newrelic`, as `health_latest` does (one already
+  running is not stopped, `docs/known-limits.md`). It stays offered while a sync runs on the row (above). `r` asks again unless an ask is in flight, and the first tick 30 s
+  (`MEMORY_EVERY`) after the last answer or failure landed (`MemoryView::settled_at`; nothing is
+  due while an ask is in flight) asks again while the popup is open (`App::memory_due`, from
   `run()`'s tick); the last answer stays on screen meanwhile. `Esc` and `q` close it, `q` never
   quits; other keys do nothing.
 - **`u` syncs an environment through ArgoCD** (#174, `plans/phase-88-argocd-sync.md` holds every

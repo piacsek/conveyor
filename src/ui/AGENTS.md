@@ -230,7 +230,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **The memory popup** (`memory.rs`) is centred over the body, at most 80 × 24, titled
   `memory · <env>`, with the dim `r re-read · Esc close` at the bottom. Before the first answer:
   `reading memory from New Relic…`; a failure: its message in red, wrapped; no sample: `no
-  samples in the last hour`. An answer draws ratatui's `Chart`, one braille line per pod in the
+  samples in the last hour for container <deployment> in <namespace>`, wrapped. An answer draws ratatui's `Chart`, one braille line per pod in the
   ANSI colours of `COLOURS` (cycled), the y axis from 0 to the highest sample rounded up to 10 %
   (labels `0%`, half, top), the x axis from the first to the last sample with three `HH:MM`
   labels; then conveyor's own legend (`━ <pod>`, packed on lines, a name wider than the popup cut

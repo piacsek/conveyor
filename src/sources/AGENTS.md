@@ -485,5 +485,6 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   exited with <code>`. No real query was run: the shape is from the CLI's help, the owner's
   script and New Relic's NerdGraph examples (`plans/phase-105-memory-chart.md`). Tests use a
   `newrelic` shim (`tests/newrelic.rs`). The `memory` worker calls it through
-  `worker::read_memory`, which runs nothing for an ask that is no longer `App::memory_latest`.
+  `worker::read_memory`, which runs nothing for a queued ask that is no longer `App::memory_latest`;
+  a call already running is not stopped.
 - What each `S` action makes `CliGh` run (`merge`, `update_branch`, `change_status`, `checkout` and its remotes guard, `rerun_failed`, `log_failed`): see `src/app/AGENTS.md`.

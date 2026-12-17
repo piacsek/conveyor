@@ -101,8 +101,29 @@ fn an_empty_answer_says_there_are_no_samples() {
     h.run(open_prod(vec![answered(1, Ok(Vec::new()))])).unwrap();
 
     let screen = h.screen();
-    assert!(screen.contains("no samples in the last hour"), "{screen}");
+    assert!(
+        screen.contains("no samples in the last hour for container api in web"),
+        "{screen}"
+    );
     assert!(!screen.contains("reading memory"), "{screen}");
+}
+
+#[test]
+fn at_the_narrowest_width_the_empty_line_wraps_whole() {
+    let config = Config {
+        newrelic: Newrelic {
+            account_id: Some(1234567),
+        },
+        ..Config::default()
+    };
+    let mut h = Harness::with_config(28, 24, config);
+
+    h.run(open_prod(vec![answered(1, Ok(Vec::new()))])).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("│ no samples in the last   │"), "{screen}");
+    assert!(screen.contains("│ hour for container api   │"), "{screen}");
+    assert!(screen.contains("│ in web                   │"), "{screen}");
 }
 
 #[test]
@@ -194,6 +215,30 @@ fn the_popup_reads_again_every_30_seconds_while_open() {
     .unwrap();
 
     assert_eq!(memory_requests(&h), vec![ask(1), ask(2)]);
+}
+
+#[test]
+fn the_30_seconds_count_from_when_the_answer_landed() {
+    let mut h = watched();
+
+    h.run(open_prod(vec![
+        tick_at(NOW + 20),
+        answered(1, Ok(Vec::new())),
+        tick_at(NOW + 49),
+    ]))
+    .unwrap();
+
+    assert_eq!(memory_requests(&h), vec![ask(1)]);
+}
+
+#[test]
+fn nothing_more_is_due_while_a_read_is_unanswered() {
+    let mut h = watched();
+
+    h.run(open_prod(vec![tick_at(NOW + 31), tick_at(NOW + 90)]))
+        .unwrap();
+
+    assert_eq!(memory_requests(&h), vec![ask(1)]);
 }
 
 #[test]

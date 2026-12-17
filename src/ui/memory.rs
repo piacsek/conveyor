@@ -18,7 +18,6 @@ const MIN_PLOT_WIDTH: usize = 24;
 const MIN_PLOT_ROWS: usize = 5;
 const HINT: &str = "r re-read · Esc close";
 const READING: &str = "reading memory from New Relic…";
-const EMPTY: &str = "no samples in the last hour";
 const MARK: &str = "━ ";
 const GAP: &str = "  ";
 const COLOURS: [Color; 6] = [
@@ -58,7 +57,14 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
             .map(|line| Line::styled(line, Style::default().fg(Color::Red)))
             .collect(),
         Some(Ok(read)) if read.pods.iter().all(|pod| pod.samples.is_empty()) => {
-            vec![Line::raw(truncate(EMPTY, width))]
+            let empty = format!(
+                "no samples in the last hour for container {} in {}",
+                view.target.deployment, view.target.namespace
+            );
+            wrap(&empty, width, height)
+                .into_iter()
+                .map(Line::raw)
+                .collect()
         }
         Some(Ok(read)) => return draw_read(frame, body, read, utc_offset_secs),
     };

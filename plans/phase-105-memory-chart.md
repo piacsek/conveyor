@@ -61,12 +61,14 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
 4. The popup is `Mode::Memory(MemoryView)`, holding the target, the serial of its last ask and
    what it read. Every ask takes the next serial; a result lands only while the popup shows that
    serial, so one that arrives after `Esc`, or for another environment, is dropped. `r` asks
-   again unless an ask is in flight; a tick 30 s after the last ask asks again while the popup
-   is open (`App::memory_due`, from `run()`'s tick, the simplest seam: the refresh fetchers
+   again unless an ask is in flight; a tick 30 s after the last answer or failure landed asks
+   again while the popup is open (nothing is due while an ask is in flight, so a slow New Relic
+   is never asked back to back) (`App::memory_due`, from `run()`'s tick, the simplest seam: the refresh fetchers
    are per stage and tab). The last chart stays on screen while a re-read runs. Each ask also
    writes its serial to `App::memory_latest` (`None` once the popup closes), shared with the
-   worker like `health_latest`, and `worker::read_memory` skips an ask that is no longer the
-   latest before it spawns `newrelic`, so a fresh popup never waits behind dropped reads.
+   worker like `health_latest`, and `worker::read_memory` skips a queued ask that is no longer
+   the latest before it spawns `newrelic`. A call already running for a closed popup still
+   holds the worker until it ends, up to 30 s (`docs/known-limits.md`).
 5. Values are kept as hundredths of a percent (`u32`), so `Input` and `Mode` keep `Eq`.
 6. The legend is drawn by conveyor under the chart, not ratatui's, which hides itself past a
    quarter of the chart: one entry per pod, packed on lines, each name cut from the left
@@ -87,7 +89,7 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
 | --- | --- | --- |
 | first read in flight | `reading memory from New Relic…` | `r re-read · Esc close` |
 | read, samples | the chart, its legend, dim `read at HH:MM:SS` | same |
-| read, no samples | `no samples in the last hour` | same |
+| read, no samples | `no samples in the last hour for container <deployment> in <namespace>`, wrapped | same |
 | re-read in flight | the last chart or message, unchanged | same |
 | `newrelic` missing | red `newrelic not found on PATH` | same |
 | logged out or refused | red, the CLI's own line | same |
@@ -102,7 +104,7 @@ it with braille markers, as the merge queue health popup (`H`) is drawn by conve
 | --- | --- | --- | --- |
 | `newrelic` on `PATH` | `newrelic not found on PATH` in the popup | found again on the next read | the user's own binary |
 | the CLI's profile (API key, region) | the CLI's error, in red | the next read (30 s or `r`) uses the new profile | shared with every `newrelic` the user runs |
-| `K8sContainerSample` for the cluster, namespace and container | `no samples in the last hour` | each read is a fresh hour | read only |
+| `K8sContainerSample` for the cluster, namespace and container | `no samples in the last hour for container … in …` | each read is a fresh hour | read only |
 
 ## Widths
 
@@ -110,7 +112,8 @@ The popup is at most 80 × 24, centred over the body like the health popup. The 
 chart needs room for the y labels (`100%`), the x labels and one column of braille; below that
 the popup reads `too narrow for the chart`. A long pod name is cut from the left with `…` to
 the popup's inner width; the title (`memory · <env>`) is cut as the health title is. A CJK
-environment name only changes the title.
+environment name only changes the title. The empty line wraps whole at every width: at the
+narrowest it takes three lines (`no samples in the last` / `hour for container api` / `in web`).
 
 | Popup inner width | Legend line | Chart |
 | --- | --- | --- |
