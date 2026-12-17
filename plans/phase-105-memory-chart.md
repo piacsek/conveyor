@@ -145,4 +145,25 @@ to 104, the phase 95 sweep and `plans/metrics.md`. The owner chose on 2026-12-16
   orchestrator's context is recorded from 102; 100 and 101 read `unknown`. 104's Ready, Merged
   and Released were backfilled from GitHub.
 
+- `S` then `g` on a Deployed row opens a centred popup charting each pod's memory as % of its
+  limit over the last hour, one braille line per pod, read with one `newrelic nrql query`
+  (`FACET podName LIMIT MAX TIMESERIES 1 minute`) and drawn with ratatui's `Chart`; no Python and
+  no new crate. It re-reads 30 s after each answer, `r` re-reads, `Esc`/`q` close.
+- Config: `[newrelic] account_id` and `newrelic_cluster` per `[[deploy.env]]`; `g` is dim
+  without either, or without a `namespace`. Values are escaped into the NRQL.
+- The legend folds pods past its room into `+N more`; the empty line names the container and
+  namespace searched; a failed CLI shows its fatal message only; `g` stays offered while a
+  write runs on the row; queued stale asks are skipped.
+- Declined as known limits: the container name is the deployment's, and a call already running
+  for a closed popup holds the worker until it ends (round 4).
+- `scripts/svg-cells.py` sizes braille runs to their cells, since the screenshot font has no
+  braille. `docs/memory.png` added.
+- Skipped: nothing the request asked for.
+
 ## Hurdles
+
+- `design` dropping the namespace clause for an env without one (round 1) let two envs on one cluster chart each other's pods (round 3); `g` is dim without a namespace instead → code
+- `api-shape` NRQL returns 10 facets unless asked for more, and the CLI's piped logrus lines are `key=value`, not `FATA[` (rounds 1 and 2) → code
+- `design` the memory reads queued behind dropped asks and re-read nonstop on a slow New Relic (rounds 3 and 4) → code
+- `design` a call already running for a closed popup still holds the worker (round 4) → known limit
+- `tooling` braille drew wider than its cell in the screenshot font, pushing the chart's border → code
