@@ -6,8 +6,9 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use conveyor::log::Log;
+use conveyor::model::memory::Resource;
 use conveyor::sources::failure::{Failure, FailureKind};
-use conveyor::sources::newrelic::{CliNewrelic, Newrelic, read_memory};
+use conveyor::sources::newrelic::{CliNewrelic, Newrelic, read_usage};
 use support::time_out_once_ready;
 
 static SHIMS: Mutex<()> = Mutex::new(());
@@ -27,7 +28,14 @@ fn a_read_runs_one_nerdgraph_query_with_the_account_and_nrql_as_variables_and_lo
     )
     .with_log(Log::open(&file));
 
-    let pods = read_memory(&newrelic, 1234567, "acme's-prod", "web", "api");
+    let pods = read_usage(
+        &newrelic,
+        Resource::Memory,
+        1234567,
+        "acme's-prod",
+        "web",
+        "api",
+    );
 
     assert_eq!(pods, Ok(Vec::new()));
     let argv = fs::read_to_string(&args).unwrap();
@@ -60,7 +68,7 @@ fn a_nerdgraph_error_answered_with_exit_0_is_the_failure() {
         "echo '{\"actor\": null, \"errors\": [{\"message\": \"Not authorized to access account\"}]}'",
     );
 
-    let err = read_memory(&newrelic, 1, "acme-prod", "web", "api").unwrap_err();
+    let err = read_usage(&newrelic, Resource::Memory, 1, "acme-prod", "web", "api").unwrap_err();
 
     assert_eq!(err.to_string(), "Not authorized to access account");
 }
@@ -73,7 +81,7 @@ fn the_pods_it_answers_are_parsed() {
     fs::write(&answer, include_str!("fixtures/memory.json")).unwrap();
     let newrelic = shim(&dir, &format!("cat '{}'", answer.display()));
 
-    let pods = read_memory(&newrelic, 1, "acme-prod", "web", "api").unwrap();
+    let pods = read_usage(&newrelic, Resource::Memory, 1, "acme-prod", "web", "api").unwrap();
 
     assert_eq!(pods.len(), 2);
     assert_eq!(pods[1].pod, "api-7c9d8b6f5-x2k4q");

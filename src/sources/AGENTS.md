@@ -354,8 +354,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   tab); any other environment (`uat`) times out like a hung kubectl, and `kubeconfig.json` gives
   its context a `tsh` exec, so the demo shows the login hint below a timed-out row.
 - **`newrelic` answers an invented hour** (`demo/memory.rs`): three pods of the queried container,
-  one sample a minute up to the demo's clock, one of them climbing, so the chart and
-  `docs/memory.png` show three lines. `demo/config.toml` sets its own `[newrelic] account_id` and
+  one sample a minute up to the demo's clock, under the key of the aggregate the query asks; for
+  memory one of them climbs, for CPU one bursts past 100 %, so the charts, `docs/memory.png` and
+  `docs/cpu.png` show three lines. `demo/config.toml` sets its own `[newrelic] account_id` and
   a `newrelic_cluster` on every environment but `dev`, so `dev` shows the dim offer.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
@@ -479,8 +480,8 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   then `g` runs `newrelic nerdgraph query 'query($id: Int!, $q: Nrql!) { … nrql(query: $q) {
   results } … }' --variables '{"id":<[newrelic] account_id>,"q":"<NRQL>"}'` (the JSON built with
   `serde_json`) through `runner::run` with a null stdin and `newrelic::DEADLINE` (30 s, `newrelic
-  did not answer within 30s`), logged as `newrelic`; the NRQL is `model::memory::nrql` and the
-  answer is read there (both in `src/model/AGENTS.md`). `newrelic nrql query` cannot be used: its
+  did not answer within 30s`), logged as `newrelic`; the NRQL is `model::memory::nrql` for the
+  `Resource` asked (`read_usage`) and the answer is read there (both in `src/model/AGENTS.md`). `newrelic nrql query` cannot be used: its
   Go struct fails to unmarshal a `FACET … TIMESERIES` answer and every real read exited with
   that error (phase 106). Passing the NRQL as a variable keeps it out of the GraphQL text. Not
   found on PATH reads `newrelic not found on PATH`; a failure shows the first `FATA[` or

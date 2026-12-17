@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
@@ -7,6 +7,7 @@ use conveyor::app::{
     CheckoutTarget, Input, MemoryAsk, MemoryTarget, MergeTarget, StatusTarget, UpdateTarget,
 };
 use conveyor::config::UpdateMethod;
+use conveyor::model::memory::Resource;
 use conveyor::model::prs::{BranchUpdate, PrState, PullRequest, StatusChange};
 use conveyor::sources::failure::{Failure, FailureKind};
 use conveyor::sources::newrelic::Newrelic;
@@ -381,6 +382,22 @@ fn the_latest_memory_ask_reads_new_relic() {
     assert!(matches!(input, Input::Memory(ref ask, Ok(_)) if ask.serial == 2));
 }
 
+#[test]
+fn a_cpu_ask_reads_the_cpu_utilization() {
+    let newrelic = Counted::default();
+    let latest = Mutex::new(Some(2));
+    let mut ask = memory_ask(2);
+    ask.resource = Resource::Cpu;
+
+    worker::read_memory(&newrelic, ask, &latest);
+
+    let queries = newrelic.queries.borrow();
+    assert!(
+        queries[0].starts_with("SELECT max(cpuCoresUtilization) FROM K8sContainerSample "),
+        "{queries:?}"
+    );
+}
+
 const WAIT: Duration = Duration::from_secs(5);
 
 fn next(inputs: &mpsc::Receiver<io::Result<Input>>) -> Input {
@@ -415,11 +432,13 @@ fn ask(number: u64) -> worker::PrStateAsk {
 #[derive(Default)]
 struct Counted {
     calls: Cell<u32>,
+    queries: RefCell<Vec<String>>,
 }
 
 impl Newrelic for Counted {
-    fn nrql(&self, _account_id: u64, _query: &str) -> Result<String, Failure> {
+    fn nrql(&self, _account_id: u64, query: &str) -> Result<String, Failure> {
         self.calls.set(self.calls.get() + 1);
+        self.queries.borrow_mut().push(query.to_string());
         Ok(r#"{"actor": {"account": {"nrql": {"results": []}}}}"#.to_string())
     }
 }
@@ -428,12 +447,14 @@ fn memory_ask(serial: u64) -> MemoryAsk {
     MemoryAsk {
         target: MemoryTarget {
             env: "prod".to_string(),
+            system: "api".to_string(),
             target: "ctx / web / api".to_string(),
             account_id: 7,
             cluster: "acme-prod".to_string(),
             namespace: "web".to_string(),
             deployment: "api".to_string(),
         },
+        resource: Resource::Memory,
         serial,
     }
 }

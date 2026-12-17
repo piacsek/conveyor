@@ -3,7 +3,7 @@ use std::io;
 use conveyor::app::{Input, MemoryAsk, MemoryTarget, Request};
 use conveyor::config::{Config, Newrelic};
 use conveyor::model::deployed::Deployment;
-use conveyor::model::memory::{PodMemory, Sample};
+use conveyor::model::memory::{PodMemory, Resource, Sample};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::support::{Harness, NOW, deployed, deployment, key, tick_at};
@@ -85,7 +85,7 @@ fn g_opens_the_popup_and_reads_the_environment() {
     h.run(open_prod(vec![])).unwrap();
 
     let screen = h.screen();
-    assert!(screen.contains("memory · prod"), "{screen}");
+    assert!(screen.contains("api · prod"), "{screen}");
     assert!(
         screen.contains("reading memory from New Relic…"),
         "{screen}"
@@ -137,7 +137,7 @@ fn a_failed_read_shows_its_message_in_the_popup() {
     .unwrap();
 
     let screen = h.screen();
-    assert!(screen.contains("memory · prod"), "{screen}");
+    assert!(screen.contains("api · prod"), "{screen}");
     assert!(screen.contains("newrelic not found on PATH"), "{screen}");
 }
 
@@ -185,7 +185,7 @@ fn q_closes_the_popup_without_quitting() {
     .unwrap();
 
     let screen = h.screen();
-    assert!(!screen.contains("memory · prod"), "{screen}");
+    assert!(!screen.contains("api · prod"), "{screen}");
 }
 
 #[test]
@@ -313,6 +313,7 @@ fn open_prod(then: Vec<io::Result<Input>>) -> Vec<io::Result<Input>> {
 fn target() -> MemoryTarget {
     MemoryTarget {
         env: "prod".to_string(),
+        system: "api".to_string(),
         target: "ctx / web / api".to_string(),
         account_id: 1234567,
         cluster: "acme-prod".to_string(),
@@ -324,6 +325,7 @@ fn target() -> MemoryTarget {
 fn ask(serial: u64) -> MemoryAsk {
     MemoryAsk {
         target: target(),
+        resource: Resource::Memory,
         serial,
     }
 }

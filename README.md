@@ -43,7 +43,7 @@ nix --extra-experimental-features 'nix-command flakes' profile install github:pi
   it when it is behind main.
 - Optional: the [`newrelic`](https://github.com/newrelic/newrelic-cli) CLI, with a profile, for
   `S` then `g` on a Deployed environment that names its `newrelic_cluster`, which charts its
-  pods' memory over the last hour; it needs `account_id` under `[newrelic]`.
+  pods' memory and CPU over the last hour; it needs `account_id` under `[newrelic]`.
 - Optional: a [Nerd Font](https://www.nerdfonts.com) as the terminal font, for GitHub's pull
   request icons on the My PRs cards, the column title icons, the merge queue health lightbulb and the footer's cube with `icons = "nerd"`. Without it, conveyor draws plain
   Unicode only.
@@ -68,6 +68,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | | `C-d C-u` | scroll details |
 | | `L` | log of failed step |
 | | `H` | merge queue health |
+| | `h l` | chart resource |
 | | `/` | filter |
 | | `Esc` | close / clear / dismiss |
 | | `Z` | zen: titles, failures |

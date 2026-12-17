@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::log::Log;
-use crate::model::memory::{PodMemory, nrql, parse};
+use crate::model::memory::{PodMemory, Resource, nrql, parse};
 use crate::sources::failure::Failure;
 use crate::sources::runner::{self, Ran};
 
@@ -17,15 +17,16 @@ pub trait Newrelic {
     fn nrql(&self, account_id: u64, query: &str) -> Result<String, Failure>;
 }
 
-pub fn read_memory(
+pub fn read_usage(
     newrelic: &impl Newrelic,
+    resource: Resource,
     account_id: u64,
     cluster: &str,
     namespace: &str,
     deployment: &str,
 ) -> Result<Vec<PodMemory>, Failure> {
-    let answer = newrelic.nrql(account_id, &nrql(cluster, namespace, deployment))?;
-    parse(&answer).map_err(Failure::from)
+    let answer = newrelic.nrql(account_id, &nrql(resource, cluster, namespace, deployment))?;
+    parse(resource, &answer).map_err(Failure::from)
 }
 
 pub struct CliNewrelic {

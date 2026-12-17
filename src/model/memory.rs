@@ -1,6 +1,49 @@
 use serde_json::Value;
 
-const AGGREGATE: &str = "max.memoryWorkingSetUtilization";
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resource {
+    Memory,
+    Cpu,
+}
+
+impl Resource {
+    pub const ALL: [Self; 2] = [Self::Memory, Self::Cpu];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Memory => "Memory",
+            Self::Cpu => "CPU",
+        }
+    }
+
+    pub fn noun(self) -> &'static str {
+        match self {
+            Self::Memory => "memory",
+            Self::Cpu => "CPU",
+        }
+    }
+
+    pub fn previous(self) -> Option<Self> {
+        match self {
+            Self::Memory => None,
+            Self::Cpu => Some(Self::Memory),
+        }
+    }
+
+    pub fn next(self) -> Option<Self> {
+        match self {
+            Self::Memory => Some(Self::Cpu),
+            Self::Cpu => None,
+        }
+    }
+
+    fn attribute(self) -> &'static str {
+        match self {
+            Self::Memory => "memoryWorkingSetUtilization",
+            Self::Cpu => "cpuCoresUtilization",
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PodMemory {
@@ -14,9 +57,10 @@ pub struct Sample {
     pub hundredths: u32,
 }
 
-pub fn nrql(cluster: &str, namespace: &str, deployment: &str) -> String {
+pub fn nrql(resource: Resource, cluster: &str, namespace: &str, deployment: &str) -> String {
     format!(
-        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = '{}' AND namespaceName = '{}' AND containerName = '{}' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute",
+        "SELECT max({}) FROM K8sContainerSample WHERE clusterName = '{}' AND namespaceName = '{}' AND containerName = '{}' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute",
+        resource.attribute(),
         quoted(cluster),
         quoted(namespace),
         quoted(deployment)
@@ -27,7 +71,7 @@ fn quoted(value: &str) -> String {
     value.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
-pub fn parse(json: &str) -> Result<Vec<PodMemory>, String> {
+pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
     let unreadable = |why: &str| format!("could not read New Relic's answer: {why}");
     let value: Value = serde_json::from_str(json).map_err(|err| unreadable(&err.to_string()))?;
     if let Some(message) = value.pointer("/errors/0/message").and_then(Value::as_str) {
@@ -37,12 +81,13 @@ pub fn parse(json: &str) -> Result<Vec<PodMemory>, String> {
         .pointer("/actor/account/nrql/results")
         .and_then(Value::as_array)
         .ok_or_else(|| unreadable("expected actor.account.nrql.results"))?;
+    let aggregate = format!("max.{}", resource.attribute());
     let mut pods: Vec<PodMemory> = Vec::new();
     for row in rows {
         let (Some(pod), Some(at), Some(percent)) = (
             pod_name(row),
             row.get("beginTimeSeconds").and_then(Value::as_i64),
-            row.get(AGGREGATE).and_then(Value::as_f64),
+            row.get(&aggregate).and_then(Value::as_f64),
         ) else {
             continue;
         };

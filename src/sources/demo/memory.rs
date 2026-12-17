@@ -10,6 +10,15 @@ pub fn answer(now: SystemTime, query: &str) -> String {
         .split_once("containerName = '")
         .and_then(|(_, rest)| rest.split_once('\''))
         .map_or("api", |(name, _)| name);
+    let attribute = query
+        .strip_prefix("SELECT max(")
+        .and_then(|rest| rest.split_once(')'))
+        .map_or("memoryWorkingSetUtilization", |(name, _)| name);
+    let value = if attribute == "cpuCoresUtilization" {
+        cpu
+    } else {
+        percent
+    };
     let now = now
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0));
@@ -26,7 +35,7 @@ pub fn answer(now: SystemTime, query: &str) -> String {
                     "endTimeSeconds": at + 60,
                     "facet": pod,
                     "podName": pod,
-                    "max.memoryWorkingSetUtilization": percent(index, minute),
+                    format!("max.{attribute}"): value(index, minute),
                 })
             })
         })
@@ -41,4 +50,17 @@ fn percent(pod: usize, minute: i64) -> f64 {
     let wave = (minute / (7.0 + 2.0 * pod)).sin() * (4.0 + pod);
     let climb = if pod == 2.0 { minute * 0.35 } else { 0.0 };
     ((base + wave + climb) * 10.0).round() / 10.0
+}
+
+fn cpu(pod: usize, minute: i64) -> f64 {
+    let pod = pod as f64;
+    let minute = minute as f64;
+    let base = 22.0 + 14.0 * pod;
+    let wave = (minute / (5.0 + 3.0 * pod)).sin() * (6.0 + 2.0 * pod);
+    let burst = if pod == 1.0 && (38.0..46.0).contains(&minute) {
+        90.0
+    } else {
+        0.0
+    };
+    ((base + wave + burst) * 10.0).round() / 10.0
 }

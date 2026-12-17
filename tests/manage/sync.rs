@@ -234,7 +234,7 @@ fn while_the_sync_runs_s_still_offers_the_memory_chart_and_g_opens_it() {
     ]))
     .unwrap();
 
-    assert!(h.screen().contains("memory · uat"), "{}", h.screen());
+    assert!(h.screen().contains("api · uat"), "{}", h.screen());
     assert!(
         h.requests
             .iter()

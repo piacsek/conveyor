@@ -154,7 +154,11 @@ impl StageView for DeployedStage {
                 login_offer(row),
                 sync_offer(row, context),
                 copy_offer(row, context),
-                memory_offer(row, context),
+                memory_offer(
+                    row,
+                    self.active().system.as_deref().unwrap_or_default(),
+                    context,
+                ),
             ],
         })
     }
