@@ -98,4 +98,18 @@ The popup is at most 80 × 24 as before; the resource line takes one row from th
 
 ## Outcome
 
+- `S` then `g` on a Deployed row opens the chart popup on memory; a `Memory  CPU` line at its top
+  shows which resource is charted, and `h`/`l` switch without wrapping. CPU is
+  `max(cpuCoresUtilization)` per pod, with the memory query's filters, window and refresh, and
+  its y axis passes 100 % on a burst.
+- The popup title names the application and the environment (` <system> · <env> `).
+- The help view and the README key table gain `h l` · `chart resource`; `docs/cpu.png` added,
+  `docs/memory.png` and `docs/help.png` rerendered.
+- The CPU query is the one the orchestrator ran read-only against New Relic before the build.
+- Review round 1 was clean.
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
+
+- `process` the scope changed mid-build (no resource beyond memory and CPU), so the resource stepping became two plain matches → code
+- `tooling` `scripts/screenshots.sh` without `--only` rewrote 11 images whose views had not changed, reverted by hand → none
