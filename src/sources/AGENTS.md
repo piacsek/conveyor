@@ -361,6 +361,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   a `newrelic_cluster` on every environment but `dev`, so `dev` shows the dim offer. A
   `latest(…)` query (the pod usage) is answered with fixed values for the three `api` `staging`
   pods of `pods.json`, 12/41, 78/88 and 134/97 (CPU/Mem), so `docs/usage.png` shows four bands.
+  An `average(…)` query (a card's warning) answers `api` staging's current ReplicaSet at CPU 97
+  (its old one hot too, which must not show) and `api` prod's, whose two pods `pods.json` lists,
+  at memory 88.
 - **Every write and the checkout fail with `demo: nothing was changed`**, which marks the card
   like any failed write. `log_failed` answers `sessions.log` for run 311 and `failed.log` for any other run, in
   `gh`'s tab-separated shape.
@@ -496,5 +499,7 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `worker::read_memory`, which runs nothing for a queued ask that is no longer `App::memory_latest`;
   a call already running is not stopped. The details pane's pod usage (#282) runs the same command
   with `model::usage::nrql` (`read_pod_usage`) on its own `usage` worker (`worker::read_usage`,
-  `App::usage_latest`), so a chart read in flight never delays it.
+  `App::usage_latest`), so a chart read in flight never delays it. A card's warning (#283) runs it
+  with `model::usage::replicaset_nrql` (`read_replicasets`) on its own `hot` worker
+  (`worker::read_hot`).
 - What each `S` action makes `CliGh` run (`merge`, `update_branch`, `change_status`, `checkout` and its remotes guard, `rerun_failed`, `log_failed`): see `src/app/AGENTS.md`.

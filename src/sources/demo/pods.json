@@ -92,7 +92,58 @@
    ]
   },
   "prod": {
-   "items": []
+   "items": [
+    {
+     "metadata": {
+      "name": "api-6c4d9b7f85-k3v8n"
+     },
+     "spec": {
+      "containers": [
+       {
+        "image": "ghcr.io/acme/api:4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82"
+       }
+      ]
+     },
+     "status": {
+      "phase": "Running",
+      "startTime": "ago:86400",
+      "containerStatuses": [
+       {
+        "ready": true,
+        "restartCount": 0,
+        "state": {
+         "running": {}
+        }
+       }
+      ]
+     }
+    },
+    {
+     "metadata": {
+      "name": "api-6c4d9b7f85-p9w2r"
+     },
+     "spec": {
+      "containers": [
+       {
+        "image": "ghcr.io/acme/api:4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82"
+       }
+      ]
+     },
+     "status": {
+      "phase": "Running",
+      "startTime": "ago:86400",
+      "containerStatuses": [
+       {
+        "ready": true,
+        "restartCount": 0,
+        "state": {
+         "running": {}
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  },
  "worker": {

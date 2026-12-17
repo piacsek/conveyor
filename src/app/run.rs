@@ -54,12 +54,16 @@ where
             Input::Key(_) if resuming => {}
             Input::Fetching(stage, tab) => app.fetching(stage, tab),
             Input::Data(stage, tab, data) => {
-                let shown_deploy = stage == Stage::Deployed
-                    && tab == app.stage(stage).active_tab()
-                    && data.is_ok();
+                let landed_deploy = stage == Stage::Deployed && data.is_ok();
+                let shown_deploy = landed_deploy && tab == app.stage(stage).active_tab();
                 app.receive(stage, tab, data);
                 if shown_deploy {
                     app.usage_refreshed();
+                }
+                if landed_deploy {
+                    for ask in app.hot_needed(tab) {
+                        request(Request::Hot(ask));
+                    }
                 }
             }
             Input::Jobs(run_id, result) => app.receive_jobs(run_id, result),
@@ -113,6 +117,7 @@ where
             }
             Input::Memory(ask, result) => app.receive_memory(ask, result),
             Input::Usage(ask, result) => app.receive_usage(ask, result),
+            Input::Hot(ask, result) => app.receive_hot(ask, result),
             Input::Rerun(result) => {
                 if let Some((stage, tab)) = app.receive_rerun(result) {
                     if stage != Stage::Prs || tab == app.stage(stage).active_tab() {

@@ -5,8 +5,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use crate::app::{
-    CheckoutTarget, CompareAsk, HealthAsked, HealthKey, Input, MemoryAsk, MergeTarget, News,
-    StatusTarget, SyncTarget, UpdateTarget, UsageAsk,
+    CheckoutTarget, CompareAsk, HealthAsked, HealthKey, HotAsk, Input, MemoryAsk, MergeTarget,
+    News, StatusTarget, SyncTarget, UpdateTarget, UsageAsk,
 };
 use crate::crash;
 use crate::sources::failure::Failure;
@@ -139,6 +139,26 @@ pub fn read_usage(newrelic: &impl Newrelic, ask: UsageAsk, latest: &Mutex<Option
         &target.deployment,
     );
     Input::Usage(ask, result)
+}
+
+pub fn read_hot(newrelic: &impl Newrelic, ask: HotAsk) -> Input {
+    let target = &ask.target;
+    let result = crate::sources::newrelic::read_replicasets(
+        newrelic,
+        target.account_id,
+        &target.cluster,
+        &target.namespace,
+        &target.deployment,
+    );
+    Input::Hot(ask, result)
+}
+
+impl Task for HotAsk {
+    const WORKER: &'static str = "hot";
+
+    fn crashed(self, failure: Failure) -> Input {
+        Input::Hot(self, Err(failure))
+    }
 }
 
 impl Task for UsageAsk {

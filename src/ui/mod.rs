@@ -111,7 +111,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         draw_health(frame, whole, app, &view);
     }
     if let Mode::Memory(view) = &app.mode {
-        draw_memory(frame, whole, view, app.utc_offset_secs);
+        draw_memory(
+            frame,
+            whole,
+            view,
+            (app.utc_offset_secs, app.config.ui.icons),
+        );
     }
 }
 

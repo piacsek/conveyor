@@ -2,7 +2,7 @@ use conveyor::config::{Config, Newrelic};
 use conveyor::events;
 use conveyor::model::memory::{Resource, split_running};
 use conveyor::sources::demo::{self, Demo};
-use conveyor::sources::newrelic::{read_pod_usage, read_usage};
+use conveyor::sources::newrelic::{read_pod_usage, read_replicasets, read_usage};
 
 #[test]
 fn the_demo_reads_an_hour_of_memory_for_three_pods_of_the_deployment() {
@@ -88,4 +88,27 @@ fn the_demo_answers_the_usage_of_its_staging_pods_across_the_colour_bands() {
     assert_eq!(pods[2].pod, "api-7d9c6b5f48-x2k9p");
     assert_eq!(pods[2].cpu, Some(134));
     assert_eq!(pods[2].memory, Some(97));
+}
+
+#[test]
+fn the_demo_runs_staging_hot_on_cpu_in_its_current_replicaset_only() {
+    let sets = read_replicasets(&Demo, 1, "acme-staging", "api", "api").unwrap();
+
+    assert_eq!(sets.len(), 2);
+    assert_eq!(sets[0].replicaset, "api-7d9c6b5f48");
+    assert_eq!(sets[0].cpu, Some(97));
+    assert_eq!(sets[0].memory, Some(61));
+    assert_eq!(sets[1].replicaset, "api-5b8f7c6d94");
+    assert_eq!(sets[1].cpu, Some(98));
+    assert_eq!(sets[1].memory, Some(64));
+}
+
+#[test]
+fn the_demo_runs_prod_hot_on_memory() {
+    let sets = read_replicasets(&Demo, 1, "acme-prod", "api", "api").unwrap();
+
+    assert_eq!(sets.len(), 1);
+    assert_eq!(sets[0].replicaset, "api-6c4d9b7f85");
+    assert_eq!(sets[0].cpu, Some(52));
+    assert_eq!(sets[0].memory, Some(88));
 }

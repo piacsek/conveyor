@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::log::Log;
 use crate::model::memory::{PodMemory, Resource, nrql, parse};
-use crate::model::usage::{self, PodUsage};
+use crate::model::usage::{self, PodUsage, ReplicaSetUsage};
 use crate::sources::failure::Failure;
 use crate::sources::runner::{self, Ran};
 
@@ -39,6 +39,20 @@ pub fn read_pod_usage(
 ) -> Result<Vec<PodUsage>, Failure> {
     let answer = newrelic.nrql(account_id, &usage::nrql(cluster, namespace, deployment))?;
     usage::parse(&answer).map_err(Failure::from)
+}
+
+pub fn read_replicasets(
+    newrelic: &impl Newrelic,
+    account_id: u64,
+    cluster: &str,
+    namespace: &str,
+    deployment: &str,
+) -> Result<Vec<ReplicaSetUsage>, Failure> {
+    let answer = newrelic.nrql(
+        account_id,
+        &usage::replicaset_nrql(cluster, namespace, deployment),
+    )?;
+    usage::parse_replicasets(&answer).map_err(Failure::from)
 }
 
 pub struct CliNewrelic {
