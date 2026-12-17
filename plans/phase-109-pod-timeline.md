@@ -105,4 +105,19 @@ None: the timeline is drawn from the reading the chart already holds.
 
 ## Outcome
 
+- `d` on the chart popup splits it: the chart on the left without its legend, a timeline of the
+  pods on the right over the same window, grouped by ReplicaSet, oldest first, a bar per pod from
+  its first sample (to the last column while running, ending in a dim `╸` once replaced). The
+  popup grows up to 160 columns while the split is open; under an inner width of 51 the timeline
+  shows alone. It stays open across `h`/`l` and `r`; a new popup opens without it.
+- A group shows `▾ HH:MM` only when its earliest sample is more than 180 s after the reading's
+  first (phase 108's `RUNNING_WITHIN_SECS`), after review rounds 1 and 2.
+- The hint, the help view and the README key table list `d` · `chart pods`. The demo's newer
+  ReplicaSet now starts 22 minutes into the hour; `docs/pods.png` added, `docs/memory.png`,
+  `docs/cpu.png` and `docs/help.png` rerendered.
+- Review round 3 was clean.
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
+
+- `review-loop` the `▾` deploy time was wrong twice (a start clipped by the window, then a missed first-minute sample) before it took phase 108's 180 s margin → code
