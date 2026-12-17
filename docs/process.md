@@ -55,6 +55,13 @@ the root only when it must hold on every turn.
   such a choice. In a run of the `orchestrate-issue-execution-autonomously` skill, where the
   owner is away, every condition but the last is resolved instead (the skill says how) and a
   pull request is parked only as a last resort.
+- **A new way of running an outside program is tried for real before ready.** When a change runs
+  `gh`, `kubectl`, `tsh`, `newrelic` or another program in a way it did not before, the
+  orchestrator runs it once, read-only, against the real program on the owner's machine before
+  `gh pr ready`. A showstopper (the feature fails on every real use) keeps the pull request open
+  and is fixed in the same iteration before the merge; smaller bugs found that way follow the
+  usual review rules. Phase 105 shipped a memory chart whose every real read failed, because its
+  tests only fed a shim.
 - **`gaswtr` means "go, autonomously, sub-agent/worktree till release".** When the owner writes
   it, it approves the plan or request just discussed and asks for the flow of the bullet above:
   a sub-agent builds it in its own worktree off `origin/main` while the main session

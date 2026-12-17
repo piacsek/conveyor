@@ -475,15 +475,19 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   CLI`. The deadline is `Failure::unanswered_by` (`Unanswered::program` is `argocd`), worded
   `can't reach ArgoCD: connect to the VPN and retry; the sync may have started`. The patterns are the issue's; no real
   `argocd` was run. Tests use an `argocd` shim (`tests/argocd.rs`, `tests/e2e/argocd.rs`).
-- **`newrelic` reads the memory chart** (`newrelic.rs`, `CliNewrelic`, phase 105). `S` then `g`
-  runs `newrelic nrql query --accountId <[newrelic] account_id> --query <NRQL>` through
-  `runner::run` with a null stdin and `newrelic::DEADLINE` (30 s, `newrelic did not answer within
-  30s`), logged as `newrelic`; the NRQL is `model::memory::nrql` (in `src/model/AGENTS.md`). Not
+- **`newrelic` reads the memory chart** (`newrelic.rs`, `CliNewrelic`, phases 105 and 106). `S`
+  then `g` runs `newrelic nerdgraph query 'query($id: Int!, $q: Nrql!) { … nrql(query: $q) {
+  results } … }' --variables '{"id":<[newrelic] account_id>,"q":"<NRQL>"}'` (the JSON built with
+  `serde_json`) through `runner::run` with a null stdin and `newrelic::DEADLINE` (30 s, `newrelic
+  did not answer within 30s`), logged as `newrelic`; the NRQL is `model::memory::nrql` and the
+  answer is read there (both in `src/model/AGENTS.md`). `newrelic nrql query` cannot be used: its
+  Go struct fails to unmarshal a `FACET … TIMESERIES` answer and every real read exited with
+  that error (phase 106). Passing the NRQL as a variable keeps it out of the GraphQL text. Not
   found on PATH reads `newrelic not found on PATH`; a failure shows the first `FATA[` or
   `level=fatal` line of stderr without its logrus prefix (for the `time=… level=fatal msg="…"`
   form logrus prints to a pipe, the `msg` value unquoted), else its last line, else `newrelic
-  exited with <code>`. No real query was run: the shape is from the CLI's help, the owner's
-  script and New Relic's NerdGraph examples (`plans/phase-105-memory-chart.md`). Tests use a
+  exited with <code>`. The orchestrator verified the command and its answer against the real
+  CLI (`plans/phase-106-nerdgraph.md`). Tests use a
   `newrelic` shim (`tests/newrelic.rs`). The `memory` worker calls it through
   `worker::read_memory`, which runs nothing for a queued ask that is no longer `App::memory_latest`;
   a call already running is not stopped.

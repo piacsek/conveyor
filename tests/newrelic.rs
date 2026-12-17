@@ -13,31 +13,56 @@ use support::time_out_once_ready;
 static SHIMS: Mutex<()> = Mutex::new(());
 
 #[test]
-fn a_read_runs_one_nrql_query_on_the_account_and_logs_it() {
+fn a_read_runs_one_nerdgraph_query_with_the_account_and_nrql_as_variables_and_logs_it() {
     let _serialized = serialized();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("conveyor.log");
     let args = dir.path().join("args");
     let newrelic = shim(
         &dir,
-        &format!("printf '%s\\n' \"$@\" > '{}'; echo '[]'", args.display()),
+        &format!(
+            "printf '%s\\n' \"$@\" > '{}'; echo '{{\"actor\": {{\"account\": {{\"nrql\": {{\"results\": []}}}}}}}}'",
+            args.display()
+        ),
     )
     .with_log(Log::open(&file));
 
-    let pods = read_memory(&newrelic, 1234567, "acme-prod", "web", "api");
+    let pods = read_memory(&newrelic, 1234567, "acme's-prod", "web", "api");
 
     assert_eq!(pods, Ok(Vec::new()));
     let argv = fs::read_to_string(&args).unwrap();
+    let argv: Vec<&str> = argv.lines().collect();
+    assert_eq!(argv.len(), 5);
+    assert_eq!(argv[0], "nerdgraph");
+    assert_eq!(argv[1], "query");
     assert_eq!(
-        argv,
-        "nrql\nquery\n--accountId\n1234567\n--query\nSELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' AND namespaceName = 'web' AND containerName = 'api' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute\n"
+        argv[2],
+        "query($id: Int!, $q: Nrql!) { actor { account(id: $id) { nrql(query: $q) { results } } } }"
+    );
+    assert_eq!(argv[3], "--variables");
+    let variables: serde_json::Value = serde_json::from_str(argv[4]).unwrap();
+    assert_eq!(variables["id"], 1234567);
+    assert_eq!(
+        variables["q"],
+        "SELECT max(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme\\'s-prod' AND namespaceName = 'web' AND containerName = 'api' FACET podName LIMIT MAX SINCE 1 hour ago TIMESERIES 1 minute"
     );
     let text = fs::read_to_string(&file).unwrap();
-    assert!(
-        text.contains(" newrelic nrql query --accountId 1234567 "),
-        "{text}"
-    );
+    assert!(text.contains(" newrelic nerdgraph query "), "{text}");
     assert!(text.ends_with("ms ok\n"), "{text}");
+}
+
+#[test]
+fn a_nerdgraph_error_answered_with_exit_0_is_the_failure() {
+    let _serialized = serialized();
+    let dir = tempfile::tempdir().unwrap();
+    let newrelic = shim(
+        &dir,
+        "echo '{\"actor\": null, \"errors\": [{\"message\": \"Not authorized to access account\"}]}'",
+    );
+
+    let err = read_memory(&newrelic, 1, "acme-prod", "web", "api").unwrap_err();
+
+    assert_eq!(err.to_string(), "Not authorized to access account");
 }
 
 #[test]

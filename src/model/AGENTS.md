@@ -160,13 +160,15 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   `current-context`'s cluster, as kubectl does. Another exec, no exec, a missing context or user,
   or output that is not JSON maps nothing. When it is read and when the hint shows:
   `src/sources/AGENTS.md`, Deployed.
-- **The memory chart reads NerdGraph's flat rows** (`memory.rs`, phase 105): the `newrelic` CLI
-  prints `nrql.results`, one object per pod and minute, `beginTimeSeconds`, `facet` (a string,
+- **The memory chart reads NerdGraph's flat rows** (`memory.rs`, phases 105 and 106): `newrelic
+  nerdgraph query` prints `{"actor":{"account":{"nrql":{"results":[…]}}}}`; `errors[0].message`
+  of the answer, when there is one, is the failure shown as it is, else the
+  rows are `actor.account.nrql.results` (anything else reads `could not read New Relic's answer:
+  expected actor.account.nrql.results`), one object per pod and minute, `beginTimeSeconds`, `facet` (a string,
   or a list whose first value is taken; `podName` when absent) and
   `max.memoryWorkingSetUtilization`. A row without a time, a pod or a number (`null`: a minute
   without a sample) is skipped; pods sort by name, samples by time. Values are kept as
-  hundredths of a percent (`u32`) so `Input` and `Mode` keep `Eq`. An answer that is not a list
-  reads `could not read New Relic's answer: …`. `nrql` escapes `\` and `'` in the cluster,
+  hundredths of a percent (`u32`) so `Input` and `Mode` keep `Eq`. `nrql` escapes `\` and `'` in the cluster,
   namespace and deployment, the NRQL string rules, and asks `LIMIT MAX` facets (NRQL keeps 10 by default). `tests/fixtures/memory.json` is invented.
 - Deployed, the kubectl calls, their deadline and how the environments are read: see `src/sources/AGENTS.md`.
 - Parse leniently: unknown fields ignored, unknown enum values → `Unknown`.

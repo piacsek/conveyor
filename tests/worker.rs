@@ -420,7 +420,7 @@ struct Counted {
 impl Newrelic for Counted {
     fn nrql(&self, _account_id: u64, _query: &str) -> Result<String, Failure> {
         self.calls.set(self.calls.get() + 1);
-        Ok("[]".to_string())
+        Ok(r#"{"actor": {"account": {"nrql": {"results": []}}}}"#.to_string())
     }
 }
 
