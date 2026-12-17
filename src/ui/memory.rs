@@ -10,10 +10,12 @@ use ratatui::widgets::{
 };
 
 use crate::app::{MemoryRead, MemoryView};
+use crate::config::Icons;
 use crate::model::memory::{PodMemory, Resource, split_running};
 use crate::text::{clock, display_width, truncate, wrap};
 use crate::ui::style::dim;
 use crate::ui::timeline::draw_timeline;
+use crate::ui::usage::icon;
 
 const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 24;
@@ -35,7 +37,13 @@ const COLOURS: [Color; 6] = [
     Color::Red,
 ];
 
-pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_offset_secs: i32) {
+pub(crate) fn draw_memory(
+    frame: &mut Frame,
+    area: Rect,
+    view: &MemoryView,
+    (utc_offset_secs, icons): (i32, Icons),
+) {
+    let resource = resource_line(view.resource, icons);
     let most = if view.timeline {
         2 * MAX_WIDTH
     } else {
@@ -64,11 +72,11 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
         && let Some(Ok(read)) = &view.read
         && read.pods.iter().any(|pod| !pod.samples.is_empty())
     {
-        return draw_split(frame, upper, view, read, utc_offset_secs);
+        return draw_split(frame, upper, view, read, resource, utc_offset_secs);
     }
     let [resources, body] =
         Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(upper);
-    frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
+    frame.render_widget(Paragraph::new(resource), resources);
     let height = usize::from(body.height);
     let lines = match &view.read {
         None => vec![Line::raw(truncate(
@@ -99,6 +107,7 @@ fn draw_split(
     area: Rect,
     view: &MemoryView,
     read: &MemoryRead,
+    resource: Line<'static>,
     utc_offset_secs: i32,
 ) {
     let [upper, scope] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
@@ -110,7 +119,7 @@ fn draw_split(
     if usize::from(area.width) < SPLIT_WIDTH {
         let [resources, body] =
             Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(upper);
-        frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
+        frame.render_widget(Paragraph::new(resource), resources);
         return draw_timeline(frame, body, read, deployment, utc_offset_secs);
     }
     let half = u16::try_from((usize::from(area.width) - SEPARATOR) / 2).unwrap_or(u16::MAX);
@@ -122,7 +131,7 @@ fn draw_split(
     .areas(upper);
     let [resources, plot] =
         Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(left);
-    frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
+    frame.render_widget(Paragraph::new(resource), resources);
     if usize::from(plot.height) < MIN_PLOT_ROWS {
         note(frame, plot, "too short for the chart");
     } else {
@@ -156,7 +165,7 @@ fn title(system: &str, env: &str) -> String {
     }
 }
 
-fn resource_line(shown: Resource) -> Line<'static> {
+fn resource_line(shown: Resource, icons: Icons) -> Line<'static> {
     let mut spans = Vec::new();
     for resource in Resource::ALL {
         if !spans.is_empty() {
@@ -167,7 +176,14 @@ fn resource_line(shown: Resource) -> Line<'static> {
         } else {
             dim()
         };
-        spans.push(Span::styled(resource.name(), style));
+        let nerd = match resource {
+            Resource::Memory => '\u{f035b}',
+            Resource::Cpu => '\u{f0e7}',
+        };
+        spans.push(Span::styled(
+            format!("{}{}", icon(icons, nerd), resource.name()),
+            style,
+        ));
     }
     Line::from(spans)
 }

@@ -54,6 +54,12 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **A Deployed card's marker drops its gap first, then its age, never `↓N`** (#176), except while
   rolling out (#182): the name
   says which environment the card is, so the marker shrinks before it is cut.
+- **A hot Deployed card warns on its title row** (#283, `plans/phase-111-hot-card.md` holds the
+  states): each resource of the current ReplicaSet at 85% or more of its limit, `CPU 97%` and
+  `Mem 88%` (under `nerd` the icon in place of the label), two spaces apart, three before the
+  marker, in the pod usage's bands (`ui::usage::warnings`). `rows::fit` shrinks the marker
+  first (gap, then age, or `rolling out` to the counts), then keeps the higher resource, then
+  drops the warning, then falls back to the marker alone, so the name and `↓N` stay whole.
 - **While its Deployment rolls out, a Deployed card reads `◐` and `rolling out U/D`** (#182),
   updated (capped at desired) over desired, in place of its marker, then `U/D`, then nothing, so
   the name stays whole. When it rolls out: `Rollout::rolling_out` in `src/model/AGENTS.md`.
@@ -159,7 +165,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   `null` value, after a failure, and for an environment the chart could not read (no
   `newrelic_cluster`, account or namespace), the segment reads a dim `CPU –` or `Mem –`; a
   failure puts nothing else on the pane, since the usage is a glance and the chart shows errors.
-  The usage comes last so a narrow pane clips it before the row's own fields.
+  The usage comes last so a narrow pane clips it before the row's own fields. The chart popup's
+  resource line puts the same icons before `Memory` and `CPU` under `nerd`.
 - The Deployed row glyphs (`✓`, `◐`, `○`, `✗`): see the Deployed bullet in `src/sources/AGENTS.md`.
 - The deploy health icons (`⚠`, `‼`, `?`) and the rules behind them: see `src/model/AGENTS.md`.
 - A queue card whose run speaks for the entry: see `src/model/AGENTS.md`.

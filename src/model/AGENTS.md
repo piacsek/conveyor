@@ -178,6 +178,8 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   shares `quoted`, the `errors` and results reading and the facet name with `memory.rs`. Each
   value is rounded to a whole percent (`latest.<attribute>`; a negative one reads 0, `null` or
   absent reads `None`), since the pane shows whole percents and picks the colour on what it shows.
+  `replicaset_nrql` asks `average(…)` of both FACET `deploymentName, replicasetName` over the same
+  window for a card's warning (#283); `parse_replicasets` reads the second facet and rounds alike.
 - **A pod is running when its last sample began within 180 s of the read** (`split_running`,
   #279): `beginTimeSeconds` against `MemoryRead::at` (both Unix seconds), not the clock at draw
   time, which covers the still-filling minute New Relic answers `null` for and a late scrape or

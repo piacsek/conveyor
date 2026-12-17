@@ -9,12 +9,13 @@ pub(crate) fn card(
     glyph: (char, Color),
     icons: Vec<(char, Color)>,
     title: String,
-    right: String,
+    right: Vec<Span<'static>>,
     rest: Vec<Vec<Span<'static>>>,
     width: usize,
 ) -> Vec<Line<'static>> {
     let icon_width = 2 * icons.len();
-    let title_width = width.saturating_sub(INDENT + icon_width + display_width(&right) + 1);
+    let right_width: usize = right.iter().map(|span| display_width(&span.content)).sum();
+    let title_width = width.saturating_sub(INDENT + icon_width + right_width + 1);
     let emphasis = if selected {
         Style::default().add_modifier(Modifier::BOLD)
     } else {
@@ -40,8 +41,8 @@ pub(crate) fn card(
     first.extend([
         Span::styled(pad_right(&title, title_width), emphasis),
         Span::raw(" "),
-        Span::styled(right, dim()),
     ]);
+    first.extend(right);
     let mut lines = vec![Line::from(first)];
     lines.extend(rest.into_iter().map(|spans| {
         let mut line = vec![bar(), Span::raw(" ".repeat(INDENT - 1))];
@@ -49,6 +50,10 @@ pub(crate) fn card(
         Line::from(line)
     }));
     lines
+}
+
+pub(crate) fn dimmed(text: String) -> Vec<Span<'static>> {
+    vec![Span::styled(text, dim())]
 }
 
 pub(crate) fn meta(parts: &[String], width: usize) -> Vec<Span<'static>> {

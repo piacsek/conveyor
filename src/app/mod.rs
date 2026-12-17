@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +15,7 @@ mod browser;
 mod column;
 mod compare;
 mod health;
+mod hot;
 mod jobs;
 mod keymap;
 mod memory;
@@ -32,6 +33,7 @@ pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
 pub use compare::{CompareAsk, CompareKey, Compared};
 pub use health::{HealthAsked, HealthKey, HealthView, News, Reading};
+pub use hot::HotAsk;
 pub use jobs::{JobsState, LogState};
 pub use memory::{MEMORY_EVERY, MemoryAsk, MemoryRead, MemoryView};
 pub use run::run;
@@ -74,6 +76,10 @@ pub enum Input {
     Usage(
         UsageAsk,
         Result<Vec<crate::model::usage::PodUsage>, crate::sources::failure::Failure>,
+    ),
+    Hot(
+        HotAsk,
+        Result<Vec<crate::model::usage::ReplicaSetUsage>, crate::sources::failure::Failure>,
     ),
     Tick(SystemTime),
     Resize,
@@ -140,6 +146,7 @@ pub enum Request {
     RereadHealth(HealthKey),
     Memory(MemoryAsk),
     Usage(UsageAsk),
+    Hot(HotAsk),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -197,6 +204,8 @@ pub struct App {
     pub usage: Option<UsageView>,
     pub usage_latest: Arc<Mutex<Option<u64>>>,
     usage_serial: u64,
+    hot: HashMap<(usize, u64), Vec<crate::model::usage::ReplicaSetUsage>>,
+    hot_asked: HashSet<(usize, u64)>,
     writes: Vec<Write>,
     watches: Vec<Watch>,
     compares: HashMap<CompareKey, Compared>,
@@ -257,6 +266,8 @@ impl App {
             usage: None,
             usage_latest: Arc::default(),
             usage_serial: 0,
+            hot: HashMap::new(),
+            hot_asked: HashSet::new(),
             writes: Vec::new(),
             watches: Vec::new(),
             compares: HashMap::new(),

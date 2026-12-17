@@ -44,6 +44,16 @@ impl Deployment {
     pub fn logged_out(&self) -> bool {
         self.error.as_ref().is_some_and(logged_out)
     }
+
+    pub fn replica_set(&self) -> Option<&str> {
+        let sha = self.sha.as_deref()?;
+        self.pods
+            .iter()
+            .filter(|pod| pod.sha.as_deref() == Some(sha) && pod.owner.is_some())
+            .max_by_key(|pod| pod.started_at)?
+            .owner
+            .as_deref()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

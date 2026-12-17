@@ -6,6 +6,7 @@ use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 
 use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
 use crate::config::Icons;
+use crate::model::usage::ReplicaSetUsage;
 use crate::text::{cells, display_width, short_repo, take_width, truncate};
 use crate::ui::card::quiet;
 use crate::ui::help::{column_name, custom_title};
@@ -337,6 +338,15 @@ pub(crate) fn draw_column(
                 .map(|row| app.write_on(Stage::Deployed, row.key()).map(Write::word))
                 .collect();
             let failures = marks(app, Stage::Deployed, &app.deployed.active().column);
+            let shown = app.deployed.active_tab();
+            let hots: Vec<Option<ReplicaSetUsage>> = app
+                .deployed
+                .active()
+                .column
+                .visible()
+                .iter()
+                .map(|row| app.hot_on(shown, row).cloned())
+                .collect();
             draw_list(
                 frame,
                 app.deployed.column_mut(),
@@ -354,11 +364,13 @@ pub(crate) fn draw_column(
                     let word = busy.get(i).cloned().flatten();
                     let busy = word.as_deref().map(|word| (spinner, word));
                     let failure = failures.get(i).and_then(Option::as_ref);
+                    let hot = hots.get(i).cloned().flatten();
                     (
                         look(deployed_row(
                             row,
                             (&position, &deploy_branch),
                             (busy, failure),
+                            (hot.as_ref(), icons),
                             now,
                             on,
                             w,

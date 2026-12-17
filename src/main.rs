@@ -287,8 +287,12 @@ where
     });
     let usage_latest = Arc::new(Mutex::new(None));
     let newest_usage = Arc::clone(&usage_latest);
+    let usage_newrelic = Arc::clone(&newrelic);
     let usages = worker::spawn(tx.clone(), move |ask: conveyor::app::UsageAsk| {
-        worker::read_usage(&*newrelic, ask, &newest_usage)
+        worker::read_usage(&*usage_newrelic, ask, &newest_usage)
+    });
+    let hots = worker::spawn(tx.clone(), move |ask: conveyor::app::HotAsk| {
+        worker::read_hot(&*newrelic, ask)
     });
     let utc_offset_secs = chrono::Local::now().offset().local_minus_utc();
     let health_gh = gh();
@@ -393,6 +397,9 @@ where
             }
             Request::Usage(ask) => {
                 let _ = usages.send(ask);
+            }
+            Request::Hot(ask) => {
+                let _ = hots.send(ask);
             }
             Request::Compare(ask) => {
                 let _ = compares.send(ask);

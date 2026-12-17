@@ -1,7 +1,7 @@
 use std::io;
 
 use conveyor::app::{Input, MemoryAsk, MemoryTarget, Request};
-use conveyor::config::{Config, Newrelic};
+use conveyor::config::{Config, Icons, Newrelic};
 use conveyor::model::memory::{PodMemory, Resource, Sample};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Modifier;
@@ -46,6 +46,22 @@ fn the_popup_opens_on_memory_with_the_resources_on_its_first_line() {
     assert!(modifier_of(&h, "CPU").contains(Modifier::DIM));
     assert!(!modifier_of(&h, "CPU").contains(Modifier::REVERSED));
     assert_eq!(chart_requests(&h), vec![ask(Resource::Memory, 1)]);
+}
+
+#[test]
+fn under_nerd_icons_each_resource_name_follows_its_icon() {
+    let mut h = watched();
+    h.app.config.ui.icons = Icons::Nerd;
+
+    h.run(open_prod(vec![])).unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("│ \u{f035b} Memory  \u{f0e7} CPU "),
+        "{screen}"
+    );
+    assert!(modifier_of(&h, "\u{f035b} Memory").contains(Modifier::REVERSED));
+    assert!(modifier_of(&h, "\u{f0e7} CPU").contains(Modifier::DIM));
 }
 
 #[test]

@@ -4,8 +4,8 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 use conveyor::app::{
-    CheckoutTarget, Input, MemoryAsk, MemoryTarget, MergeTarget, StatusTarget, UpdateTarget,
-    UsageAsk,
+    CheckoutTarget, HotAsk, Input, MemoryAsk, MemoryTarget, MergeTarget, StatusTarget,
+    UpdateTarget, UsageAsk,
 };
 use conveyor::config::UpdateMethod;
 use conveyor::model::memory::Resource;
@@ -422,6 +422,25 @@ fn the_latest_usage_ask_reads_each_pod_once() {
     assert_eq!(queries.len(), 1);
     assert!(
         queries[0].starts_with("SELECT latest(cpuCoresUtilization), latest(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' "),
+        "{queries:?}"
+    );
+}
+
+#[test]
+fn a_hot_ask_reads_each_replicaset_of_the_environment_once() {
+    let newrelic = Counted::default();
+    let ask = HotAsk {
+        tab: 1,
+        target: memory_ask(1).target,
+    };
+
+    let input = worker::read_hot(&newrelic, ask.clone());
+
+    assert_eq!(input, Input::Hot(ask, Ok(Vec::new())));
+    let queries = newrelic.queries.borrow();
+    assert_eq!(queries.len(), 1);
+    assert!(
+        queries[0].starts_with("SELECT average(cpuCoresUtilization), average(memoryWorkingSetUtilization) FROM K8sContainerSample WHERE clusterName = 'acme-prod' "),
         "{queries:?}"
     );
 }

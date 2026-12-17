@@ -10,16 +10,19 @@ use crate::model::deployed::{Deployment, Health};
 use crate::model::jobs::Job;
 use crate::model::prs::{Check, CheckConclusion, MergeState, PullRequest, ReviewDecision};
 use crate::model::queue::QueueEntry;
+use crate::model::usage::ReplicaSetUsage;
 use crate::text::{age, display_width, duration, short_repo, truncate, wrap};
-use crate::ui::card::{card, meta};
+use crate::ui::card::{card, dimmed, meta};
 use crate::ui::style::{
     INDENT, build_glyph, check_word, conclusion_glyph, dim, eye, glyph, health_icon, pr_glyph,
     sha8, status_word,
 };
+use crate::ui::usage::warnings;
 
 const DEPLOYED_TITLE_LINES: usize = 2;
 const LOGIN_LINES: usize = 3;
 const NAMED_CHECKS: usize = 2;
+const WARNING_GAP: &str = "   ";
 
 pub(crate) fn build_label(build: &Build) -> (String, String) {
     match (&build.pull, build.pr_number) {
@@ -78,7 +81,7 @@ pub(crate) fn pr_row(
         .chain(icons.watched.then(|| eye(icons.set)))
         .collect(),
         format!("#{} {}", pr.number, pr.title),
-        right,
+        dimmed(right),
         failure_line(failure, width)
             .into_iter()
             .chain([meta(&parts, width), pr_checks(pr, width)])
@@ -210,7 +213,7 @@ pub(crate) fn queue_row(
         },
         Vec::new(),
         format!("#{} {}", entry.number, entry.title),
-        right,
+        dimmed(right),
         lines,
         width,
     )
@@ -264,7 +267,7 @@ pub(crate) fn build_row(
         build_glyph(build.status),
         Vec::new(),
         label,
-        build.started_at.map(|at| age(at, now)).unwrap_or_default(),
+        dimmed(build.started_at.map(|at| age(at, now)).unwrap_or_default()),
         lines,
         width,
     )
@@ -326,6 +329,7 @@ pub(crate) fn deployed_row(
     row: &Deployment,
     (position, branch): (&Position, &str),
     (busy, failure): (Option<(char, &str)>, Option<&Failure>),
+    (hot, set): (Option<&ReplicaSetUsage>, Icons),
     now: SystemTime,
     selected: bool,
     width: usize,
@@ -343,10 +347,11 @@ pub(crate) fn deployed_row(
     };
     let icons: Vec<(char, Color)> = health_icon(&row.health).into_iter().collect();
     let room = width.saturating_sub(INDENT + 2 * icons.len() + display_width(&row.env) + 1);
-    let right = match rolling {
-        Some(progress) => rolling_marker(progress, room),
-        None => marker(position, branch, room, now),
+    let (markers, fallback) = match rolling {
+        Some(progress) => rolling_markers(progress),
+        None => markers(position, branch, now),
     };
+    let right = fit(&markers, fallback, &warnings(hot, set), room);
     let mut below: Vec<Vec<Span<'static>>> = failure_line(failure, width).into_iter().collect();
     if let Some((_, word)) = busy {
         below.push(meta(&[word.to_string()], width));
@@ -414,11 +419,11 @@ pub(crate) fn login_again(row: &Deployment) -> Option<String> {
         .map(|cluster| format!("logged out? tsh kube login {cluster}"))
 }
 
-fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> String {
+fn markers(position: &Position, branch: &str, now: SystemTime) -> (Vec<String>, String) {
     let behind = match position.behind {
-        Some(0) => return format!("at {branch}"),
+        Some(0) => return (vec![format!("at {branch}")], format!("at {branch}")),
         Some(n) => format!("↓{n}"),
-        None => return String::new(),
+        None => return (vec![String::new()], String::new()),
     };
     let since = position.since.map(|since| age(since, now));
     let gap = position
@@ -427,26 +432,60 @@ fn marker(position: &Position, branch: &str, room: usize, now: SystemTime) -> St
         .map(|(gap, env)| format!("↓{gap} {env}"));
     let full = [gap, Some(behind.clone()), since.clone()];
     let aged = [Some(behind.clone()), since];
-    [full.as_slice(), aged.as_slice()]
-        .into_iter()
-        .map(|parts| {
-            parts
-                .iter()
-                .flatten()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" · ")
-        })
-        .find(|text| display_width(text) <= room)
-        .unwrap_or(behind)
+    let joined = |parts: &[Option<String>]| {
+        parts
+            .iter()
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    (vec![joined(&full), joined(&aged), behind.clone()], behind)
 }
 
-fn rolling_marker((updated, desired): (u64, u64), room: usize) -> String {
+fn rolling_markers((updated, desired): (u64, u64)) -> (Vec<String>, String) {
     let counts = format!("{updated}/{desired}");
-    [format!("rolling out {counts}"), counts]
-        .into_iter()
-        .find(|text| display_width(text) <= room)
-        .unwrap_or_default()
+    (vec![format!("rolling out {counts}"), counts], String::new())
+}
+
+fn fit(
+    markers: &[String],
+    fallback: String,
+    warnings: &[Vec<Span<'static>>],
+    room: usize,
+) -> Vec<Span<'static>> {
+    let (last, wider) = markers.split_last().unwrap_or((&fallback, &[]));
+    let fitting = wider
+        .iter()
+        .map(|marker| (marker, &warnings[0]))
+        .chain(warnings.iter().map(|warning| (last, warning)))
+        .find(|(marker, warning)| right_width(marker, warning) <= room);
+    match fitting {
+        Some((marker, warning)) => right_side(marker, warning),
+        None => dimmed(fallback),
+    }
+}
+
+fn right_width(marker: &str, warning: &[Span<'static>]) -> usize {
+    let warned: usize = warning
+        .iter()
+        .map(|span| display_width(&span.content))
+        .sum();
+    let gap = if warned > 0 && !marker.is_empty() {
+        WARNING_GAP.len()
+    } else {
+        0
+    };
+    warned + gap + display_width(marker)
+}
+
+fn right_side(marker: &str, warning: &[Span<'static>]) -> Vec<Span<'static>> {
+    let mut spans = warning.to_vec();
+    if !spans.is_empty() && !marker.is_empty() {
+        spans.push(Span::raw(WARNING_GAP));
+    }
+    spans.extend(dimmed(marker.to_string()));
+    spans
 }
 
 fn health_reason(health: &Health) -> Option<(&str, Color)> {

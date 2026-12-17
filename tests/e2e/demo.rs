@@ -148,6 +148,17 @@ fn the_demo_details_pane_shows_each_staging_pods_cpu_and_memory() {
     assert!(screen.contains("CPU 12%  Mem 41%"), "{screen}");
 }
 
+#[test]
+#[ignore]
+fn the_demo_warns_on_the_cards_of_its_hot_environments() {
+    let home = tempfile::tempdir().unwrap();
+    let server = Server::sized("demo-hot", "40");
+
+    demo(&server, home.path());
+    let screen = server.wait_for_screen("Mem 88%");
+    assert!(screen.contains("CPU 97%"), "{screen}");
+}
+
 fn demo(server: &Server, home: &std::path::Path) {
     let empty = home.join("empty-bin");
     fs::create_dir_all(&empty).unwrap();

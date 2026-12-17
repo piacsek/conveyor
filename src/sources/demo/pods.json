@@ -7,7 +7,13 @@
    "items": [
     {
      "metadata": {
-      "name": "api-5b8f7c6d94-hq4zt"
+      "name": "api-5b8f7c6d94-hq4zt",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-5b8f7c6d94"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -32,7 +38,13 @@
     },
     {
      "metadata": {
-      "name": "api-5b8f7c6d94-m7wvn"
+      "name": "api-5b8f7c6d94-m7wvn",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-5b8f7c6d94"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -57,7 +69,13 @@
     },
     {
      "metadata": {
-      "name": "api-7d9c6b5f48-x2k9p"
+      "name": "api-7d9c6b5f48-x2k9p",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-7d9c6b5f48"
+       }
+      ]
      },
      "spec": {
       "containers": [
@@ -92,7 +110,70 @@
    ]
   },
   "prod": {
-   "items": []
+   "items": [
+    {
+     "metadata": {
+      "name": "api-6c4d9b7f85-k3v8n",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-6c4d9b7f85"
+       }
+      ]
+     },
+     "spec": {
+      "containers": [
+       {
+        "image": "ghcr.io/acme/api:4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82"
+       }
+      ]
+     },
+     "status": {
+      "phase": "Running",
+      "startTime": "ago:86400",
+      "containerStatuses": [
+       {
+        "ready": true,
+        "restartCount": 0,
+        "state": {
+         "running": {}
+        }
+       }
+      ]
+     }
+    },
+    {
+     "metadata": {
+      "name": "api-6c4d9b7f85-p9w2r",
+      "ownerReferences": [
+       {
+        "kind": "ReplicaSet",
+        "name": "api-6c4d9b7f85"
+       }
+      ]
+     },
+     "spec": {
+      "containers": [
+       {
+        "image": "ghcr.io/acme/api:4f8a2d6c19e3b07a5d2c8f41b6e9a03d7c5f1e82"
+       }
+      ]
+     },
+     "status": {
+      "phase": "Running",
+      "startTime": "ago:86400",
+      "containerStatuses": [
+       {
+        "ready": true,
+        "restartCount": 0,
+        "state": {
+         "running": {}
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  },
  "worker": {

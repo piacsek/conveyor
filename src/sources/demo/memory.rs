@@ -19,9 +19,18 @@ const USAGE: [(&str, f64, f64); 3] = [
     ("api-7d9c6b5f48-x2k9p", 133.6, 96.9),
 ];
 
+const REPLICASETS: [(&str, &str, f64, f64); 3] = [
+    ("acme-staging", "api-7d9c6b5f48", 97.2, 61.0),
+    ("acme-staging", "api-5b8f7c6d94", 98.4, 63.6),
+    ("acme-prod", "api-6c4d9b7f85", 52.4, 88.3),
+];
+
 pub fn answer(now: SystemTime, query: &str) -> String {
     if query.starts_with("SELECT latest(") {
         return usage();
+    }
+    if query.starts_with("SELECT average(") {
+        return replicasets(query);
     }
     let container = query
         .split_once("containerName = '")
@@ -91,6 +100,24 @@ fn usage() -> String {
                 "podName": pod,
                 "latest.cpuCoresUtilization": cpu,
                 "latest.memoryWorkingSetUtilization": memory,
+            })
+        })
+        .collect();
+    json!({"actor": {"account": {"nrql": {"results": rows}}}}).to_string()
+}
+
+fn replicasets(query: &str) -> String {
+    let rows: Vec<Value> = REPLICASETS
+        .iter()
+        .filter(|(cluster, ..)| {
+            query.contains(&format!("clusterName = '{cluster}'"))
+                && query.contains("containerName = 'api'")
+        })
+        .map(|(_, replicaset, cpu, memory)| {
+            json!({
+                "facet": ["api", replicaset],
+                "average.cpuCoresUtilization": cpu,
+                "average.memoryWorkingSetUtilization": memory,
             })
         })
         .collect();
