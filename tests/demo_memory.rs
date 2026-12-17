@@ -1,5 +1,5 @@
 use conveyor::config::{Config, Newrelic};
-use conveyor::model::memory::Resource;
+use conveyor::model::memory::{Resource, split_running};
 use conveyor::sources::demo::{self, Demo};
 use conveyor::sources::newrelic::read_usage;
 
@@ -7,17 +7,32 @@ use conveyor::sources::newrelic::read_usage;
 fn the_demo_reads_an_hour_of_memory_for_three_pods_of_the_deployment() {
     let pods = read_usage(&Demo, Resource::Memory, 1, "acme-prod", "worker", "worker").unwrap();
 
-    assert_eq!(pods.len(), 3);
-    assert!(pods[0].pod.starts_with("worker-"), "{:?}", pods[0].pod);
-    assert_eq!(pods[0].samples.len(), 60);
+    let (running, _) = split_running(&pods);
+    assert_eq!(running.len(), 3);
+    assert!(
+        running[0].pod.starts_with("worker-"),
+        "{:?}",
+        running[0].pod
+    );
+    assert_eq!(running[0].samples.len(), 60);
+}
+
+#[test]
+fn the_demo_replaced_one_pod_during_the_hour() {
+    let pods = read_usage(&Demo, Resource::Memory, 1, "acme-prod", "worker", "worker").unwrap();
+
+    let (_, replaced) = split_running(&pods);
+    assert_eq!(replaced.len(), 1);
+    assert_eq!(replaced[0].samples.len(), 24);
 }
 
 #[test]
 fn the_demo_reads_an_hour_of_cpu_with_a_pod_bursting_past_its_limit() {
     let pods = read_usage(&Demo, Resource::Cpu, 1, "acme-prod", "worker", "worker").unwrap();
 
-    assert_eq!(pods.len(), 3);
-    assert_eq!(pods[0].samples.len(), 60);
+    let (running, _) = split_running(&pods);
+    assert_eq!(running.len(), 3);
+    assert_eq!(running[0].samples.len(), 60);
     let highest = pods
         .iter()
         .flat_map(|pod| pod.samples.iter().map(|sample| sample.hundredths))

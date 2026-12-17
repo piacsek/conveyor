@@ -198,6 +198,29 @@ fn the_cpu_y_axis_scales_past_100_percent() {
     assert!(screen.contains("110%"), "{screen}");
 }
 
+#[test]
+fn the_cpu_legend_folds_replaced_pods_too() {
+    let mut h = Harness::with_config(160, 30, config());
+    let mut old = pod("api-5b8c7d9e4-a1b2c", 3000);
+    old.samples.truncate(20);
+
+    h.run(open_prod(vec![
+        key(KeyCode::Char('l')),
+        answered(
+            Resource::Cpu,
+            2,
+            vec![old, pod("api-7c9d8b6f5-x2k4q", 2000)],
+        ),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("━ api-7c9d8b6f5-x2k4q  ━ 1 replaced"),
+        "{screen}"
+    );
+}
+
 fn config() -> Config {
     Config {
         newrelic: Newrelic {

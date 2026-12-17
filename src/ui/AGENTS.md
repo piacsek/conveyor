@@ -233,13 +233,17 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   names every `Resource` (`Memory  CPU`, two spaces apart), the shown one bold and reversed like
   the tab bar's active tab, the others dim, so the title no longer names the resource. Before the
   first answer: `reading <memory|CPU> from New Relic…`; a failure: its message in red, wrapped; no sample: `no
-  samples in the last hour for container <deployment> in <namespace>`, wrapped. An answer draws ratatui's `Chart`, one braille line per pod in the
-  ANSI colours of `COLOURS` (cycled), the y axis from 0 to the highest sample rounded up to 10 %
+  samples in the last hour for container <deployment> in <namespace>`, wrapped. An answer draws ratatui's `Chart`, one braille line per pod:
+  each running pod (`model::memory::split_running`) in the ANSI colours of `COLOURS`, cycled
+  over running pods only, and each replaced pod in `DarkGray`, drawn first so a running line
+  stays on top where they cross (#279); the y axis from 0 to the highest sample rounded up to 10 %
   (labels `0%`, half, top), with no cap, since CPU passes 100 % when a pod bursts, the x axis from the first to the last sample with three `HH:MM`
-  labels; then conveyor's own legend (`━ <pod>`, packed on lines, a name wider than the popup cut
+  labels; then conveyor's own legend (`━ <pod>` per running pod, then one `━ N replaced` when
+  a pod was replaced, packed on lines, a name wider than the popup cut
   from the left with `…`, since pods of one deployment differ at the end; ratatui's legend hides
   itself past a quarter of the chart; it takes at most the rows the chart's 5 leave, and the pods
-  past them fold into a dim `+N more` that ends its last line) and the dim `read at HH:MM:SS`. Under 24 cells:
+  past them fold into a dim `+N more` that ends its last line, `N` counting pods, so a hidden
+  `replaced` entry adds its `N`) and the dim `read at HH:MM:SS`. Under 24 cells:
   `too narrow for the chart`; under 5 chart rows: `too short for the chart`.
 - **Overlays show what lands under them.** The help and changelog panes replace the footer
   with a hint, so while `App::notice` is set (a merge, rerun or update result that landed while

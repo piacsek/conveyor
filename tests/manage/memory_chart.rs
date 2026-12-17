@@ -4,6 +4,7 @@ use conveyor::app::{Input, MemoryAsk, MemoryTarget};
 use conveyor::config::{Config, Newrelic};
 use conveyor::model::memory::{PodMemory, Resource, Sample};
 use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
 
 use crate::support::{Harness, NOW, deployed, deployment, key};
 
@@ -123,6 +124,94 @@ fn at_the_narrowest_width_the_count_takes_the_last_legend_line_alone() {
     assert!(!screen.contains("too short for the chart"), "{screen}");
 }
 
+#[test]
+fn replaced_pods_share_one_legend_entry_after_the_running_ones() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        replaced("api-5b8c7d9e4-a1b2c", 3000),
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+        replaced("api-5b8c7d9e4-d3e4f", 3500),
+        pod("api-7c9d8b6f5-m8w3z", 2000),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(
+        screen.contains("━ api-7c9d8b6f5-x2k4q  ━ api-7c9d8b6f5-m8w3z  ━ 2 replaced"),
+        "{screen}"
+    );
+    assert!(!screen.contains("api-5b8c7d9e4-a1b2c"), "{screen}");
+    assert!(!screen.contains("api-5b8c7d9e4-d3e4f"), "{screen}");
+}
+
+#[test]
+fn with_every_pod_running_the_legend_has_no_replaced_entry() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+        pod("api-7c9d8b6f5-m8w3z", 2000),
+    ]))
+    .unwrap();
+
+    let screen = h.screen();
+    assert!(!screen.contains("replaced"), "{screen}");
+}
+
+#[test]
+fn colours_go_to_running_pods_only() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        replaced("api-5b8c7d9e4-a1b2c", 3000),
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+    ]))
+    .unwrap();
+
+    assert_eq!(mark_colour(&h, "api-7c9d8b6f5-x2k4q"), Color::Cyan);
+    assert_eq!(mark_colour(&h, "1 replaced"), Color::DarkGray);
+}
+
+#[test]
+fn replaced_pods_are_drawn_in_grey() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+        replaced("api-5b8c7d9e4-a1b2c", 1000),
+    ]))
+    .unwrap();
+
+    assert!(braille_colours(&h).contains(&Color::DarkGray));
+}
+
+#[test]
+fn a_running_pod_is_drawn_over_a_replaced_one_where_they_cross() {
+    let mut h = sized(160, 30);
+
+    h.run(chart_of(vec![
+        replaced("api-5b8c7d9e4-a1b2c", 4000),
+        pod("api-7c9d8b6f5-x2k4q", 4000),
+    ]))
+    .unwrap();
+
+    assert!(!braille_colours(&h).contains(&Color::DarkGray));
+}
+
+#[test]
+fn the_fold_counts_the_replaced_pods_it_hides() {
+    let mut h = sized(160, 17);
+    let mut all = pods(30);
+    all.extend((0..5).map(|index| replaced(&format!("api-5b8c7d9e4-r{index:02}"), 1000)));
+
+    h.run(chart_of(all)).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("━ api-7c9d8b6f5-p17  +17 more"), "{screen}");
+    assert!(!screen.contains("replaced"), "{screen}");
+}
+
 fn sized(width: u16, height: u16) -> Harness {
     let config = Config {
         newrelic: Newrelic {
@@ -177,8 +266,47 @@ fn pod(name: &str, base: u32) -> PodMemory {
     }
 }
 
+fn replaced(name: &str, base: u32) -> PodMemory {
+    let mut pod = pod(name, base);
+    pod.samples.truncate(20);
+    pod
+}
+
 fn pods(count: u32) -> Vec<PodMemory> {
     (0..count)
         .map(|index| pod(&format!("api-7c9d8b6f5-p{index:02}"), 2000 + index * 50))
+        .collect()
+}
+
+fn mark_colour(h: &Harness, entry: &str) -> Color {
+    let screen = h.screen();
+    let (y, x) = screen
+        .lines()
+        .enumerate()
+        .find_map(|(y, line)| {
+            line.find(&format!("━ {entry}"))
+                .map(|at| (y, line[..at].chars().count()))
+        })
+        .unwrap_or_else(|| panic!("{entry} not on screen: {screen}"));
+    h.cell(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+        .fg
+}
+
+fn braille_colours(h: &Harness) -> Vec<Color> {
+    let screen = h.screen();
+    screen
+        .lines()
+        .enumerate()
+        .flat_map(|(y, line)| {
+            line.chars()
+                .enumerate()
+                .filter(|(_, c)| ('\u{2801}'..='\u{28ff}').contains(c))
+                .map(move |(x, _)| (x, y))
+                .collect::<Vec<_>>()
+        })
+        .map(|(x, y)| {
+            h.cell(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())
+                .fg
+        })
         .collect()
 }

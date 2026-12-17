@@ -1,0 +1,63 @@
+# Phase 108: the chart popup's legend lists only the pods running now
+
+## Context
+
+Issue #279, written by the owner: after a few deploys in the hour, the chart popup of a Deployed
+environment lists every pod that existed in the window (13 names after four deploys of a
+two-replica service), and the six colours repeat, so the legend is long and hard to match to the
+lines. The legend should name only the pods running now.
+
+## Verified facts (2026-12-17, at `8b15be6`)
+
+- `model::memory::parse` gives one `PodMemory` per pod, sorted by name, its samples sorted by
+  `at` (the row's `beginTimeSeconds`); a minute a pod did not exist has no sample.
+- `ui::memory` draws one dataset per pod in `COLOURS[index % 6]` by its place in that list, and
+  its legend packs `━ <pod>` entries on lines, folding the ones past its rows into `+N more`.
+- The demo answers three pods with a sample in each of the 60 minutes.
+
+## Decided
+
+1. Everything the issue asks: a pod is running when it has a sample in the latest minute of the
+   reading; each running pod keeps its own colour and `━ <pod>` entry; pods replaced during the
+   window are drawn in dim grey and share one entry, `━ N replaced`; colours go to running pods
+   only; no `replaced` entry when none was replaced; with no running pod every pod counts as
+   replaced and the empty line is unchanged; memory and CPU alike.
+2. The latest minute is the latest `beginTimeSeconds` of the whole reading, not the wall clock,
+   so a reading is judged on its own data. A reading with any sample therefore has a running
+   pod, and "no running pod" is the reading with no sample, which keeps its empty line.
+3. Replaced pods are drawn before running ones, so a running pod's line is on top where they
+   cross.
+4. The `+N more` fold for running pods stays as it is when they overflow the legend rows.
+5. Smallest options for what the issue leaves open:
+   - The `━ N replaced` entry is packed after the running pods like any entry, its mark in
+     `Color::DarkGray`, its text plain like a pod name.
+   - Replaced lines are `Color::DarkGray`, the ANSI grey the cards already use for a draft or
+     a pending check.
+   - When the fold hides the `replaced` entry, `+N more` counts the pods it stands for, so the
+     count stays a count of pods.
+   - The order of running pods is the reading's (by name), as today.
+6. The demo gains a pod replaced at minute 24 of the hour, so `docs/memory.png` and
+   `docs/cpu.png` show the `replaced` entry and a grey line.
+
+## States (the chart's legend and lines)
+
+| State | Lines | Legend |
+| --- | --- | --- |
+| every pod running (no deploy in the hour) | one colour per pod, as today | `━ <pod>` per pod, no `replaced` entry |
+| running and replaced pods | replaced in grey under the running ones, colours from the first running pod | `━ <pod>` per running pod, then `━ N replaced` |
+| one pod | its colour | `━ <pod>` |
+| no running pod (no sample at all) | none | `no samples in the last hour for container <deployment> in <namespace>`, as today |
+| more running pods than the legend's rows hold | as above | `+N more` on the last line, as today; `N` counts the replaced pods when it hides their entry |
+| more than six running pods | colours repeat from the seventh running pod | as above |
+
+## Widths
+
+| Popup inner width | Legend |
+| --- | --- |
+| 76 | running pods then `━ N replaced`, packed on lines |
+| 24 (the narrowest chart) | one entry per line, a pod name cut from the left with `…`; `━ 11 replaced` fits whole (13 cells) |
+| a CJK pod name | not possible: Kubernetes names are ASCII |
+
+## Outcome
+
+## Hurdles

@@ -110,6 +110,15 @@ pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
     Ok(pods)
 }
 
+pub fn split_running(pods: &[PodMemory]) -> (Vec<&PodMemory>, Vec<&PodMemory>) {
+    let latest = pods
+        .iter()
+        .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
+        .max();
+    pods.iter()
+        .partition(|pod| pod.samples.iter().any(|sample| Some(sample.at) == latest))
+}
+
 fn pod_name(row: &Value) -> Option<&str> {
     match row.get("facet") {
         Some(Value::String(name)) => Some(name),
