@@ -2,7 +2,7 @@ use std::time::{Duration, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use crate::model::memory::PodMemory;
+use crate::model::memory::{PodMemory, Resource};
 use crate::sources::failure::Failure;
 
 use super::{Action, App, MemoryTarget, Mode};
@@ -12,6 +12,7 @@ pub const MEMORY_EVERY: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryAsk {
     pub target: MemoryTarget,
+    pub resource: Resource,
     pub serial: u64,
 }
 
@@ -24,6 +25,7 @@ pub struct MemoryRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryView {
     pub target: MemoryTarget,
+    pub resource: Resource,
     pub serial: u64,
     pub settled_at: SystemTime,
     pub in_flight: bool,
@@ -34,6 +36,7 @@ impl App {
     pub(super) fn open_memory(&mut self, target: MemoryTarget) -> Action {
         self.mode = Mode::Memory(MemoryView {
             target,
+            resource: Resource::Memory,
             serial: 0,
             settled_at: self.now,
             in_flight: false,
@@ -54,6 +57,7 @@ impl App {
         view.in_flight = true;
         let ask = MemoryAsk {
             target: view.target.clone(),
+            resource: view.resource,
             serial: view.serial,
         };
         self.mark_memory_latest(Some(ask.serial));
@@ -92,9 +96,24 @@ impl App {
             KeyCode::Char('r') => {
                 return self.ask_memory().map_or(Action::Continue, Action::Memory);
             }
+            KeyCode::Char('h') => return self.show_resource(Resource::previous),
+            KeyCode::Char('l') => return self.show_resource(Resource::next),
             _ => {}
         }
         Action::Continue
+    }
+
+    fn show_resource(&mut self, step: fn(Resource) -> Option<Resource>) -> Action {
+        let Mode::Memory(view) = &mut self.mode else {
+            return Action::Continue;
+        };
+        let Some(resource) = step(view.resource) else {
+            return Action::Continue;
+        };
+        view.resource = resource;
+        view.read = None;
+        view.in_flight = false;
+        self.ask_memory().map_or(Action::Continue, Action::Memory)
     }
 
     fn mark_memory_latest(&self, serial: Option<u64>) {

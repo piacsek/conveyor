@@ -110,7 +110,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 103 | [`l` in a Deployed environment's popup logs in to Teleport again](plans/phase-103-tsh-login.md) | v0.57.0 |
 | 104 | [each column title starts with its own icon under Nerd Font icons (#272)](plans/phase-104-title-icons.md) | v0.57.1 |
 | 105 | [a memory chart for a Deployed environment](plans/phase-105-memory-chart.md) | v0.58.0 |
-| 106 | [the memory chart reads New Relic through NerdGraph](plans/phase-106-nerdgraph.md) | |
+| 106 | [the memory chart reads New Relic through NerdGraph](plans/phase-106-nerdgraph.md) | v0.58.1 |
+| 107 | [the chart popup shows CPU as well as memory (#277)](plans/phase-107-cpu-chart.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

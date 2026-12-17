@@ -228,11 +228,14 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   for a bar: `too short for the chart`; the tree still drawn either way. The hint line at the bottom is dim, its `t rate` reading `t count` in rate mode; while `R` asks, its question takes the hint's place,
   not dimmed, wrapped to two lines.
 - **The memory popup** (`memory.rs`) is centred over the body, at most 80 × 24, titled
-  `memory · <env>`, with the dim `r re-read · Esc close` at the bottom. Before the first answer:
-  `reading memory from New Relic…`; a failure: its message in red, wrapped; no sample: `no
+  `<system> · <env>` (the application, the `[[repo.deploy]] system`; `<env>` alone when it is
+  blank, #277), with the dim `h/l resource · r re-read · Esc close` at the bottom. Its first line
+  names every `Resource` (`Memory  CPU`, two spaces apart), the shown one bold and reversed like
+  the tab bar's active tab, the others dim, so the title no longer names the resource. Before the
+  first answer: `reading <memory|CPU> from New Relic…`; a failure: its message in red, wrapped; no sample: `no
   samples in the last hour for container <deployment> in <namespace>`, wrapped. An answer draws ratatui's `Chart`, one braille line per pod in the
   ANSI colours of `COLOURS` (cycled), the y axis from 0 to the highest sample rounded up to 10 %
-  (labels `0%`, half, top), the x axis from the first to the last sample with three `HH:MM`
+  (labels `0%`, half, top), with no cap, since CPU passes 100 % when a pod bursts, the x axis from the first to the last sample with three `HH:MM`
   labels; then conveyor's own legend (`━ <pod>`, packed on lines, a name wider than the popup cut
   from the left with `…`, since pods of one deployment differ at the end; ratatui's legend hides
   itself past a quarter of the chart; it takes at most the rows the chart's 5 leave, and the pods

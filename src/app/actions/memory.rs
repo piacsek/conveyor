@@ -6,6 +6,7 @@ use super::{Choice, Offer, offer};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryTarget {
     pub env: String,
+    pub system: String,
     pub target: String,
     pub account_id: u64,
     pub cluster: String,
@@ -13,7 +14,7 @@ pub struct MemoryTarget {
     pub deployment: String,
 }
 
-pub(in crate::app) fn memory_offer(row: &Deployment, context: &Context) -> Offer {
+pub(in crate::app) fn memory_offer(row: &Deployment, system: &str, context: &Context) -> Offer {
     let choice = match (context.config.newrelic.account_id, &row.newrelic_cluster) {
         (None, _) => Err("no [newrelic] account_id".to_string()),
         (Some(_), None) => Err(format!("no newrelic_cluster for {}", row.env)),
@@ -22,6 +23,7 @@ pub(in crate::app) fn memory_offer(row: &Deployment, context: &Context) -> Offer
         }
         (Some(account_id), Some(cluster)) => Ok(Choice::Memory(MemoryTarget {
             env: row.env.clone(),
+            system: system.to_string(),
             target: row.target.clone(),
             account_id,
             cluster: cluster.clone(),

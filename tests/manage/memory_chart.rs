@@ -2,7 +2,7 @@ use std::io;
 
 use conveyor::app::{Input, MemoryAsk, MemoryTarget};
 use conveyor::config::{Config, Newrelic};
-use conveyor::model::memory::{PodMemory, Sample};
+use conveyor::model::memory::{PodMemory, Resource, Sample};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::support::{Harness, NOW, deployed, deployment, key};
@@ -100,7 +100,7 @@ fn a_popup_too_short_for_the_chart_says_so() {
 
 #[test]
 fn pods_past_the_legends_room_fold_into_a_count_and_the_chart_keeps_its_rows() {
-    let mut h = sized(160, 16);
+    let mut h = sized(160, 17);
 
     h.run(chart_of(pods(30))).unwrap();
 
@@ -112,7 +112,7 @@ fn pods_past_the_legends_room_fold_into_a_count_and_the_chart_keeps_its_rows() {
 
 #[test]
 fn at_the_narrowest_width_the_count_takes_the_last_legend_line_alone() {
-    let mut h = sized(28, 16);
+    let mut h = sized(28, 17);
 
     h.run(chart_of(pods(30))).unwrap();
 
@@ -140,6 +140,7 @@ fn chart_of(pods: Vec<PodMemory>) -> Vec<io::Result<Input>> {
     row.namespace = "web".to_string();
     let target = MemoryTarget {
         env: "prod".to_string(),
+        system: "api".to_string(),
         target: row.target.clone(),
         account_id: 7,
         cluster: "acme-prod".to_string(),
@@ -153,7 +154,14 @@ fn chart_of(pods: Vec<PodMemory>) -> Vec<io::Result<Input>> {
         deployed(vec![row]),
         key(KeyCode::Char('S')),
         key(KeyCode::Char('g')),
-        Ok(Input::Memory(MemoryAsk { target, serial: 1 }, Ok(pods))),
+        Ok(Input::Memory(
+            MemoryAsk {
+                target,
+                resource: Resource::Memory,
+                serial: 1,
+            },
+            Ok(pods),
+        )),
     ]
 }
 

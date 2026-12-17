@@ -166,7 +166,8 @@ How the answers from `gh` and `kubectl` are parsed and judged. Rules and working
   rows are `actor.account.nrql.results` (anything else reads `could not read New Relic's answer:
   expected actor.account.nrql.results`), one object per pod and minute, `beginTimeSeconds`, `facet` (a string,
   or a list whose first value is taken; `podName` when absent) and
-  `max.memoryWorkingSetUtilization`. A row without a time, a pod or a number (`null`: a minute
+  `max.<attribute>` of the `Resource` asked (`memoryWorkingSetUtilization`, or
+  `cpuCoresUtilization` for CPU, a percentage of the CPU limit that passes 100 on a burst). A row without a time, a pod or a number (`null`: a minute
   without a sample) is skipped; pods sort by name, samples by time. Values are kept as
   hundredths of a percent (`u32`) so `Input` and `Mode` keep `Eq`. `nrql` escapes `\` and `'` in the cluster,
   namespace and deployment, the NRQL string rules, and asks `LIMIT MAX` facets (NRQL keeps 10 by default). `tests/fixtures/memory.json` is invented.

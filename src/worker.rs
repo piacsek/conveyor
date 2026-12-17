@@ -109,8 +109,9 @@ pub fn read_memory(newrelic: &impl Newrelic, ask: MemoryAsk, latest: &Mutex<Opti
         );
     }
     let target = &ask.target;
-    let result = crate::sources::newrelic::read_memory(
+    let result = crate::sources::newrelic::read_usage(
         newrelic,
+        ask.resource,
         target.account_id,
         &target.cluster,
         &target.namespace,

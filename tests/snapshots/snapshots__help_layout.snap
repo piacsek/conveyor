@@ -18,12 +18,12 @@ expression: versionless(h.screen())
                                          │  C-d C-u    scroll details            R  refresh all                        │                                        
                                          │  L          log of failed step                                              │                                        
                                          │  H          merge queue health        OTHER                                 │                                        
-                                         │  /          filter                    c  changelog                          │                                        
-                                         │  Esc        close / clear / dismiss   ?  help                               │                                        
-                                         │  Z          zen: titles, failures     q  quit                               │                                        
+                                         │  h l        chart resource            c  changelog                          │                                        
+                                         │  /          filter                    ?  help                               │                                        
+                                         │  Esc        close / clear / dismiss   q  quit                               │                                        
+                                         │  Z          zen: titles, failures                                           │                                        
                                          │                                                                             │                                        
                                          │  ✓ passed   ✗ failed   ● running   ○ no checks   ? unknown   ↑ open         │                                        
                                          │  → queued   ≈ draft   ◉ watched                                             │                                        
                                          └───────────────────────────────────────────────────────────────? or Esc close┘                                        
-                                                                                                                                                                
 any key returns

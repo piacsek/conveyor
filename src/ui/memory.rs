@@ -2,13 +2,13 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Padding, Paragraph};
 
 use crate::app::{MemoryRead, MemoryView};
-use crate::model::memory::PodMemory;
+use crate::model::memory::{PodMemory, Resource};
 use crate::text::{clock, display_width, truncate, wrap};
 use crate::ui::style::dim;
 
@@ -16,8 +16,8 @@ const MAX_WIDTH: u16 = 80;
 const MAX_HEIGHT: u16 = 24;
 const MIN_PLOT_WIDTH: usize = 24;
 const MIN_PLOT_ROWS: usize = 5;
-const HINT: &str = "r re-read · Esc close";
-const READING: &str = "reading memory from New Relic…";
+const HINT: &str = "h/l resource · r re-read · Esc close";
+const RESOURCE_GAP: &str = "  ";
 const MARK: &str = "━ ";
 const GAP: &str = "  ";
 const COLOURS: [Color; 6] = [
@@ -36,7 +36,7 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
     );
     let block = Block::bordered()
         .title(truncate(
-            &format!(" memory · {} ", view.target.env),
+            &title(&view.target.system, &view.target.env),
             usize::from(popup.width.saturating_sub(2)),
         ))
         .padding(Padding::horizontal(1));
@@ -44,14 +44,23 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
     frame.render_widget(Clear, popup);
     frame.render_widget(block, popup);
     let width = usize::from(inner.width);
-    let [body, hint] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(inner);
+    let [resources, body, hint] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Fill(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    frame.render_widget(Paragraph::new(resource_line(view.resource)), resources);
     frame.render_widget(
         Paragraph::new(Line::styled(truncate(HINT, width), dim())),
         hint,
     );
     let height = usize::from(body.height);
     let lines = match &view.read {
-        None => vec![Line::raw(truncate(READING, width))],
+        None => vec![Line::raw(truncate(
+            &format!("reading {} from New Relic…", view.resource.noun()),
+            width,
+        ))],
         Some(Err(failure)) => wrap(&failure.to_string(), width, height)
             .into_iter()
             .map(|line| Line::styled(line, Style::default().fg(Color::Red)))
@@ -69,6 +78,30 @@ pub(crate) fn draw_memory(frame: &mut Frame, area: Rect, view: &MemoryView, utc_
         Some(Ok(read)) => return draw_read(frame, body, read, utc_offset_secs),
     };
     frame.render_widget(Paragraph::new(lines), body);
+}
+
+fn title(system: &str, env: &str) -> String {
+    if system.is_empty() {
+        format!(" {env} ")
+    } else {
+        format!(" {system} · {env} ")
+    }
+}
+
+fn resource_line(shown: Resource) -> Line<'static> {
+    let mut spans = Vec::new();
+    for resource in Resource::ALL {
+        if !spans.is_empty() {
+            spans.push(Span::raw(RESOURCE_GAP));
+        }
+        let style = if resource == shown {
+            Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            dim()
+        };
+        spans.push(Span::styled(resource.name(), style));
+    }
+    Line::from(spans)
 }
 
 fn draw_read(frame: &mut Frame, body: Rect, read: &MemoryRead, utc_offset_secs: i32) {
