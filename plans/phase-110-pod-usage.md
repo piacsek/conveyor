@@ -118,4 +118,20 @@ changes nothing outside conveyor (a `query` operation only reads).
 
 Skipped at the owner's request on 2026-12-16. Phases 106 to 109 carry to the next sweep, which passes 106 as its first phase to `scripts/sweep-report.sh`.
 
+### Phase
+
+- Each pod row of a Deployed environment's details pane ends with `CPU N%  Mem N%` (icons under
+  `nerd`), each segment coloured by its band (green, yellow, `Indexed(208)` orange, red), dim `–`
+  before the answer, for a pod without a value, after a failure and where the chart could not
+  read. One `latest(…)` query per environment on its own `usage` worker.
+- The pane asks when it shows a Deployed row, and again when a successful fetch of the shown
+  Deployed tab lands (review round 1 scoped it: every tab's fetch, failed ones included, re-read
+  the row). Review round 2 was clean.
+- The demo answers its staging pods across four bands; `docs/usage.png` added, `docs/details.png`
+  and `docs/plain.png` unchanged.
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
+
+- `review-loop` the re-read fired on every Deployed tab's fetch, failed ones included, so four deploy tabs read the shown row four times per interval → code
+- `process` the sweep due at phase 110 was skipped by the owner, but `tests/plans.rs` needs `### Sweep` from the first ship, so its note went in before the rest of the outcome → none
