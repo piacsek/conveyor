@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Axis, Block, Chart, Clear, Dataset, GraphType, Padding, Paragraph};
 
 use crate::app::{MemoryRead, MemoryView};
-use crate::model::memory::{PodMemory, Resource};
+use crate::model::memory::{PodMemory, Resource, split_running};
 use crate::text::{clock, display_width, truncate, wrap};
 use crate::ui::style::dim;
 
@@ -20,6 +20,7 @@ const HINT: &str = "h/l resource · r re-read · Esc close";
 const RESOURCE_GAP: &str = "  ";
 const MARK: &str = "━ ";
 const GAP: &str = "  ";
+const REPLACED: Color = Color::DarkGray;
 const COLOURS: [Color; 6] = [
     Color::Cyan,
     Color::Yellow,
@@ -107,7 +108,8 @@ fn resource_line(shown: Resource) -> Line<'static> {
 fn draw_read(frame: &mut Frame, body: Rect, read: &MemoryRead, utc_offset_secs: i32) {
     let width = usize::from(body.width);
     let lines_left = usize::from(body.height).saturating_sub(1 + MIN_PLOT_ROWS);
-    let legend = legend(&read.pods, width, lines_left.max(1));
+    let (running, replaced) = split_running(&read.pods, read.at);
+    let legend = legend(&running, replaced.len(), width, lines_left.max(1));
     let scope = Line::styled(
         truncate(
             &format!("read at {}", clock(read.at, utc_offset_secs)),
@@ -128,8 +130,8 @@ fn draw_read(frame: &mut Frame, body: Rect, read: &MemoryRead, utc_offset_secs: 
         Constraint::Length(u16::try_from(tail).unwrap_or(u16::MAX)),
     ])
     .areas(body);
-    let points = points(&read.pods);
-    frame.render_widget(chart(&points, &read.pods, utc_offset_secs), plot);
+    let lines = lines(&running, &replaced);
+    frame.render_widget(chart(&lines, &read.pods, utc_offset_secs), plot);
     let mut lines = legend;
     lines.push(scope);
     frame.render_widget(Paragraph::new(lines), below);
@@ -142,18 +144,27 @@ fn note(frame: &mut Frame, body: Rect, text: &str) {
     );
 }
 
-fn points(pods: &[PodMemory]) -> Vec<Vec<(f64, f64)>> {
-    pods.iter()
-        .map(|pod| {
-            pod.samples
-                .iter()
-                .map(|sample| (sample.at as f64, f64::from(sample.hundredths) / 100.0))
-                .collect()
-        })
+fn lines(running: &[&PodMemory], replaced: &[&PodMemory]) -> Vec<(Color, Vec<(f64, f64)>)> {
+    let grey = replaced.iter().map(|pod| (REPLACED, points(pod)));
+    let coloured = running
+        .iter()
+        .enumerate()
+        .map(|(index, pod)| (colour(index), points(pod)));
+    grey.chain(coloured).collect()
+}
+
+fn points(pod: &PodMemory) -> Vec<(f64, f64)> {
+    pod.samples
+        .iter()
+        .map(|sample| (sample.at as f64, f64::from(sample.hundredths) / 100.0))
         .collect()
 }
 
-fn chart<'a>(points: &'a [Vec<(f64, f64)>], pods: &[PodMemory], utc_offset_secs: i32) -> Chart<'a> {
+fn chart<'a>(
+    lines: &'a [(Color, Vec<(f64, f64)>)],
+    pods: &[PodMemory],
+    utc_offset_secs: i32,
+) -> Chart<'a> {
     let first = pods
         .iter()
         .flat_map(|pod| pod.samples.iter().map(|sample| sample.at))
@@ -166,14 +177,13 @@ fn chart<'a>(points: &'a [Vec<(f64, f64)>], pods: &[PodMemory], utc_offset_secs:
         .unwrap_or_default()
         .max(first + 60);
     let top = top(pods);
-    let datasets: Vec<Dataset<'a>> = points
+    let datasets: Vec<Dataset<'a>> = lines
         .iter()
-        .enumerate()
-        .map(|(index, points)| {
+        .map(|(colour, points)| {
             Dataset::default()
                 .marker(Marker::Braille)
                 .graph_type(GraphType::Line)
-                .style(Style::default().fg(colour(index)))
+                .style(Style::default().fg(*colour))
                 .data(points)
         })
         .collect();
@@ -210,19 +220,42 @@ fn colour(index: usize) -> Color {
     COLOURS[index % COLOURS.len()]
 }
 
-fn legend(pods: &[PodMemory], width: usize, most: usize) -> Vec<Line<'static>> {
+struct Entry {
+    colour: Color,
+    name: String,
+    pods: usize,
+}
+
+fn legend(
+    running: &[&PodMemory],
+    replaced: usize,
+    width: usize,
+    most: usize,
+) -> Vec<Line<'static>> {
     let room = width.saturating_sub(display_width(MARK));
-    let entries: Vec<(usize, String)> = pods
+    let mut entries: Vec<Entry> = running
         .iter()
         .enumerate()
-        .map(|(index, pod)| (index, tail(&pod.pod, room)))
+        .map(|(index, pod)| Entry {
+            colour: colour(index),
+            name: tail(&pod.pod, room),
+            pods: 1,
+        })
         .collect();
+    if replaced > 0 {
+        entries.push(Entry {
+            colour: REPLACED,
+            name: format!("{replaced} replaced"),
+            pods: replaced,
+        });
+    }
     let mut rows = packed(&entries, width);
     let mut more = None;
     if rows.len() > most {
         rows.truncate(most);
-        let shown = |rows: &[Vec<usize>]| rows.iter().map(Vec::len).sum::<usize>();
-        let mut hidden = entries.len() - shown(&rows);
+        let pods = |row: &[usize]| row.iter().map(|&entry| entries[entry].pods).sum::<usize>();
+        let shown: usize = rows.iter().map(|row| pods(row)).sum();
+        let mut hidden = running.len() + replaced - shown;
         loop {
             let last = rows.last_mut().expect("at least one legend line");
             let used = used(&entries, last);
@@ -232,8 +265,7 @@ fn legend(pods: &[PodMemory], width: usize, most: usize) -> Vec<Line<'static>> {
                 more = Some(count);
                 break;
             }
-            last.pop();
-            hidden += 1;
+            hidden += last.pop().map_or(0, |entry| entries[entry].pods);
         }
     }
     let count = rows.len();
@@ -245,9 +277,9 @@ fn legend(pods: &[PodMemory], width: usize, most: usize) -> Vec<Line<'static>> {
                 if !spans.is_empty() {
                     spans.push(Span::raw(GAP));
                 }
-                let (index, name) = &entries[entry];
-                spans.push(Span::styled(MARK, Style::default().fg(colour(*index))));
-                spans.push(Span::raw(name.clone()));
+                let entry = &entries[entry];
+                spans.push(Span::styled(MARK, Style::default().fg(entry.colour)));
+                spans.push(Span::raw(entry.name.clone()));
             }
             if row + 1 == count
                 && let Some(more) = &more
@@ -262,12 +294,13 @@ fn legend(pods: &[PodMemory], width: usize, most: usize) -> Vec<Line<'static>> {
         .collect()
 }
 
-fn packed(entries: &[(usize, String)], width: usize) -> Vec<Vec<usize>> {
+fn packed(entries: &[Entry], width: usize) -> Vec<Vec<usize>> {
     let mut rows: Vec<Vec<usize>> = Vec::new();
     let mut row: Vec<usize> = Vec::new();
     for entry in 0..entries.len() {
         let gap = if row.is_empty() { 0 } else { GAP.len() };
-        if !row.is_empty() && used(entries, &row) + gap + entry_width(&entries[entry].1) > width {
+        if !row.is_empty() && used(entries, &row) + gap + entry_width(&entries[entry].name) > width
+        {
             rows.push(std::mem::take(&mut row));
         }
         row.push(entry);
@@ -278,10 +311,10 @@ fn packed(entries: &[(usize, String)], width: usize) -> Vec<Vec<usize>> {
     rows
 }
 
-fn used(entries: &[(usize, String)], row: &[usize]) -> usize {
+fn used(entries: &[Entry], row: &[usize]) -> usize {
     let names: usize = row
         .iter()
-        .map(|&entry| entry_width(&entries[entry].1))
+        .map(|&entry| entry_width(&entries[entry].name))
         .sum();
     names + GAP.len() * row.len().saturating_sub(1)
 }

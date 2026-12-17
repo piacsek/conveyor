@@ -1,3 +1,5 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +110,22 @@ pub fn parse(resource: Resource, json: &str) -> Result<Vec<PodMemory>, String> {
         pod.samples.sort_by_key(|sample| sample.at);
     }
     Ok(pods)
+}
+
+const RUNNING_WITHIN_SECS: i64 = 180;
+
+pub fn split_running(
+    pods: &[PodMemory],
+    read_at: SystemTime,
+) -> (Vec<&PodMemory>, Vec<&PodMemory>) {
+    let read_at = read_at.duration_since(UNIX_EPOCH).map_or(0, |since| {
+        i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+    });
+    pods.iter().partition(|pod| {
+        pod.samples
+            .iter()
+            .any(|sample| sample.at >= read_at - RUNNING_WITHIN_SECS)
+    })
 }
 
 fn pod_name(row: &Value) -> Option<&str> {

@@ -111,7 +111,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 104 | [each column title starts with its own icon under Nerd Font icons (#272)](plans/phase-104-title-icons.md) | v0.57.1 |
 | 105 | [a memory chart for a Deployed environment](plans/phase-105-memory-chart.md) | v0.58.0 |
 | 106 | [the memory chart reads New Relic through NerdGraph](plans/phase-106-nerdgraph.md) | v0.58.1 |
-| 107 | [the chart popup shows CPU as well as memory (#277)](plans/phase-107-cpu-chart.md) | |
+| 107 | [the chart popup shows CPU as well as memory (#277)](plans/phase-107-cpu-chart.md) | v0.59.0 |
+| 108 | [the chart popup's legend lists only the pods running now (#279)](plans/phase-108-legend-running.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 
