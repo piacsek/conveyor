@@ -77,4 +77,15 @@ wraps like a CLI message.
 
 ## Outcome
 
+- The memory chart reads through `newrelic nerdgraph query` with the account and NRQL as
+  `--variables`, since `newrelic nrql query` fails on every FACET TIMESERIES answer; the parser
+  reads `actor.account.nrql.results` and shows a NerdGraph `errors[0].message` as the failure.
+- `docs/process.md` gains the real-program check before ready, a showstopper being fixed before
+  merge.
+- The orchestrator ran the build once against the real CLI (read-only, a Deployed row, `S` `g`):
+  the chart drew its pods. Review round 1 was clean.
+- Skipped: nothing.
+
 ## Hurdles
+
+- `api-shape` phase 105 shipped a chart whose every real read failed: the `newrelic nrql query` CLI cannot hold a FACET TIMESERIES answer, and only a shim had run → rule in `docs/process.md`
