@@ -70,4 +70,17 @@ lines. The legend should name only the pods running now.
 
 ## Outcome
 
+- The chart popup's legend names only the running pods, each in its own colour; pods replaced
+  during the hour are drawn grey under them and counted on one `━ N replaced` entry, for memory
+  and CPU alike. The demo replaces one pod, shown in `docs/memory.png` and `docs/cpu.png`.
+- A pod is running when its last sample began within 180 s of the read (`MemoryRead::at`), after
+  review rounds 1 and 2 moved the anchor from the reading's newest bucket.
+- Review stopped at the owner's limit of 3 rounds with no must finding; its two should findings
+  are left for later: #285 (running pods' colours reshuffle across re-reads) and #286 (a local
+  clock ahead of New Relic greys running pods).
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
+
+- `review-loop` "running" moved its anchor twice (the newest bucket, then 120 s of slack, then the read time), and the read-time anchor still left two findings at the round limit, filed as #285 and #286 → backlog
+- `design` the issue's "latest minute of the reading" read as the newest bucket, which New Relic leaves `null` for a live pod until its scrape lands → code
