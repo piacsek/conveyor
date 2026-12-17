@@ -69,6 +69,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | | `L` | log of failed step |
 | | `H` | merge queue health |
 | | `h l` | chart resource |
+| | `d` | chart pods |
 | | `/` | filter |
 | | `Esc` | close / clear / dismiss |
 | | `Z` | zen: titles, failures |

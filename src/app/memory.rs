@@ -30,6 +30,7 @@ pub struct MemoryView {
     pub settled_at: SystemTime,
     pub in_flight: bool,
     pub read: Option<Result<MemoryRead, Failure>>,
+    pub timeline: bool,
 }
 
 impl App {
@@ -41,6 +42,7 @@ impl App {
             settled_at: self.now,
             in_flight: false,
             read: None,
+            timeline: false,
         });
         self.ask_memory().map_or(Action::Continue, Action::Memory)
     }
@@ -98,6 +100,11 @@ impl App {
             }
             KeyCode::Char('h') => return self.show_resource(Resource::previous),
             KeyCode::Char('l') => return self.show_resource(Resource::next),
+            KeyCode::Char('d') => {
+                if let Mode::Memory(view) = &mut self.mode {
+                    view.timeline = !view.timeline;
+                }
+            }
             _ => {}
         }
         Action::Continue

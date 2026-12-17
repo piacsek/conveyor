@@ -215,6 +215,16 @@ fn the_help_lists_h_and_l_for_the_chart_resource() {
 }
 
 #[test]
+fn the_help_lists_d_for_the_chart_pods() {
+    let mut h = Harness::with_size(160, 40);
+
+    h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(line_with(&screen, "chart pods").contains(" d "), "{screen}");
+}
+
+#[test]
 fn on_a_short_terminal_j_scrolls_the_help_until_every_key_was_shown() {
     let mut h = Harness::with_size(80, 18);
 
@@ -236,6 +246,7 @@ fn on_a_short_terminal_j_scrolls_the_help_until_every_key_was_shown() {
     assert!(seen.contains("log of failed step"), "log of failed step");
     assert!(seen.contains("merge queue health"), "merge queue health");
     assert!(seen.contains("chart resource"), "chart resource");
+    assert!(seen.contains("chart pods"), "chart pods");
     assert!(seen.contains("filter"), "filter");
     assert!(
         seen.contains("close / clear / dismiss"),

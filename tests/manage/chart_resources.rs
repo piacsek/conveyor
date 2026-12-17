@@ -56,7 +56,7 @@ fn the_hint_lists_h_and_l() {
 
     let screen = h.screen();
     assert!(
-        screen.contains("h/l resource · r re-read · Esc close"),
+        screen.contains("h/l resource · d pods · r re-read · Esc close"),
         "{screen}"
     );
 }

@@ -11,6 +11,7 @@ mod memory;
 mod rows;
 pub mod splash;
 mod style;
+mod timeline;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
