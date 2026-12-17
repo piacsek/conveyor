@@ -31,7 +31,7 @@ pub fn answer(now: SystemTime, query: &str) -> String {
             })
         })
         .collect();
-    Value::Array(rows).to_string()
+    json!({"actor": {"account": {"nrql": {"results": rows}}}}).to_string()
 }
 
 fn percent(pod: usize, minute: i64) -> f64 {

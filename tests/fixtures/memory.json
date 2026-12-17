@@ -1,51 +1,59 @@
-[
-  {
-    "beginTimeSeconds": 1800000000,
-    "endTimeSeconds": 1800000060,
-    "facet": "api-7c9d8b6f5-x2k4q",
-    "podName": "api-7c9d8b6f5-x2k4q",
-    "max.memoryWorkingSetUtilization": 40.0
-  },
-  {
-    "beginTimeSeconds": 1800000060,
-    "endTimeSeconds": 1800000120,
-    "facet": "api-7c9d8b6f5-x2k4q",
-    "podName": "api-7c9d8b6f5-x2k4q",
-    "max.memoryWorkingSetUtilization": 41.0
-  },
-  {
-    "beginTimeSeconds": 1800000120,
-    "endTimeSeconds": 1800000180,
-    "facet": "api-7c9d8b6f5-x2k4q",
-    "podName": "api-7c9d8b6f5-x2k4q",
-    "max.memoryWorkingSetUtilization": 42.0
-  },
-  {
-    "beginTimeSeconds": 1800000000,
-    "endTimeSeconds": 1800000060,
-    "facet": "api-7c9d8b6f5-m8w3z",
-    "podName": "api-7c9d8b6f5-m8w3z",
-    "max.memoryWorkingSetUtilization": 55.5
-  },
-  {
-    "beginTimeSeconds": 1800000060,
-    "endTimeSeconds": 1800000120,
-    "facet": "api-7c9d8b6f5-m8w3z",
-    "podName": "api-7c9d8b6f5-m8w3z",
-    "max.memoryWorkingSetUtilization": 56.5
-  },
-  {
-    "beginTimeSeconds": 1800000120,
-    "endTimeSeconds": 1800000180,
-    "facet": "api-7c9d8b6f5-m8w3z",
-    "podName": "api-7c9d8b6f5-m8w3z",
-    "max.memoryWorkingSetUtilization": 57.5
-  },
-  {
-    "beginTimeSeconds": 1800000180,
-    "endTimeSeconds": 1800000240,
-    "facet": "api-7c9d8b6f5-x2k4q",
-    "podName": "api-7c9d8b6f5-x2k4q",
-    "max.memoryWorkingSetUtilization": null
+{
+  "actor": {
+    "account": {
+      "nrql": {
+        "results": [
+          {
+            "beginTimeSeconds": 1800000000,
+            "endTimeSeconds": 1800000060,
+            "facet": "api-7c9d8b6f5-x2k4q",
+            "podName": "api-7c9d8b6f5-x2k4q",
+            "max.memoryWorkingSetUtilization": 40.0
+          },
+          {
+            "beginTimeSeconds": 1800000060,
+            "endTimeSeconds": 1800000120,
+            "facet": "api-7c9d8b6f5-x2k4q",
+            "podName": "api-7c9d8b6f5-x2k4q",
+            "max.memoryWorkingSetUtilization": 41.0
+          },
+          {
+            "beginTimeSeconds": 1800000120,
+            "endTimeSeconds": 1800000180,
+            "facet": "api-7c9d8b6f5-x2k4q",
+            "podName": "api-7c9d8b6f5-x2k4q",
+            "max.memoryWorkingSetUtilization": 42.0
+          },
+          {
+            "beginTimeSeconds": 1800000000,
+            "endTimeSeconds": 1800000060,
+            "facet": "api-7c9d8b6f5-m8w3z",
+            "podName": "api-7c9d8b6f5-m8w3z",
+            "max.memoryWorkingSetUtilization": 55.5
+          },
+          {
+            "beginTimeSeconds": 1800000060,
+            "endTimeSeconds": 1800000120,
+            "facet": "api-7c9d8b6f5-m8w3z",
+            "podName": "api-7c9d8b6f5-m8w3z",
+            "max.memoryWorkingSetUtilization": 56.5
+          },
+          {
+            "beginTimeSeconds": 1800000120,
+            "endTimeSeconds": 1800000180,
+            "facet": "api-7c9d8b6f5-m8w3z",
+            "podName": "api-7c9d8b6f5-m8w3z",
+            "max.memoryWorkingSetUtilization": 57.5
+          },
+          {
+            "beginTimeSeconds": 1800000180,
+            "endTimeSeconds": 1800000240,
+            "facet": "api-7c9d8b6f5-x2k4q",
+            "podName": "api-7c9d8b6f5-x2k4q",
+            "max.memoryWorkingSetUtilization": null
+          }
+        ]
+      }
+    }
   }
-]
+}

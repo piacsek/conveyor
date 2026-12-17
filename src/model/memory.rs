@@ -30,9 +30,13 @@ fn quoted(value: &str) -> String {
 pub fn parse(json: &str) -> Result<Vec<PodMemory>, String> {
     let unreadable = |why: &str| format!("could not read New Relic's answer: {why}");
     let value: Value = serde_json::from_str(json).map_err(|err| unreadable(&err.to_string()))?;
+    if let Some(message) = value.pointer("/errors/0/message").and_then(Value::as_str) {
+        return Err(message.to_string());
+    }
     let rows = value
-        .as_array()
-        .ok_or_else(|| unreadable("expected a list of results"))?;
+        .pointer("/actor/account/nrql/results")
+        .and_then(Value::as_array)
+        .ok_or_else(|| unreadable("expected actor.account.nrql.results"))?;
     let mut pods: Vec<PodMemory> = Vec::new();
     for row in rows {
         let (Some(pod), Some(at), Some(percent)) = (

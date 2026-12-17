@@ -20,14 +20,14 @@ fn a_bucket_without_a_sample_is_left_out() {
 
 #[test]
 fn an_empty_answer_reads_as_no_pods() {
-    assert_eq!(parse("[]"), Ok(Vec::<PodMemory>::new()));
+    assert_eq!(parse(&answer("[]")), Ok(Vec::<PodMemory>::new()));
 }
 
 #[test]
 fn a_facet_given_as_a_list_names_the_pod_by_its_first_value() {
-    let pods = parse(
+    let pods = parse(&answer(
         r#"[{"beginTimeSeconds": 60, "facet": ["api-1", "x"], "max.memoryWorkingSetUtilization": 12.345}]"#,
-    )
+    ))
     .unwrap();
 
     assert_eq!(pods[0].pod, "api-1");
@@ -35,12 +35,52 @@ fn a_facet_given_as_a_list_names_the_pod_by_its_first_value() {
 }
 
 #[test]
-fn an_answer_that_is_not_a_list_says_so() {
-    let err = parse(r#"{"error": "nope"}"#).unwrap_err();
+fn an_answer_without_the_results_path_says_so() {
+    let err = parse(r#"{"actor": {"account": null}}"#).unwrap_err();
 
     assert_eq!(
         err,
-        "could not read New Relic's answer: expected a list of results"
+        "could not read New Relic's answer: expected actor.account.nrql.results"
+    );
+}
+
+#[test]
+fn bare_rows_without_the_nerdgraph_path_are_not_read() {
+    let err = parse("[]").unwrap_err();
+
+    assert_eq!(
+        err,
+        "could not read New Relic's answer: expected actor.account.nrql.results"
+    );
+}
+
+#[test]
+fn a_nerdgraph_error_shows_its_first_message() {
+    let err = parse(
+        r#"{"actor": null, "errors": [{"message": "NRQL Syntax Error: Error at line 1"}, {"message": "second"}]}"#,
+    )
+    .unwrap_err();
+
+    assert_eq!(err, "NRQL Syntax Error: Error at line 1");
+}
+
+#[test]
+fn a_nerdgraph_error_wins_over_results_sent_with_it() {
+    let err = parse(
+        r#"{"actor": {"account": {"nrql": {"results": []}}}, "errors": [{"message": "Not authorized to access account"}]}"#,
+    )
+    .unwrap_err();
+
+    assert_eq!(err, "Not authorized to access account");
+}
+
+#[test]
+fn an_error_without_a_message_reads_as_unreadable() {
+    let err = parse(r#"{"actor": null, "errors": [{}]}"#).unwrap_err();
+
+    assert_eq!(
+        err,
+        "could not read New Relic's answer: expected actor.account.nrql.results"
     );
 }
 
@@ -64,4 +104,8 @@ fn a_quote_or_a_backslash_in_a_value_is_escaped() {
 
 fn sample(at: i64, hundredths: u32) -> Sample {
     Sample { at, hundredths }
+}
+
+fn answer(rows: &str) -> String {
+    format!(r#"{{"actor": {{"account": {{"nrql": {{"results": {rows}}}}}}}}}"#)
 }

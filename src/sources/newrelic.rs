@@ -10,6 +10,8 @@ use crate::sources::runner::{self, Ran};
 
 pub const DEADLINE: Duration = Duration::from_secs(30);
 const MISSING: &str = "newrelic not found on PATH";
+const NERDGRAPH: &str =
+    "query($id: Int!, $q: Nrql!) { actor { account(id: $id) { nrql(query: $q) { results } } } }";
 
 pub trait Newrelic {
     fn nrql(&self, account_id: u64, query: &str) -> Result<String, Failure>;
@@ -58,13 +60,13 @@ impl CliNewrelic {
 
 impl Newrelic for CliNewrelic {
     fn nrql(&self, account_id: u64, query: &str) -> Result<String, Failure> {
+        let variables = serde_json::json!({"id": account_id, "q": query});
         let args: Vec<String> = vec![
-            "nrql".to_string(),
+            "nerdgraph".to_string(),
             "query".to_string(),
-            "--accountId".to_string(),
-            account_id.to_string(),
-            "--query".to_string(),
-            query.to_string(),
+            NERDGRAPH.to_string(),
+            "--variables".to_string(),
+            variables.to_string(),
         ];
         let started = Instant::now();
         let ran = runner::run(
