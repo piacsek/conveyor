@@ -128,4 +128,25 @@ The room is the card width less the indent, the health icons, the name and one s
 
 ## Outcome
 
+- A Deployed card's title row warns, between the name and the marker, when the current
+  ReplicaSet of an environment uses 85% or more of its CPU or memory limit: `CPU 97%` and
+  `Mem 88%` (icons under `nerd`), orange from 85 and red from 95. The marker shrinks first, then
+  the warning keeps its higher resource, then drops; zen keeps it.
+- One `average(…)` query per environment with `newrelic_cluster`, sent when a successful fetch
+  of its tab lands, on its own `hot` worker, never twice in flight.
+- Review round 1 matched the ReplicaSet through the pods' `ownerReferences` instead of their
+  names, which Kubernetes cuts for long Deployment names. Round 2 cleared a tab's warnings on a
+  failed fetch, dropped an answer in flight for it, and picked only owned pods.
+- The chart popup's resource line carries the CPU and memory icons under `nerd`.
+- The demo runs staging hot on CPU and prod hot on memory; every image of the `api` Deployed
+  tab and `docs/demo.gif` were rerendered.
+- Left for later by the owner's limit of 3 review rounds: #291 (a read sent before an outage can
+  land after the recovery and win) and #292 (a sidecar first container hides the pod's sha, so
+  no warning shows).
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
+
+- `review-loop` the ReplicaSet lookup took a round: the pod name less its last part misses when Kubernetes cuts a long name → code
+- `review-loop` the reading's lifetime took a round: a failed fetch kept a stale warning for hours → code
+- `review-loop` round 3 found two more should findings past the owner's limit of 3 rounds, logged as #291 and #292 → backlog
