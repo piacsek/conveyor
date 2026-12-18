@@ -34,6 +34,7 @@ impl App {
             }
             Mode::Confirm(_) => self.confirm(key),
             Mode::Manage(_) => self.manage(key),
+            Mode::Batch(_) => self.batch_key(key),
             Mode::Health(_) => self.health_key(key),
             Mode::Memory(_) => self.memory_key(key),
             _ if control && key.code == KeyCode::Char('d') => {
@@ -89,6 +90,9 @@ impl App {
     }
 
     fn escape(&mut self) {
+        if self.clear_selection() {
+            return;
+        }
         if self.details {
             self.details = false;
             self.reset_scroll();
@@ -175,15 +179,28 @@ impl App {
             KeyCode::Char('l') if self.focus != Stage::Deployed => self.refocus(Stage::next),
             KeyCode::Char('h') if self.focus != Stage::Prs => self.refocus(Stage::previous),
             KeyCode::Char('j') | KeyCode::Down => {
+                self.clear_selection();
                 self.with_focused(|c| c.next());
                 self.ask_more();
             }
-            KeyCode::Char('k') | KeyCode::Up => self.with_focused(|c| c.previous()),
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.clear_selection();
+                self.with_focused(|c| c.previous());
+            }
             KeyCode::Char('G') => {
+                self.clear_selection();
                 self.with_focused(|c| c.last());
                 self.ask_more();
             }
-            KeyCode::Char('g') if pending_g => self.with_focused(|c| c.first()),
+            KeyCode::Char('J') => {
+                self.extend_selection(|c| c.next());
+                self.ask_more();
+            }
+            KeyCode::Char('K') => self.extend_selection(|c| c.previous()),
+            KeyCode::Char('g') if pending_g => {
+                self.clear_selection();
+                self.with_focused(|c| c.first());
+            }
             KeyCode::Char('g') => self.pending_g = true,
             _ => {}
         }

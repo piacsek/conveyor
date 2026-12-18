@@ -35,6 +35,7 @@ impl App {
         if tab >= count || tab == active {
             return Action::Continue;
         }
+        self.clear_selection();
         for stage in self.focus.tab_group() {
             self.stage_mut(*stage).select_tab(tab);
         }
@@ -51,6 +52,7 @@ impl App {
     }
 
     pub(super) fn refocus(&mut self, step: impl Fn(Stage) -> Stage) {
+        self.clear_selection();
         self.focus = step(self.focus);
         self.reset_scroll();
     }
@@ -93,6 +95,7 @@ impl App {
     }
 
     pub(super) fn sync_filter(&mut self) {
+        self.clear_selection();
         let filter = self.filter().map(str::to_string);
         for stage in Stage::ALL {
             self.stage_mut(stage)

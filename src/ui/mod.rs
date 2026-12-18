@@ -25,7 +25,7 @@ use crate::text::cells;
 use crate::ui::changelog::draw_changelog;
 use crate::ui::columns::{bare_title, draw_column};
 use crate::ui::details::draw_details;
-use crate::ui::dialog::{draw_confirm, draw_manage};
+use crate::ui::dialog::{draw_batch, draw_confirm, draw_manage};
 use crate::ui::footer::{draw_footer, draw_overlay_footer};
 use crate::ui::health::draw_health;
 use crate::ui::help::draw_help;
@@ -105,6 +105,9 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     }
     if let Mode::Manage(menu) = &app.mode {
         draw_manage(frame, whole, menu);
+    }
+    if let Mode::Batch(menu) = &app.mode {
+        draw_batch(frame, whole, menu);
     }
     if let Mode::Health(view) = &app.mode {
         let view = view.clone();

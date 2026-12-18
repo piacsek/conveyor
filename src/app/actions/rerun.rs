@@ -1,7 +1,7 @@
 use crate::app::{Action, App, Stage};
 use crate::sources::failure::FailureKind;
 
-use super::{Choice, Offer, WriteKind, offer, timed_out};
+use super::{Choice, Offer, Outcome, WriteKind, offer, timed_out};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rerun {
@@ -22,7 +22,10 @@ pub(in crate::app) fn rerun_offer(target: Result<Rerun, String>) -> Offer {
 
 impl App {
     pub(super) fn send_rerun(&mut self, rerun: Rerun) -> Action {
-        let subject = self.selected_key().unwrap_or_default();
+        self.send_rerun_on(self.selected_key().unwrap_or_default(), rerun)
+    }
+
+    pub(super) fn send_rerun_on(&mut self, subject: u64, rerun: Rerun) -> Action {
         self.start_write(
             subject,
             WriteKind::Rerun {
@@ -101,6 +104,12 @@ impl App {
             ),
         });
         self.watched_rerun_landed(stage, subject, failed > 0);
+        let outcome = match (failed, unsure) {
+            (0, 0) => Outcome::Done,
+            (0, _) => Outcome::Unsure,
+            _ => Outcome::Failed,
+        };
+        self.batch_reply(subject, outcome);
         (reran > 0 || unsure > 0).then_some((stage, tab))
     }
 }

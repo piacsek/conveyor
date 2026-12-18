@@ -232,6 +232,7 @@ pub enum Key {
 const IN_USE: &[(&str, &str)] = &[
     ("q", "quit"),
     ("jk", "move"),
+    ("JK", "select a range"),
     ("gG", "first / last row"),
     ("hl", "focus column"),
     ("123456789", "nth tab"),

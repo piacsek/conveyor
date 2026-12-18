@@ -128,6 +128,19 @@ fn config_refuses_unknown_icons_naming_the_file() {
 }
 
 #[test]
+fn a_next_tab_of_capital_j_is_an_error_naming_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_config(&dir, "[ui.keys]\nnext_tab = \"J\"\n");
+
+    let out = config_command(&path);
+
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("config.toml"), "{stderr}");
+    assert!(stderr.contains("select a range"), "{stderr}");
+}
+
+#[test]
 fn config_prints_background_tabs_off_when_set_off() {
     let dir = tempfile::tempdir().unwrap();
     let path = write_config(&dir, "[prs]\nbackground_tabs = false\n");

@@ -2,27 +2,27 @@
 source: tests/snapshots.rs
 expression: versionless(h.screen())
 ---
-                                         ┌Keys · My PRs────────────────────────────────────────────────────────────────┐                                        
-                                         │                                                                             │                                        
-                                         │  MOVE                                 OPEN                                  │                                        
-                                         │  j k ↓ ↑    select down / up          p  the pull request                   │                                        
-                                         │  h l        focus column              b  the failing check, else the first  │                                        
-                                         │  Tab S-Tab  next / previous tab       y  copy pull request URL              │                                        
-                                         │  1-9        nth tab                   Y  copy build URL                     │                                        
-                                         │  z          zoom the column                                                 │                                        
-                                         │                                       ACT                                   │                                        
-                                         │  VIEW                                 S  manage the row                     │                                        
-                                         │  d          details                   r  refresh focused                    │                                        
-                                         │  C-d C-u    scroll details            R  refresh all                        │                                        
-                                         │  L          log of failed step                                              │                                        
-                                         │  H          merge queue health        OTHER                                 │                                        
-                                         │  h l        chart resource            c  changelog                          │                                        
-                                         │  d          chart pods                ?  help                               │                                        
-                                         │  /          filter                    q  quit                               │                                        
-                                         │  Esc        close / clear / dismiss                                         │                                        
-                                         │  Z          zen: titles, failures                                           │                                        
-                                         │                                                                             │                                        
-                                         │  ✓ passed   ✗ failed   ● running   ○ no checks   ? unknown   ↑ open         │                                        
-                                         │  → queued   ≈ draft   ◉ watched                                             │                                        
-                                         └───────────────────────────────────────────────────────────────? or Esc close┘                                        
-any key returns
+                                        ┌Keys · My PRs ↓───────────────────────────────────────────────────────────────┐                                        
+                                        │                                                                              │                                        
+                                        │  MOVE                                  OPEN                                  │                                        
+                                        │  j k ↓ ↑    select down / up           p  the pull request                   │                                        
+                                        │  J K        select a range down / up   b  the failing check, else the first  │                                        
+                                        │  h l        focus column               y  copy pull request URL              │                                        
+                                        │  Tab S-Tab  next / previous tab        Y  copy build URL                     │                                        
+                                        │  1-9        nth tab                                                          │                                        
+                                        │  z          zoom the column            ACT                                   │                                        
+                                        │                                        S  manage the row                     │                                        
+                                        │  VIEW                                  r  refresh focused                    │                                        
+                                        │  d          details                    R  refresh all                        │                                        
+                                        │  C-d C-u    scroll details                                                   │                                        
+                                        │  L          log of failed step         OTHER                                 │                                        
+                                        │  H          merge queue health         c  changelog                          │                                        
+                                        │  h l        chart resource             ?  help                               │                                        
+                                        │  d          chart pods                 q  quit                               │                                        
+                                        │  /          filter                                                           │                                        
+                                        │  Esc        close / clear / dismiss                                          │                                        
+                                        │  Z          zen: titles, failures                                            │                                        
+                                        │                                                                              │                                        
+                                        │  ✓ passed   ✗ failed   ● running   ○ no checks   ? unknown   ↑ open          │                                        
+                                        └────────────────────────────────────────────────────────────────? or Esc close┘                                        
+j/k scroll · any other key returns

@@ -3,7 +3,7 @@ use ratatui::layout::{Constraint, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 
-use crate::app::{Menu, Pending};
+use crate::app::{BatchMenu, Menu, Pending};
 use crate::config::UpdateMethod;
 use crate::model::prs::StatusChange;
 use crate::text::{cells, display_width, wrap};
@@ -178,6 +178,68 @@ pub(crate) fn draw_manage(frame: &mut Frame, area: Rect, menu: &Menu) {
         Paragraph::new(text).block(
             Block::bordered()
                 .title(menu.title.clone())
+                .padding(Padding::horizontal(1)),
+        ),
+        dialog,
+    );
+}
+
+pub(crate) fn draw_batch(frame: &mut Frame, area: Rect, menu: &BatchMenu) {
+    let total = menu.keys.len();
+    if let Some((_, question)) = &menu.asking {
+        draw_box(frame, area, "Confirm", vec![Line::from(question.clone())]);
+        return;
+    }
+    let lines: Vec<(String, String, bool)> = menu
+        .lines
+        .iter()
+        .map(|line| {
+            (
+                format!("{}  {}", line.key, line.label),
+                format!("{} of {total}", line.count),
+                line.count > 0,
+            )
+        })
+        .collect();
+    let room = usize::from(area.width.saturating_sub(8)).min(MAX_INNER);
+    let inner = lines
+        .iter()
+        .map(|(left, right, _)| display_width(left) + 2 + display_width(right))
+        .chain([display_width(&menu.title())])
+        .max()
+        .unwrap_or(0)
+        .min(room);
+    let text = lines
+        .into_iter()
+        .map(|(left, right, live)| {
+            let gap = inner.saturating_sub(display_width(&left) + display_width(&right));
+            let line = format!("{left}{}{right}", " ".repeat(gap));
+            if live {
+                Line::from(line)
+            } else {
+                Line::from(Span::styled(line, dim()))
+            }
+        })
+        .collect();
+    draw_box(frame, area, &menu.title(), text);
+}
+
+fn draw_box(frame: &mut Frame, area: Rect, title: &str, text: Vec<Line<'static>>) {
+    let inner = text
+        .iter()
+        .map(Line::width)
+        .chain([display_width(title)])
+        .max()
+        .unwrap_or(0);
+    let dialog = area.centered(
+        Constraint::Length(cells(inner).saturating_add(4)),
+        Constraint::Length(cells(text.len() + 2)),
+    );
+    frame.render_widget(Clear, dialog);
+    frame.render_widget(
+        Paragraph::new(text).block(
+            Block::bordered()
+                .title(title.to_string())
                 .padding(Padding::horizontal(1)),
         ),
         dialog,

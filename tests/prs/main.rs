@@ -12,6 +12,7 @@ mod navigation;
 mod paging;
 mod refresh;
 mod rerun;
+mod selection;
 mod tabs;
 mod zen;
 mod zoom;

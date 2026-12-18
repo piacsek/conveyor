@@ -21,13 +21,14 @@ mod keymap;
 mod memory;
 mod navigation;
 mod run;
+mod selection;
 mod stages;
 mod usage;
 
 pub use actions::{
-    CheckoutTarget, Choice, Failure, Handoff, K9sTarget, MemoryTarget, Menu, MergeTarget, Offer,
-    Pending, Rerun, StatusTarget, SyncTarget, TshTarget, UpdateTarget, Watch, WatchTarget, Write,
-    WriteKind,
+    BatchLine, BatchMenu, CheckoutTarget, Choice, Failure, Handoff, K9sTarget, MemoryTarget, Menu,
+    MergeTarget, Offer, Pending, Rerun, StatusTarget, SyncTarget, TshTarget, UpdateTarget, Watch,
+    WatchTarget, Write, WriteKind,
 };
 pub use browser::OPEN_DEBOUNCE;
 pub use column::{Column, ColumnState, Listing, Navigable, Order, Row, pull_key};
@@ -158,6 +159,7 @@ pub enum Mode {
     Changelog,
     Confirm(Pending),
     Manage(Menu),
+    Batch(BatchMenu),
     Health(HealthView),
     Memory(MemoryView),
 }
@@ -213,6 +215,8 @@ pub struct App {
     outbox: Vec<Request>,
     failures: Vec<Failure>,
     pending_g: bool,
+    selection: Option<selection::Selection>,
+    batch: Option<actions::Batch>,
     last_open: Option<(String, SystemTime)>,
 }
 
@@ -275,6 +279,8 @@ impl App {
             outbox: Vec::new(),
             failures: Vec::new(),
             pending_g: false,
+            selection: None,
+            batch: None,
             last_open: None,
         }
     }
