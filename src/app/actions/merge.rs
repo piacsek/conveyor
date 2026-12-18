@@ -3,7 +3,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use crate::app::{Action, App, Stage, pull_key};
 use crate::config::MergeMethod;
 
-use super::{Choice, WriteKind, may_have_happened};
+use super::{Choice, Outcome, WriteKind, may_have_happened};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeTarget {
@@ -57,7 +57,7 @@ impl App {
             self.land(target.key());
         }
         self.watched_write_landed(target.key(), &WriteKind::Merge(number), result);
-        self.batch_reply(target.key(), result.is_ok());
+        self.batch_reply(target.key(), Outcome::of(result, result.is_ok()));
         landed
     }
 

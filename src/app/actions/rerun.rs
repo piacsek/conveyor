@@ -1,7 +1,7 @@
 use crate::app::{Action, App, Stage};
 use crate::sources::failure::FailureKind;
 
-use super::{Choice, Offer, WriteKind, offer, timed_out};
+use super::{Choice, Offer, Outcome, WriteKind, offer, timed_out};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rerun {
@@ -104,7 +104,12 @@ impl App {
             ),
         });
         self.watched_rerun_landed(stage, subject, failed > 0);
-        self.batch_reply(subject, errors.is_empty());
+        let outcome = match (failed, unsure) {
+            (0, 0) => Outcome::Done,
+            (0, _) => Outcome::Unsure,
+            _ => Outcome::Failed,
+        };
+        self.batch_reply(subject, outcome);
         (reran > 0 || unsure > 0).then_some((stage, tab))
     }
 }

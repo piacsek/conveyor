@@ -250,14 +250,15 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
 - **`J`/`K` select a range in My PRs, and `S` acts on all of it** (#300,
   `plans/phase-114-batch-actions.md`). The selection (`src/app/selection.rs`) is an anchor and
   the keys from it to the cursor in the active tab's visible order, kept by key so a pull request
-  gone after a refresh just drops out; `j`/`k`/`g`/`G`, `h`/`l`, a tab switch and any filter change
-  clear it, and `J`/`K` do nothing in other columns. With 2 or more selected, `S` opens
+  gone after a refresh just drops out; `j`/`k`/`g`/`G`, `h`/`l`, a tab switch, any filter change
+  and a page that lands and moves the cursor to another row clear it, and `J`/`K` do nothing in other columns. With 2 or more selected, `S` opens
   `Mode::Batch` (`src/app/actions/batch.rs`): `m u f a v t x`, each counting the pull requests
   whose own offer for that letter is Ok and is the batch's intent, so the batch reuses each
   pull request's rules instead of copying them. A letter with any eligible pull request asks once
-  (`merge 2 PRs? y/n`), since every single write confirms too; `y` recomputes every offer, sends
-  one existing write per eligible pull request, and skips the rest and the busy ones. Each reply
-  records its outcome in `Batch` (a failure mark can be dismissed before the end), and the last
+  (`merge 2 PRs? y/n`), since every single write confirms too, and keeps the choices it counted;
+  `y` sends a write only where the recomputed offer equals the kept one (head included), skips
+  the rest as `#N changed`, their reason or busy. Each reply records its outcome in `Batch` (a
+  failure mark can be dismissed before the end), a timed-out one as `unsure`, and the last
   one writes the notice and clears the selection only if it is still the one the batch started
   from. `S` refuses a second batch while one runs, or its summary would be lost.
 - **`w` watches a pull request** (`src/app/actions/watch.rs`, #164, `plans/phase-83-watch.md`

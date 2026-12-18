@@ -1,5 +1,6 @@
 use conveyor::app::{Input, Request};
 use conveyor::model::prs::{PullRequest, StatusChange};
+use conveyor::sources::failure::Failure;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Modifier;
 
@@ -353,6 +354,78 @@ fn a_failure_dismissed_before_the_batch_ends_still_counts_as_failed() {
     h.run(vec![status_changed(1, approve(1), Ok(()))]).unwrap();
 
     assert_eq!(h.app.notice.as_deref(), Some("approve: 1 done, 1 failed"));
+}
+
+#[test]
+fn y_sends_only_what_the_question_counted_and_skips_what_changed_since() {
+    let mut h = tall();
+    let pulls = vec![
+        open(1, "Add billing export"),
+        draft(2, "Retry webhook sends"),
+        open(3, "Bump tokio"),
+    ];
+    h.run(selected(pulls, 2)).unwrap();
+    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('m'))])
+        .unwrap();
+    let mut moved = open(3, "Bump tokio");
+    moved.head_oid = "4b9e01c3".to_string();
+    h.run(vec![prs(vec![
+        open(1, "Add billing export"),
+        open(2, "Retry webhook sends"),
+        moved,
+    ])])
+    .unwrap();
+
+    h.requests.clear();
+
+    h.run(vec![key(KeyCode::Char('y'))]).unwrap();
+
+    assert_eq!(
+        h.requests,
+        vec![Request::Merge(merge_target(1, "Add billing export"))]
+    );
+}
+
+#[test]
+fn what_changed_between_the_question_and_y_reads_as_changed() {
+    let mut h = tall();
+    h.run(selected(three_open(), 2)).unwrap();
+    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('m'))])
+        .unwrap();
+    let mut moved = open(2, "Retry webhook sends");
+    moved.head_oid = "4b9e01c3".to_string();
+    h.run(vec![prs(vec![
+        open(1, "Add billing export"),
+        moved,
+        open(3, "Bump tokio"),
+    ])])
+    .unwrap();
+
+    h.run(vec![key(KeyCode::Char('y'))]).unwrap();
+    h.run(vec![merged(1, Ok(())), merged(3, Ok(()))]).unwrap();
+
+    assert_eq!(
+        h.app.notice.as_deref(),
+        Some("merge: 2 done, 1 skipped (#2 changed)")
+    );
+}
+
+#[test]
+fn a_write_that_timed_out_counts_as_unsure_not_failed() {
+    let mut h = tall();
+    h.run(selected(three_open(), 1)).unwrap();
+    h.run(pick('m')).unwrap();
+
+    h.run(vec![
+        merged(1, Ok(())),
+        Ok(Input::Merged(
+            merge_target(2, ""),
+            Err(Failure::unanswered("may be merged", 60)),
+        )),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.notice.as_deref(), Some("merge: 1 done, 1 unsure"));
 }
 
 fn three_open() -> Vec<PullRequest> {

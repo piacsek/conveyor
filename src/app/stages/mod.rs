@@ -285,6 +285,9 @@ impl App {
         self.receive_rows(stage, tab, data);
         if self.selected_key() != selected {
             self.reset_scroll();
+            if selected.is_some_and(|key| self.prs.column().holds(key)) {
+                self.clear_selection();
+            }
         }
     }
 

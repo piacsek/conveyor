@@ -4,7 +4,7 @@ use crate::app::{Action, App, pull_key};
 use crate::config::UpdateMethod;
 use crate::model::prs::BranchUpdate;
 
-use super::{Choice, WriteKind, timed_out};
+use super::{Choice, Outcome, WriteKind, timed_out};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateTarget {
@@ -61,7 +61,10 @@ impl App {
         self.watched_update_landed(target, result);
         self.batch_reply(
             target.key(),
-            matches!(result, Ok(BranchUpdate::Updated | BranchUpdate::UpToDate)),
+            Outcome::of(
+                result,
+                matches!(result, Ok(BranchUpdate::Updated | BranchUpdate::UpToDate)),
+            ),
         );
         matches!(result, Ok(BranchUpdate::Updated)) || timed_out(result)
     }

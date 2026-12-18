@@ -37,6 +37,8 @@ Issue #300, written by the owner: in My PRs, `J` and `K` select a range of pull 
 - Review round 1: every batch action now asks once (single writes all confirm), `S` refuses a
   second batch while one runs, outcomes are recorded as replies arrive, and `next_tab`/
   `previous_tab` refuse `J` and `K`.
+- Review round 2: `y` sends only the choices the question counted (same head), a timed-out
+  write reads `unsure`, and a page that moves the cursor clears the selection.
 - Decided: no new `Action` variant; the batch pushes its requests to `App::outbox`.
 - `docs/details.png` shows a two-card selection; `docs/batch.png` (new `shoot batch`) shows the
   menu. `docs/demo.gif` was not rerecorded: its script did not change.
@@ -45,3 +47,4 @@ Issue #300, written by the owner: in My PRs, `J` and `K` select a range of pull 
 ## Hurdles
 
 - `review-loop` round 1 found the batch skipped the confirm every single write has, lost a running batch's summary to a second one, counted failures from marks Esc can dismiss, and let `J`/`K` be rebound as tab keys → code
+- `review-loop` round 2 found `y` did not compare with what the question counted, a timed-out write read as failed, and a landing page could move the cursor out of the range → code

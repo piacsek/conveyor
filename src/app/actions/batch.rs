@@ -4,7 +4,7 @@ use crate::app::{Action, App, Mode, Request, Row, Stage};
 use crate::config::UpdateMethod;
 use crate::model::prs::StatusChange;
 
-use super::Choice;
+use super::{Choice, timed_out};
 use crate::app::selection::Selection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,6 +12,7 @@ pub struct BatchMenu {
     pub keys: Vec<u64>,
     pub lines: Vec<BatchLine>,
     pub asking: Option<(char, String)>,
+    pub targets: Vec<(u64, Choice)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,8 +34,28 @@ pub(in crate::app) struct Batch {
     pending: Vec<u64>,
     done: usize,
     failed: usize,
+    unsure: usize,
     skipped: Vec<String>,
     selection: Option<Selection>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Done,
+    Failed,
+    Unsure,
+}
+
+impl Outcome {
+    pub(super) fn of<T>(result: &Result<T, crate::sources::failure::Failure>, done: bool) -> Self {
+        if timed_out(result) {
+            Outcome::Unsure
+        } else if done {
+            Outcome::Done
+        } else {
+            Outcome::Failed
+        }
+    }
 }
 
 const LETTERS: [char; 7] = ['m', 'u', 'f', 'a', 'v', 't', 'x'];
@@ -64,6 +85,7 @@ impl App {
             keys,
             lines,
             asking: None,
+            targets: Vec::new(),
         });
         true
     }
@@ -78,7 +100,7 @@ impl App {
         };
         if let Some((picked, _)) = menu.asking {
             if letter == Some('y') {
-                return self.run_batch(picked, &menu.keys);
+                return self.run_batch(picked, &menu.keys, &menu.targets);
             }
             self.notice = Some("nothing changed".to_string());
             return Action::Continue;
@@ -87,18 +109,29 @@ impl App {
             self.notice = Some("nothing changed".to_string());
             return Action::Continue;
         };
-        if line.count == 0 {
-            return self.run_batch(line.key, &menu.keys);
+        let picked = line.key;
+        let targets: Vec<(u64, Choice)> = menu
+            .keys
+            .iter()
+            .filter_map(|key| {
+                self.eligible(picked, *key)
+                    .ok()
+                    .map(|choice| (*key, choice))
+            })
+            .collect();
+        if targets.is_empty() {
+            return self.run_batch(picked, &menu.keys, &targets);
         }
-        let question = format!("{} {} PRs? y/n", self.batch_action(line.key), line.count);
+        let question = format!("{} {} PRs? y/n", self.batch_action(picked), targets.len());
         self.mode = Mode::Batch(BatchMenu {
-            asking: Some((line.key, question)),
+            asking: Some((picked, question)),
+            targets,
             ..menu
         });
         Action::Continue
     }
 
-    pub(super) fn batch_reply(&mut self, subject: u64, ok: bool) {
+    pub(super) fn batch_reply(&mut self, subject: u64, outcome: Outcome) {
         let Some(batch) = &mut self.batch else {
             return;
         };
@@ -106,10 +139,10 @@ impl App {
             return;
         };
         batch.pending.remove(at);
-        if ok {
-            batch.done += 1;
-        } else {
-            batch.failed += 1;
+        match outcome {
+            Outcome::Done => batch.done += 1,
+            Outcome::Failed => batch.failed += 1,
+            Outcome::Unsure => batch.unsure += 1,
         }
         self.settle_batch();
     }
@@ -122,6 +155,9 @@ impl App {
         if batch.failed > 0 {
             notice.push_str(&format!(", {} failed", batch.failed));
         }
+        if batch.unsure > 0 {
+            notice.push_str(&format!(", {} unsure", batch.unsure));
+        }
         if let Some(first) = batch.skipped.first() {
             notice.push_str(&format!(", {} skipped ({first})", batch.skipped.len()));
         }
@@ -131,16 +167,25 @@ impl App {
         }
     }
 
-    fn run_batch(&mut self, letter: char, keys: &[u64]) -> Action {
+    fn run_batch(&mut self, letter: char, keys: &[u64], targets: &[(u64, Choice)]) -> Action {
         let mut skipped = Vec::new();
         let mut sent = Vec::new();
         for key in keys {
-            match self
-                .busy_with(*key)
-                .map_or_else(|| self.eligible(letter, *key), Err)
-            {
-                Ok(choice) => sent.push((*key, choice)),
-                Err(reason) => skipped.push(reason),
+            if let Some(busy) = self.busy_with(*key) {
+                skipped.push(busy);
+                continue;
+            }
+            let then = targets
+                .iter()
+                .find(|(target, _)| target == key)
+                .map(|(_, choice)| choice);
+            match (self.eligible(letter, *key), then) {
+                (Ok(now), Some(then)) if &now == then => sent.push((*key, now)),
+                (Err(reason), None) => skipped.push(reason),
+                _ => skipped.push(self.number_of(*key).map_or_else(
+                    || "a pull request left the list".to_string(),
+                    |number| format!("#{number} changed"),
+                )),
             }
         }
         self.batch = Some(Batch {
@@ -148,6 +193,7 @@ impl App {
             pending: sent.iter().map(|(key, _)| *key).collect(),
             done: 0,
             failed: 0,
+            unsure: 0,
             skipped,
             selection: self.selection.clone(),
         });
@@ -174,15 +220,17 @@ impl App {
         }
     }
 
-    fn eligible(&self, letter: char, key: u64) -> Result<Choice, String> {
-        let number = self
-            .prs
+    fn number_of(&self, key: u64) -> Option<u64> {
+        self.prs
             .column()
             .all()
             .iter()
             .find(|pr| pr.key() == key)
             .map(|pr| pr.number)
-            .ok_or("a pull request left the list")?;
+    }
+
+    fn eligible(&self, letter: char, key: u64) -> Result<Choice, String> {
+        let number = self.number_of(key).ok_or("a pull request left the list")?;
         let offers = self
             .prs
             .offers_on(key, &self.context())

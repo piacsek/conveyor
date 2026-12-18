@@ -3,7 +3,7 @@ use ratatui::crossterm::event::KeyCode;
 use crate::helpers::three;
 use conveyor::config::{Config, PrsTab};
 
-use crate::support::{Harness, entry, key, pr, prs, prs_in, queue};
+use crate::support::{Harness, entry, key, pr, prs, prs_in, prs_paged, queue};
 
 #[test]
 fn shift_j_selects_the_cursor_card_and_the_one_below_and_moves_the_cursor_down() {
@@ -185,6 +185,28 @@ fn the_help_names_shift_j_and_shift_k() {
     let screen = h.screen();
     assert!(screen.contains("J K"), "{screen}");
     assert!(screen.contains("select a range down / up"), "{screen}");
+}
+
+#[test]
+fn a_page_that_lands_and_moves_the_cursor_clears_the_selection() {
+    let mut h = Harness::new();
+    h.run(vec![
+        prs_paged(0, three(), 46, 1),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('J')),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_paged(
+        0,
+        (1..=6).map(|n| pr(n, "x")).collect(),
+        46,
+        2,
+    )])
+    .unwrap();
+
+    assert_eq!(h.app.prs.column().selected().map(|pr| pr.number), Some(4));
+    assert!(h.app.selected_pulls().is_empty());
 }
 
 fn gutter(screen: &str, row: usize) -> String {

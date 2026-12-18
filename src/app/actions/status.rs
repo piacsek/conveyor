@@ -3,7 +3,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use crate::app::{Action, App, Stage, pull_key};
 use crate::model::prs::StatusChange;
 
-use super::{Choice, Write, WriteKind, may_have_happened};
+use super::{Choice, Outcome, Write, WriteKind, may_have_happened};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusTarget {
@@ -75,7 +75,7 @@ impl App {
             &WriteKind::Status(number, change.clone()),
             result,
         );
-        self.batch_reply(target.key(), result.is_ok());
+        self.batch_reply(target.key(), Outcome::of(result, result.is_ok()));
         happened.then(|| origin.unwrap_or((Stage::Prs, self.stage(Stage::Prs).active_tab())))
     }
 }

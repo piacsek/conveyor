@@ -21,6 +21,7 @@ mod watch;
 mod writes;
 
 pub(super) use batch::Batch;
+use batch::Outcome;
 pub use batch::{BatchLine, BatchMenu};
 pub use checkout::CheckoutTarget;
 pub use copy::Missing;
