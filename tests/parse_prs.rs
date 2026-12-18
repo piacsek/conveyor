@@ -58,6 +58,12 @@ fn unknown_enum_values_and_null_rollups_degrade_instead_of_failing() {
 }
 
 #[test]
+fn a_pull_request_from_a_fork_is_read_as_cross_repository() {
+    let pr = one(r#"{"number": 9, "isCrossRepository": true}"#);
+    assert!(pr.cross_repository);
+}
+
+#[test]
 fn status_contexts_and_running_check_runs_are_read() {
     let pr = one(
         r#"{"number": 8, "statusCheckRollup": {"state": "PENDING", "contexts": {"nodes": [

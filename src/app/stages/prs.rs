@@ -116,7 +116,11 @@ impl PrsStage {
 
     pub fn parent_of(&self, pr: &PullRequest) -> Option<&PullRequest> {
         self.tabs.iter().flat_map(Column::all).find(|other| {
-            other.state == PrState::Open && other.repo == pr.repo && other.head_ref == pr.base_ref
+            other.state == PrState::Open
+                && !other.cross_repository
+                && other.key() != pr.key()
+                && other.repo == pr.repo
+                && other.head_ref == pr.base_ref
         })
     }
 

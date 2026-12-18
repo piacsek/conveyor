@@ -231,6 +231,40 @@ fn a_branch_of_the_same_name_in_another_repository_is_not_the_parent() {
 }
 
 #[test]
+fn a_pull_request_from_a_fork_is_not_the_parent() {
+    let mut h = Harness::with_size(160, 24);
+    let mut pair = stacked_pair();
+    pair[1].cross_repository = true;
+
+    h.run(vec![prs(pair), key(KeyCode::Char('d'))]).unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: retry-backoff-part-1",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_pull_request_whose_head_is_its_own_base_does_not_point_at_itself() {
+    let mut h = Harness::with_size(160, 24);
+    let mut own = pr(4821, "Sync main into main");
+    own.head_ref = "main".to_string();
+    own.base_ref = "main".to_string();
+
+    h.run(vec![prs(vec![own]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: main",
+        "{screen}"
+    );
+}
+
+#[test]
 fn a_merged_pull_request_on_the_base_branch_is_not_the_parent() {
     let mut h = Harness::with_size(160, 24);
     let mut pair = stacked_pair();

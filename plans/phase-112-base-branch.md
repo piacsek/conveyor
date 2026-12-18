@@ -38,6 +38,8 @@ that pull request.
 | a feature branch | open, same repository | `base: <branch>  ← #N <title>` |
 | a feature branch | open, another repository | `base: <branch>` |
 | a feature branch | merged or closed | `base: <branch>` |
+| a feature branch | open, from a fork (`isCrossRepository`) | `base: <branch>` |
+| its own head branch | itself | `base: <branch>` |
 | a feature branch | open, in another My PRs tab | `base: <branch>  ← #N <title>` |
 | a feature branch | not loaded | `base: <branch>` |
 
@@ -63,4 +65,5 @@ that pull request.
 ## Hurdles
 
 - `test-seam` the demo paging e2e test counted five pull requests; the local runs skipped ignored tests, so only CI saw the sixth → none
+- `review-loop` round 1 found that a fork's pull request matched by its head branch name, which lives in the fork, so `isCrossRepository` joined the query → code
 - `tooling` `fontTools`, DejaVu Sans Mono and Cascadia Mono were not on the machine and had to be fetched into a scratch venv to check `⎇` → none

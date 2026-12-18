@@ -152,8 +152,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   fitting and 8 more cells would cut its last title and its marks. `plain` adds nothing, since a
   plain glyph's width was never checked in the five fonts above.
 - **A pull request's details carry its base branch on their second line** (`base_line`):
-  `base: <branch>`, then `  ← #N <title>` when an open pull request of the same repository,
-  loaded in any My PRs tab, has that branch as its head (`PrsStage::parent_of`), the title cut
+  `base: <branch>`, then `  ← #N <title>` when another open pull request of the same
+  repository, not from a fork, loaded in any My PRs tab, has that branch as its head (`PrsStage::parent_of`), the title cut
   with `…` to the pane. `nerd` puts U+F418 before `base:` and U+F407 before `#N`; `plain` draws no
   glyph there, since `⎇` U+2387 is missing from Menlo, SF Mono, DejaVu Sans Mono and Cascadia Mono.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
