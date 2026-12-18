@@ -7,17 +7,18 @@ approved it. The review line names the approvers.
 
 ## Verified facts (2026-12-18, at `048e4b7`)
 
-- `src/sources/queries/prs.graphql` already asks for `reviews(last: 20, states: [APPROVED,
-  CHANGES_REQUESTED]) { nodes { state author { login } } }`; nothing parsed it until now.
-- `last: 20` returns the newest twenty in chronological order, so the last review of a login in
-  the list is its latest one.
+- `src/sources/queries/prs.graphql` asked for `reviews(last: 20, states: [APPROVED,
+  CHANGES_REQUESTED])`, which nothing parsed. That list drops dismissed reviews, so an older
+  approval resurfaced after a dismissed change request, and loses reviewers older than the last 20.
+- `latestOpinionatedReviews` is GitHub's latest review per reviewer, a dismissal included; it
+  replaces `reviews` in the query.
 - A review's `author` is `null` when its account was deleted.
 
 ## Design
 
-- `PullRequest::approvers`: each login whose latest review in the list is `APPROVED`, in the
-  order of that review; a review without an author is skipped. No query change, no new call.
-- `review_line` in `src/ui/details.rs`: under an `approved` decision with approvers,
+- `PullRequest::approvers`: the logins of the `APPROVED` nodes of `latestOpinionatedReviews`, in
+  GitHub's order; a review without an author is skipped. No new call.
+- `review_line` in `src/ui/details.rs`: under an `approved` decision or none with approvers,
   `review: approved by alice, bob  merge: <state>`; `nerd` puts U+F42E and a space before each
   name. Names are dropped from the end until the line fits the pane's inner width, the dropped
   ones shown as ` +N`; when no name fits, `review: approved +N`. `merge:` always stays.
@@ -33,15 +34,16 @@ approved it. The review line names the approvers.
 | approved | alice, bob | `review: approved by alice, bob  merge: clean` |
 | approved | more than fit | `review: approved by alice, bob +2  merge: clean` |
 | approved | the first does not fit | `review: approved +1  merge: clean` |
+| none (no review required) | alice | `review: approved by alice  merge: clean` |
 | review required | alice | `review: review required  merge: clean` |
 
 ## Outcome
 
 - An approved pull request's details name its approvers on the review line, each after U+F42E
   under `nerd`; names that do not fit become ` +N` before `merge:`.
-- Decided: approvers are named only under an `approved` decision, since "review required by
-  alice" would read as a request to alice. A later pull request can show them under the other
-  decisions too.
+- Decided: approvers are named under an `approved` decision or none (a repository requiring no
+  review answers `null`), not under "review required" or "changes requested", since "review
+  required by alice" would read as a request to alice.
 - Decided: when not even the first name fits, the line reads `approved +N`, not `approved by +N`.
 - The demo's `acme/webapp#4821` names `alice` and `bob`; the screenshots and `docs/demo.gif`
   were rerendered.
@@ -49,4 +51,4 @@ approved it. The review line names the approvers.
 
 ## Hurdles
 
-- none recorded
+- `api-shape` the query's `reviews(last: 20, states: …)` hid dismissals and cut older reviewers, and a repository requiring no review answers a `null` decision; review round 1 found both, so `latestOpinionatedReviews` replaced it and a `null` decision names approvers too → code

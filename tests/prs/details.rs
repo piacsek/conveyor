@@ -397,6 +397,24 @@ fn an_approver_too_long_for_the_pane_leaves_only_the_count() {
 }
 
 #[test]
+fn approvers_are_named_where_no_review_is_required() {
+    use conveyor::model::prs::ReviewDecision;
+    let mut h = Harness::with_size(160, 24);
+    let mut optional = approved_by(&["alice"]);
+    optional.review = ReviewDecision::None;
+
+    h.run(vec![prs(vec![optional]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: approved by alice  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
 fn a_pull_request_nobody_approved_keeps_its_review_line() {
     let mut h = Harness::with_size(160, 24);
 

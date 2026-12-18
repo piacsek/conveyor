@@ -317,25 +317,13 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
 }
 
 fn approvers(node: &serde_json::Value) -> Vec<String> {
-    let reviews: Vec<(&str, &str)> = node
-        .pointer("/reviews/nodes")
+    node.pointer("/latestOpinionatedReviews/nodes")
         .and_then(|v| v.as_array())
         .into_iter()
         .flatten()
-        .filter_map(|review| {
-            Some((
-                review.pointer("/author/login")?.as_str()?,
-                review.get("state")?.as_str()?,
-            ))
-        })
-        .collect();
-    reviews
-        .iter()
-        .enumerate()
-        .filter(|(at, (login, state))| {
-            *state == "APPROVED" && !reviews[at + 1..].iter().any(|(later, _)| later == login)
-        })
-        .map(|(_, (login, _))| login.to_string())
+        .filter(|review| review.get("state").and_then(|v| v.as_str()) == Some("APPROVED"))
+        .filter_map(|review| review.pointer("/author/login")?.as_str())
+        .map(str::to_string)
         .collect()
 }
 

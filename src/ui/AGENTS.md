@@ -159,7 +159,8 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
 - **An approved pull request's review line names its approvers** (`review_line`, #297):
   `review: approved by alice, bob  merge: <state>`, each name after U+F42E under `nerd`. Names
   that do not fit the pane become ` +N` (no name fits: `approved +N`), so `merge:` always shows. Only
-  under an `approved` decision, since "review required by" would read as a request.
+  under an `approved` decision or none (a repository requiring no review answers `null`), since
+  "review required by" would read as a request.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
   jobs, the sha, the pull request. A URL is 60 columns of noise nobody retypes, and both keys
   that need one (`b`, `p`) already hand it to the browser. `y`/`Y` copy them.

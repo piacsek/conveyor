@@ -551,22 +551,27 @@ fn a_viewer_who_never_reviewed_has_no_approved_commit_and_the_pull_request_still
 }
 
 #[test]
-fn each_reviewer_whose_latest_review_approves_is_named_in_the_order_of_that_review() {
-    let pr = one(r#"{"number": 7, "reviews": {"nodes": [
-            {"state": "APPROVED", "author": {"login": "bob"}},
-            {"state": "CHANGES_REQUESTED", "author": {"login": "carol"}},
+fn each_reviewer_whose_latest_review_approves_is_named_in_the_order_github_lists_them() {
+    let pr = one(r#"{"number": 7, "latestOpinionatedReviews": {"nodes": [
             {"state": "APPROVED", "author": {"login": "alice"}},
-            {"state": "CHANGES_REQUESTED", "author": {"login": "bob"}},
-            {"state": "APPROVED", "author": {"login": "bob"}},
-            {"state": "APPROVED", "author": {"login": "dave"}},
-            {"state": "CHANGES_REQUESTED", "author": {"login": "dave"}}]}}"#);
+            {"state": "CHANGES_REQUESTED", "author": {"login": "carol"}},
+            {"state": "APPROVED", "author": {"login": "bob"}}]}}"#);
 
     assert_eq!(pr.approvers, ["alice", "bob"]);
 }
 
 #[test]
+fn a_reviewer_whose_latest_review_was_dismissed_is_not_named() {
+    let pr = one(r#"{"number": 7, "latestOpinionatedReviews": {"nodes": [
+            {"state": "DISMISSED", "author": {"login": "alice"}},
+            {"state": "APPROVED", "author": {"login": "bob"}}]}}"#);
+
+    assert_eq!(pr.approvers, ["bob"]);
+}
+
+#[test]
 fn a_review_without_an_author_names_nobody() {
-    let pr = one(r#"{"number": 7, "reviews": {"nodes": [
+    let pr = one(r#"{"number": 7, "latestOpinionatedReviews": {"nodes": [
             {"state": "APPROVED", "author": null},
             {"state": "APPROVED", "author": {"login": "alice"}}]}}"#);
 

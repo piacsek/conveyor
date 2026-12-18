@@ -194,7 +194,7 @@ fn base_line(pr: &PullRequest, parent: Option<&PullRequest>, icons: Icons, width
 fn review_line(pr: &PullRequest, icons: Icons, width: usize) -> String {
     let merge = format!("  merge: {}", pr.merge_state);
     let plain = format!("review: {}{merge}", pr.review);
-    if pr.review != ReviewDecision::Approved {
+    if !matches!(pr.review, ReviewDecision::Approved | ReviewDecision::None) {
         return plain;
     }
     let check = match icons {
