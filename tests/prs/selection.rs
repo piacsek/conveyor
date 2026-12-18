@@ -1,6 +1,7 @@
 use ratatui::crossterm::event::KeyCode;
 
 use crate::helpers::three;
+use conveyor::app::Row;
 use conveyor::config::{Config, PrsTab};
 
 use crate::support::{Harness, entry, key, pr, prs, prs_in, prs_paged, queue};
@@ -201,13 +202,13 @@ fn shift_j_onto_the_last_loaded_row_keeps_the_range_and_asks_for_no_page() {
 }
 
 #[test]
-fn a_page_that_lands_and_moves_the_cursor_clears_the_selection() {
+fn a_page_asked_before_a_range_move_lands_without_moving_the_cursor_or_the_range() {
     let mut h = Harness::new();
     h.run(vec![
         prs_paged(0, three(), 46, 1),
         key(KeyCode::Char('j')),
         key(KeyCode::Char('j')),
-        key(KeyCode::Char('K')),
+        key(KeyCode::Char('k')),
         key(KeyCode::Char('J')),
     ])
     .unwrap();
@@ -220,8 +221,11 @@ fn a_page_that_lands_and_moves_the_cursor_clears_the_selection() {
     )])
     .unwrap();
 
-    assert_eq!(h.app.prs.column().selected().map(|pr| pr.number), Some(4));
-    assert!(h.app.selected_pulls().is_empty());
+    let selected = h.app.selected_pulls();
+    assert_eq!(h.app.prs.column().selected().map(|pr| pr.number), Some(3));
+    assert_eq!(selected.len(), 2);
+    assert_eq!(selected[0], pr(2, "x").key());
+    assert_eq!(selected[1], pr(3, "x").key());
 }
 
 fn gutter(screen: &str, row: usize) -> String {

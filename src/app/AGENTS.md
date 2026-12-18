@@ -252,7 +252,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   the keys from it to the cursor in the active tab's visible order, kept by key so a pull request
   gone after a refresh just drops out; `j`/`k`/`g`/`G`, `h`/`l`, a tab switch, any filter change
   and a page that lands and moves the cursor to another row clear it, and `J`/`K` do nothing in other columns. `J` onto the last loaded row asks for no page (#302),
-  so the cursor stays on the range; `j` or `G` loads it. With 2 or more selected, `S` opens
+  so the cursor stays on the range; `j` or `G` loads it, and a page asked for before a `J`/`K`
+  lands without moving the cursor. With 2 or more selected, `S` opens
   `Mode::Batch` (`src/app/actions/batch.rs`): `m u f a v t x`, each counting the pull requests
   whose own offer for that letter is Ok and is the batch's intent, so the batch reuses each
   pull request's rules instead of copying them. A letter with any eligible pull request asks once

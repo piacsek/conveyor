@@ -21,6 +21,7 @@ impl App {
             .map(|selection| selection.anchor)
             .filter(|anchor| visible.contains(anchor))
             .unwrap_or(cursor);
+        self.prs.keep_cursor_when_a_page_lands();
         self.with_focused(step);
         let visible = self.visible_pulls();
         let at = |key: u64| visible.iter().position(|other| *other == key);

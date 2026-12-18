@@ -81,6 +81,10 @@ impl PrsStage {
         asked.then_some(self.active)
     }
 
+    pub fn keep_cursor_when_a_page_lands(&mut self) {
+        self.paging[self.active].user = None;
+    }
+
     pub fn fetch_failed(&mut self, tab: usize) {
         if let Some(paging) = self.paging.get_mut(tab) {
             paging.asked = None;
