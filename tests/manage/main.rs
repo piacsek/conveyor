@@ -2,6 +2,7 @@
 mod support;
 
 mod approve;
+mod batch;
 mod chart_resources;
 mod copy;
 mod failures;

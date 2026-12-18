@@ -5,6 +5,7 @@ use crate::model::prs::StatusChange;
 
 use super::{Action, App, Mode, Stage};
 
+mod batch;
 mod checkout;
 mod copy;
 mod failures;
@@ -19,6 +20,8 @@ mod update;
 mod watch;
 mod writes;
 
+pub(super) use batch::Batch;
+pub use batch::{BatchLine, BatchMenu};
 pub use checkout::CheckoutTarget;
 pub use copy::Missing;
 pub(super) use copy::copy_offer;
@@ -119,6 +122,9 @@ impl App {
     }
 
     pub(super) fn ask_to_manage(&mut self) {
+        if self.ask_batch() {
+            return;
+        }
         if let Some(busy) = self.write_in_flight() {
             match self.menu() {
                 Ok(mut menu) => {

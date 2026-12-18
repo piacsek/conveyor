@@ -243,15 +243,7 @@ impl StageView for PrsStage {
     }
 
     fn menu(&self, context: &Context) -> Result<Menu, String> {
-        let paging = &self.paging[self.active];
-        let brought_back = paging.partial
-            && self
-                .column()
-                .selected()
-                .is_some_and(|pr| !paging.kept.contains(&pr.key()));
-        if self.column().error.is_some() && !brought_back {
-            return Err("the last refresh failed; press r and try again".to_string());
-        }
+        self.fresh(self.column().selected().map(Row::key))?;
         let pr = self.column().selected().ok_or("nothing selected")?;
         Ok(Menu {
             subject: pr.key(),
@@ -262,6 +254,26 @@ impl StageView for PrsStage {
 }
 
 impl PrsStage {
+    pub fn offers_on(&self, key: u64, context: &Context) -> Result<Vec<Offer>, String> {
+        self.fresh(Some(key))?;
+        let pr = self
+            .column()
+            .all()
+            .iter()
+            .find(|pr| pr.key() == key)
+            .ok_or("nothing selected")?;
+        Ok(self.offers(pr, context))
+    }
+
+    fn fresh(&self, key: Option<u64>) -> Result<(), String> {
+        let paging = &self.paging[self.active];
+        let brought_back = paging.partial && key.is_some_and(|key| !paging.kept.contains(&key));
+        if self.column().error.is_some() && !brought_back {
+            return Err("the last refresh failed; press r and try again".to_string());
+        }
+        Ok(())
+    }
+
     fn offers(&self, pr: &PullRequest, context: &Context) -> Vec<Offer> {
         let status = |change| {
             Ok(Choice::Status(StatusTarget {
@@ -326,7 +338,7 @@ impl PrsStage {
             offer(
                 'm',
                 "add to merge queue",
-                self.merge_target(context).and_then(|_| {
+                merge_target(pr, context).and_then(|_| {
                     status(StatusChange::Enqueue {
                         node_id: pr.node_id.clone(),
                         head_oid: pr.head_oid.clone(),
@@ -335,7 +347,7 @@ impl PrsStage {
                 }),
             )
         } else {
-            offer('m', "merge", self.merge_target(context).map(Choice::Merge))
+            offer('m', "merge", merge_target(pr, context).map(Choice::Merge))
         };
         let approve = if pr.viewer_did_author {
             Err(format!("you opened #{}", pr.number))
@@ -349,8 +361,8 @@ impl PrsStage {
         };
         vec![
             merge,
-            offer('u', update, self.update_target(context).map(Choice::Update)),
-            rerun_offer(self.rerun_target()),
+            offer('u', update, update_target(pr, context).map(Choice::Update)),
+            rerun_offer(rerun_target(pr)),
             draft,
             auto,
             offer('e', "leave the merge queue", dequeue),
@@ -364,61 +376,58 @@ impl PrsStage {
             watch_offer(pr, context.watching(pr.key())),
         ]
     }
+}
 
-    fn merge_target(&self, context: &Context) -> Result<MergeTarget, String> {
-        let pr = self.column().selected().ok_or("nothing selected")?;
-        if pr.is_draft {
-            return Err(format!("#{} is a draft", pr.number));
-        }
-        if pr.queue_position.is_some() {
-            return Err(format!("#{} is already queued", pr.number));
-        }
-        Ok(MergeTarget {
-            number: pr.number,
-            repo: pr.repo.clone(),
-            title: pr.title.clone(),
-            head_oid: pr.head_oid.clone(),
-            method: context.config.merge_method(&pr.repo),
-        })
+fn merge_target(pr: &PullRequest, context: &Context) -> Result<MergeTarget, String> {
+    if pr.is_draft {
+        return Err(format!("#{} is a draft", pr.number));
     }
+    if pr.queue_position.is_some() {
+        return Err(format!("#{} is already queued", pr.number));
+    }
+    Ok(MergeTarget {
+        number: pr.number,
+        repo: pr.repo.clone(),
+        title: pr.title.clone(),
+        head_oid: pr.head_oid.clone(),
+        method: context.config.merge_method(&pr.repo),
+    })
+}
 
-    fn update_target(&self, context: &Context) -> Result<UpdateTarget, String> {
-        let pr = self.column().selected().ok_or("nothing selected")?;
-        if context.landing(pr.key()) {
-            return Err(waiting(pr.number));
-        }
-        if pr.queue_position.is_some() {
-            return Err(format!(
-                "#{} is in the merge queue; updating it would drop it",
-                pr.number
-            ));
-        }
-        if pr.merge_state == MergeState::Dirty {
-            return Err(conflicts(pr.number));
-        }
-        Ok(UpdateTarget {
-            number: pr.number,
-            repo: pr.repo.clone(),
-            title: pr.title.clone(),
-            head_oid: pr.head_oid.clone(),
-            method: context.config.prs.update_method,
-        })
+fn update_target(pr: &PullRequest, context: &Context) -> Result<UpdateTarget, String> {
+    if context.landing(pr.key()) {
+        return Err(waiting(pr.number));
     }
+    if pr.queue_position.is_some() {
+        return Err(format!(
+            "#{} is in the merge queue; updating it would drop it",
+            pr.number
+        ));
+    }
+    if pr.merge_state == MergeState::Dirty {
+        return Err(conflicts(pr.number));
+    }
+    Ok(UpdateTarget {
+        number: pr.number,
+        repo: pr.repo.clone(),
+        title: pr.title.clone(),
+        head_oid: pr.head_oid.clone(),
+        method: context.config.prs.update_method,
+    })
+}
 
-    fn rerun_target(&self) -> Result<Rerun, String> {
-        let pr = self.column().selected().ok_or("nothing selected")?;
-        let run_ids = pr.rerunnable_runs();
-        let label = match run_ids.len() {
-            0 => return Err("no finished failing run to rerun".to_string()),
-            1 => format!("#{}", pr.number),
-            runs => format!("#{} ({runs} runs)", pr.number),
-        };
-        Ok(Rerun {
-            repo: pr.repo.clone(),
-            run_ids,
-            label,
-        })
-    }
+fn rerun_target(pr: &PullRequest) -> Result<Rerun, String> {
+    let run_ids = pr.rerunnable_runs();
+    let label = match run_ids.len() {
+        0 => return Err("no finished failing run to rerun".to_string()),
+        1 => format!("#{}", pr.number),
+        runs => format!("#{} ({runs} runs)", pr.number),
+    };
+    Ok(Rerun {
+        repo: pr.repo.clone(),
+        run_ids,
+        label,
+    })
 }
 
 fn waiting(number: u64) -> String {

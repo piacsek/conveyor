@@ -30,6 +30,10 @@ impl App {
             self.notice = Some(message);
             return Action::Continue;
         }
+        self.send_merge(target)
+    }
+
+    pub(super) fn send_merge(&mut self, target: MergeTarget) -> Action {
         self.start_write(target.key(), WriteKind::Merge(target.number));
         Action::Merge(target)
     }

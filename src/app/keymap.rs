@@ -34,6 +34,7 @@ impl App {
             }
             Mode::Confirm(_) => self.confirm(key),
             Mode::Manage(_) => self.manage(key),
+            Mode::Batch(_) => self.batch_key(key),
             Mode::Health(_) => self.health_key(key),
             Mode::Memory(_) => self.memory_key(key),
             _ if control && key.code == KeyCode::Char('d') => {

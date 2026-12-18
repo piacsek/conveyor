@@ -22,7 +22,10 @@ pub(in crate::app) fn rerun_offer(target: Result<Rerun, String>) -> Offer {
 
 impl App {
     pub(super) fn send_rerun(&mut self, rerun: Rerun) -> Action {
-        let subject = self.selected_key().unwrap_or_default();
+        self.send_rerun_on(self.selected_key().unwrap_or_default(), rerun)
+    }
+
+    pub(super) fn send_rerun_on(&mut self, subject: u64, rerun: Rerun) -> Action {
         self.start_write(
             subject,
             WriteKind::Rerun {

@@ -312,6 +312,7 @@ impl App {
                 let asking = match &self.mode {
                     Mode::Manage(menu) => menu.subject == key,
                     Mode::Confirm(pending) => pending.subject() == key,
+                    Mode::Batch(menu) => menu.keys.contains(&key),
                     _ => false,
                 };
                 let busy = quiet
