@@ -17,6 +17,7 @@ fn parses_the_verbatim_search_response() {
     assert_eq!(pr.url, "https://github.com/piacsek/conveyor/pull/1");
     assert_eq!(pr.repo, "piacsek/conveyor");
     assert_eq!(pr.head_ref, "phase-0-setup");
+    assert_eq!(pr.base_ref, "main");
     assert_eq!(pr.head_oid, "54b33470c91a2ce5a25ddd4bfea8acf6c3b9d481");
     assert!(!pr.is_draft);
     assert_eq!(pr.checks, CheckState::Success);
@@ -54,6 +55,12 @@ fn unknown_enum_values_and_null_rollups_degrade_instead_of_failing() {
     assert_eq!(pr.checks, CheckState::None);
     assert!(pr.checks_detail.is_empty());
     assert_eq!(pr.updated_at, None);
+}
+
+#[test]
+fn a_pull_request_from_a_fork_is_read_as_cross_repository() {
+    let pr = one(r#"{"number": 9, "isCrossRepository": true}"#);
+    assert!(pr.cross_repository);
 }
 
 #[test]

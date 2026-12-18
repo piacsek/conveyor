@@ -2,7 +2,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use conveyor::text::cells;
 
-use crate::support::{Harness, NOW, key, pr, prs, status_target, tick_at};
+use crate::support::{Harness, NOW, key, pr, prs, prs_in, status_target, tick_at};
 
 const LONG_REASON: &str = "Pull request #4821 cannot be marked ready for review because the \
     repository requires every commit to be signed and the head commit 8c1f2a7d of retry-hooks \
@@ -165,6 +165,158 @@ fn the_details_of_an_unmarked_card_start_as_before() {
     );
 }
 
+#[test]
+fn a_stacked_pull_request_names_its_base_and_the_pull_request_it_sits_on() {
+    let mut h = Harness::with_size(160, 24);
+
+    h.run(vec![prs(stacked_pair()), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: retry-backoff-part-1  ← #4820 Retry webhooks with backoff, part 1",
+        "{screen}"
+    );
+    assert!(!screen.contains('⎇'), "{screen}");
+}
+
+#[test]
+fn under_nerd_icons_the_base_line_carries_the_branch_and_pull_request_octicons() {
+    let mut h = Harness::with_size(160, 24);
+    h.app.config.ui.icons = conveyor::config::Icons::Nerd;
+
+    h.run(vec![prs(stacked_pair()), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│\u{f418} base: retry-backoff-part-1  ← \u{f407} #4820 Retry webhooks with backoff, part 1",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_pull_request_into_main_shows_its_base_branch_alone() {
+    let mut h = Harness::with_size(160, 24);
+    let mut into_main = pr(4821, "Retry hooks");
+    into_main.base_ref = "main".to_string();
+
+    h.run(vec![prs(vec![into_main]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: main",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_branch_of_the_same_name_in_another_repository_is_not_the_parent() {
+    let mut h = Harness::with_size(160, 24);
+    let mut pair = stacked_pair();
+    pair[1].repo = "acme/auth".to_string();
+
+    h.run(vec![prs(pair), key(KeyCode::Char('d'))]).unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: retry-backoff-part-1",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_pull_request_from_a_fork_is_not_the_parent() {
+    let mut h = Harness::with_size(160, 24);
+    let mut pair = stacked_pair();
+    pair[1].cross_repository = true;
+
+    h.run(vec![prs(pair), key(KeyCode::Char('d'))]).unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: retry-backoff-part-1",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_pull_request_whose_head_is_its_own_base_does_not_point_at_itself() {
+    let mut h = Harness::with_size(160, 24);
+    let mut own = pr(4821, "Sync main into main");
+    own.head_ref = "main".to_string();
+    own.base_ref = "main".to_string();
+
+    h.run(vec![prs(vec![own]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: main",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_merged_pull_request_on_the_base_branch_is_not_the_parent() {
+    let mut h = Harness::with_size(160, 24);
+    let mut pair = stacked_pair();
+    pair[1].state = conveyor::model::prs::PrState::Merged;
+
+    h.run(vec![prs(pair), key(KeyCode::Char('d'))]).unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: retry-backoff-part-1",
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_parent_is_found_in_another_loaded_tab() {
+    let mut config = conveyor::config::Config::default();
+    config.prs.tab = vec![tab("mine"), tab("review")];
+    let mut h = Harness::with_config(160, 24, config);
+    let mut pair = stacked_pair();
+    let parent = pair.pop().unwrap();
+    let child = pair.pop().unwrap();
+
+    h.run(vec![
+        prs_in(0, vec![child]),
+        prs_in(1, vec![parent]),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 1).trim_end_matches(['│', ' ']),
+        "│base: retry-backoff-part-1  ← #4820 Retry webhooks with backoff, part 1",
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_parent_title_is_cut_to_fit_the_pane() {
+    let mut h = Harness::with_size(60, 24);
+
+    h.run(vec![prs(stacked_pair()), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    let line = pane_line(&screen, 1);
+    assert!(line.contains("← #4820 Retry"), "{screen}");
+    assert!(line.contains("…│"), "{screen}");
+}
+
 fn draft(number: u64, title: &str) -> conveyor::model::prs::PullRequest {
     let mut pull = pr(number, title);
     pull.is_draft = true;
@@ -176,6 +328,24 @@ fn status_changed(result: Result<(), &str>) -> std::io::Result<conveyor::app::In
         status_target(4821, "", conveyor::model::prs::StatusChange::Ready),
         result.map_err(|err| err.to_string().into()),
     ))
+}
+
+fn stacked_pair() -> Vec<conveyor::model::prs::PullRequest> {
+    let mut child = pr(4821, "Retry webhooks with backoff, part 2");
+    child.head_ref = "retry-backoff-part-2".to_string();
+    child.base_ref = "retry-backoff-part-1".to_string();
+    let mut parent = pr(4820, "Retry webhooks with backoff, part 1");
+    parent.head_ref = "retry-backoff-part-1".to_string();
+    parent.base_ref = "main".to_string();
+    vec![child, parent]
+}
+
+fn tab(name: &str) -> conveyor::config::PrsTab {
+    conveyor::config::PrsTab {
+        name: name.to_string(),
+        query: format!("is:pr {name}"),
+        limit: None,
+    }
 }
 
 fn pane_top(screen: &str) -> usize {

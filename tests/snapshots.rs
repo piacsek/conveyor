@@ -13,6 +13,7 @@ fn sample() -> Vec<PullRequest> {
     let mut failing = pr(4821, "Retry webhook delivery with backoff");
     failing.checks = CheckState::Failure;
     failing.head_ref = "webhook-retry-backoff".to_string();
+    failing.base_ref = "main".to_string();
     failing.additions = 12;
     failing.deletions = 3;
     failing.review = ReviewDecision::Approved;

@@ -159,6 +159,8 @@ pub struct PullRequest {
     pub url: String,
     pub repo: String,
     pub head_ref: String,
+    pub base_ref: String,
+    pub cross_repository: bool,
     pub head_oid: String,
     pub is_draft: bool,
     pub state: PrState,
@@ -262,6 +264,8 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
             .unwrap_or_default()
             .to_string(),
         head_ref: text(node, "headRefName"),
+        base_ref: text(node, "baseRefName"),
+        cross_repository: flag(node, "isCrossRepository"),
         head_oid: text(node, "headRefOid"),
         is_draft: node
             .get("isDraft")

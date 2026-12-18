@@ -45,8 +45,8 @@ fn the_demo_counts_every_pull_request_of_the_mine_tab() {
 
     let mine = fetch_prs(&Demo, &config, 0, 1).unwrap();
 
-    assert_eq!(mine.total, 5);
-    assert_eq!(mine.prs.len(), 5);
+    assert_eq!(mine.total, 6);
+    assert_eq!(mine.prs.len(), 6);
     assert!(!mine.more);
 }
 
@@ -57,7 +57,7 @@ fn the_demo_answers_one_page_of_the_page_size() {
     let mine = fetch_prs(&Demo, &config, 0, 1).unwrap();
 
     assert_eq!(mine.prs.len(), 2);
-    assert_eq!(mine.total, 5);
+    assert_eq!(mine.total, 6);
     assert!(mine.more);
 }
 
@@ -68,10 +68,26 @@ fn the_demo_pages_follow_one_another_to_the_last() {
 
     let all = fetch_prs(&Demo, &config, 0, 3).unwrap();
 
-    assert_eq!(all.prs.len(), 5);
+    assert_eq!(all.prs.len(), 6);
     assert_eq!(all.prs[0].number, first.prs[0].number);
     assert_eq!(all.prs[2].number, 4830);
     assert!(!all.more);
+}
+
+#[test]
+fn a_demo_pull_request_of_mine_is_stacked_on_another_one_of_mine() {
+    let config = demo::config(Config::default());
+
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
+
+    let child = mine
+        .iter()
+        .find(|pr| pr.number == 4821 && pr.repo == "acme/webapp")
+        .unwrap();
+    let parent = mine
+        .iter()
+        .find(|pr| pr.repo == child.repo && pr.head_ref == child.base_ref);
+    assert_eq!(parent.map(|pr| pr.number), Some(4825));
 }
 
 fn limited(limit: usize) -> Config {

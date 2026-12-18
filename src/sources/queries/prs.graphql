@@ -12,6 +12,8 @@ query($q: String!, $first: Int!, $after: String) {
         state
         updatedAt
         headRefName
+        baseRefName
+        isCrossRepository
         headRefOid
         repository { nameWithOwner }
         author { login }
