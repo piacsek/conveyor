@@ -62,4 +62,5 @@ that pull request.
 
 ## Hurdles
 
+- `test-seam` the demo paging e2e test counted five pull requests; the local runs skipped ignored tests, so only CI saw the sixth → none
 - `tooling` `fontTools`, DejaVu Sans Mono and Cascadia Mono were not on the machine and had to be fetched into a scratch venv to check `⎇` → none
