@@ -52,4 +52,14 @@ that pull request.
 
 ## Outcome
 
+- A pull request's details pane carries `base: <branch>` on its second line and, when an open
+  pull request of the same repository loaded in any My PRs tab has that branch as its head,
+  `  ← #N <title>`, the title cut with `…` to the pane. `nerd` draws U+F418 and U+F407.
+- `plain` draws no glyph before `base:`: `⎇` is missing from four of the five fonts checked.
+- The demo stacks `acme/webapp#4821` on a new `#4825`; every screenshot showing My PRs and
+  `docs/demo.gif` were rerendered.
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
+
+- `tooling` `fontTools`, DejaVu Sans Mono and Cascadia Mono were not on the machine and had to be fetched into a scratch venv to check `⎇` → none
