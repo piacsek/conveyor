@@ -192,10 +192,7 @@ impl App {
                 self.with_focused(|c| c.last());
                 self.ask_more();
             }
-            KeyCode::Char('J') => {
-                self.extend_selection(|c| c.next());
-                self.ask_more();
-            }
+            KeyCode::Char('J') => self.extend_selection(|c| c.next()),
             KeyCode::Char('K') => self.extend_selection(|c| c.previous()),
             KeyCode::Char('g') if pending_g => {
                 self.clear_selection();

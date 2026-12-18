@@ -21,6 +21,7 @@ impl App {
             .map(|selection| selection.anchor)
             .filter(|anchor| visible.contains(anchor))
             .unwrap_or(cursor);
+        self.prs.keep_cursor_when_a_page_lands();
         self.with_focused(step);
         let visible = self.visible_pulls();
         let at = |key: u64| visible.iter().position(|other| *other == key);
@@ -39,6 +40,20 @@ impl App {
             .into_iter()
             .filter(|key| selection.keys.contains(key))
             .collect()
+    }
+
+    pub(super) fn clear_a_selection_with_a_gap(&mut self) {
+        let selected = self.selected_pulls();
+        let visible = self.visible_pulls();
+        let at = |key: &u64| visible.iter().position(|other| other == key);
+        let (Some(first), Some(last)) =
+            (selected.first().and_then(at), selected.last().and_then(at))
+        else {
+            return;
+        };
+        if last - first + 1 != selected.len() {
+            self.clear_selection();
+        }
     }
 
     pub(super) fn clear_selection(&mut self) -> bool {

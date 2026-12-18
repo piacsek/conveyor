@@ -75,10 +75,14 @@ impl PrsStage {
         }
         let picked = column.selected().map(Row::key);
         let asked = self.ask_more_in(self.active);
-        if asked {
+        if self.paging[self.active].asked.is_some() {
             self.paging[self.active].user = picked;
         }
         asked.then_some(self.active)
+    }
+
+    pub fn keep_cursor_when_a_page_lands(&mut self) {
+        self.paging[self.active].user = None;
     }
 
     pub fn fetch_failed(&mut self, tab: usize) {
