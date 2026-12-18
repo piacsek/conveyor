@@ -188,11 +188,26 @@ fn the_help_names_shift_j_and_shift_k() {
 }
 
 #[test]
+fn shift_j_onto_the_last_loaded_row_keeps_the_range_and_asks_for_no_page() {
+    let mut h = Harness::new();
+    h.run(vec![prs_paged(0, three(), 46, 1)]).unwrap();
+
+    h.run(vec![key(KeyCode::Char('J')), key(KeyCode::Char('J'))])
+        .unwrap();
+
+    assert!(h.requests.is_empty(), "{:?}", h.requests);
+    assert_eq!(h.app.prs.column().selected().map(|pr| pr.number), Some(3));
+    assert_eq!(h.app.selected_pulls().len(), 3);
+}
+
+#[test]
 fn a_page_that_lands_and_moves_the_cursor_clears_the_selection() {
     let mut h = Harness::new();
     h.run(vec![
         prs_paged(0, three(), 46, 1),
         key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('K')),
         key(KeyCode::Char('J')),
     ])
     .unwrap();
