@@ -12,6 +12,9 @@ How GitHub (through `gh`) and the clusters (through `kubectl`) are reached and w
   `baseRefName` is the branch it merges into, which the details pane names with the pull
   request whose head it is; `isCrossRepository` keeps a fork's pull request out of that match,
   since its head branch lives in the fork.
+  `latestOpinionatedReviews(first: 20)` (each reviewer's latest review, a dismissal included) gives
+  `PullRequest::approvers`: the authors of its `APPROVED` nodes, in GitHub's order; no author, skipped.
+  `changes_requested` says whether any of its nodes is `CHANGES_REQUESTED`.
   `viewerDidAuthor` and `viewerLatestReview{state commit{oid}}` decide the `v` approve offer;
   `id` and `headRefOid` pin the approval it sends.
   `timelineItems(last: 1)` of the merge queue's add and removal events is the last of them

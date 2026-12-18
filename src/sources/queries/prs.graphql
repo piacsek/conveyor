@@ -42,7 +42,7 @@ query($q: String!, $first: Int!, $after: String) {
             }
           }
         }
-        reviews(last: 20, states: [APPROVED, CHANGES_REQUESTED]) {
+        latestOpinionatedReviews(first: 20) {
           nodes { state author { login } }
         }
         reviewRequests(first: 10) {

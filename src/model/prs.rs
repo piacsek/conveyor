@@ -167,6 +167,8 @@ pub struct PullRequest {
     pub checks: CheckState,
     pub checks_detail: Vec<Check>,
     pub review: ReviewDecision,
+    pub approvers: Vec<String>,
+    pub changes_requested: bool,
     pub merge_state: MergeState,
     pub additions: u64,
     pub deletions: u64,
@@ -283,6 +285,10 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
         }),
         checks_detail,
         review: review_decision(node.get("reviewDecision")),
+        approvers: approvers(node),
+        changes_requested: latest_reviews(node).any(|review| {
+            review.get("state").and_then(|v| v.as_str()) == Some("CHANGES_REQUESTED")
+        }),
         merge_state: merge_state(node.get("mergeStateStatus").and_then(|v| v.as_str())),
         additions: node.get("additions").and_then(|v| v.as_u64()).unwrap_or(0),
         deletions: node.get("deletions").and_then(|v| v.as_u64()).unwrap_or(0),
@@ -312,6 +318,21 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
             .and_then(health::event),
         page: 0,
     })
+}
+
+fn latest_reviews(node: &serde_json::Value) -> impl Iterator<Item = &serde_json::Value> {
+    node.pointer("/latestOpinionatedReviews/nodes")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+}
+
+fn approvers(node: &serde_json::Value) -> Vec<String> {
+    latest_reviews(node)
+        .filter(|review| review.get("state").and_then(|v| v.as_str()) == Some("APPROVED"))
+        .filter_map(|review| review.pointer("/author/login")?.as_str())
+        .map(str::to_string)
+        .collect()
 }
 
 fn flag(node: &serde_json::Value, key: &str) -> bool {

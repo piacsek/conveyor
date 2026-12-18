@@ -56,7 +56,7 @@
                             ]
                         }
                     },
-                    "reviews": {
+                    "latestOpinionatedReviews": {
                         "nodes": []
                     },
                     "reviewRequests": {
