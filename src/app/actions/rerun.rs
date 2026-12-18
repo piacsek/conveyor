@@ -104,6 +104,7 @@ impl App {
             ),
         });
         self.watched_rerun_landed(stage, subject, failed > 0);
+        self.batch_reply(subject, errors.is_empty());
         (reran > 0 || unsure > 0).then_some((stage, tab))
     }
 }

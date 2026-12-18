@@ -5,12 +5,13 @@ use crate::config::UpdateMethod;
 use crate::model::prs::StatusChange;
 
 use super::Choice;
+use crate::app::selection::Selection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchMenu {
     pub keys: Vec<u64>,
     pub lines: Vec<BatchLine>,
-    pub closing: bool,
+    pub asking: Option<(char, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,8 +30,11 @@ impl BatchMenu {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::app) struct Batch {
     action: String,
-    keys: Vec<u64>,
+    pending: Vec<u64>,
+    done: usize,
+    failed: usize,
     skipped: Vec<String>,
+    selection: Option<Selection>,
 }
 
 const LETTERS: [char; 7] = ['m', 'u', 'f', 'a', 'v', 't', 'x'];
@@ -40,6 +44,10 @@ impl App {
         let keys = self.selected_pulls();
         if self.focus != Stage::Prs || keys.len() < 2 {
             return false;
+        }
+        if self.batch.is_some() {
+            self.notice = Some("a batch is still running".to_string());
+            return true;
         }
         let lines = LETTERS
             .into_iter()
@@ -55,7 +63,7 @@ impl App {
         self.mode = Mode::Batch(BatchMenu {
             keys,
             lines,
-            closing: false,
+            asking: None,
         });
         true
     }
@@ -68,9 +76,9 @@ impl App {
             KeyCode::Char(letter) if key.modifiers.is_empty() => Some(letter),
             _ => None,
         };
-        if menu.closing {
+        if let Some((picked, _)) = menu.asking {
             if letter == Some('y') {
-                return self.run_batch('x', &menu.keys);
+                return self.run_batch(picked, &menu.keys);
             }
             self.notice = Some("nothing changed".to_string());
             return Action::Continue;
@@ -79,42 +87,48 @@ impl App {
             self.notice = Some("nothing changed".to_string());
             return Action::Continue;
         };
-        if line.key == 'x' && line.count > 0 {
-            self.mode = Mode::Batch(BatchMenu {
-                closing: true,
-                ..menu
-            });
-            return Action::Continue;
+        if line.count == 0 {
+            return self.run_batch(line.key, &menu.keys);
         }
-        self.run_batch(line.key, &menu.keys)
+        let question = format!("{} {} PRs? y/n", self.batch_action(line.key), line.count);
+        self.mode = Mode::Batch(BatchMenu {
+            asking: Some((line.key, question)),
+            ..menu
+        });
+        Action::Continue
     }
 
-    pub(in crate::app) fn settle_batch(&mut self) {
-        let Some(batch) = &self.batch else {
+    pub(super) fn batch_reply(&mut self, subject: u64, ok: bool) {
+        let Some(batch) = &mut self.batch else {
             return;
         };
-        if batch
-            .keys
-            .iter()
-            .any(|key| self.write_on(Stage::Prs, *key).is_some())
-        {
+        let Some(at) = batch.pending.iter().position(|key| *key == subject) else {
             return;
+        };
+        batch.pending.remove(at);
+        if ok {
+            batch.done += 1;
+        } else {
+            batch.failed += 1;
         }
-        let failed = batch
-            .keys
-            .iter()
-            .filter(|key| self.failure_on(Stage::Prs, **key).is_some())
-            .count();
-        let mut notice = format!("{}: {} done", batch.action, batch.keys.len() - failed);
-        if failed > 0 {
-            notice.push_str(&format!(", {failed} failed"));
+        self.settle_batch();
+    }
+
+    fn settle_batch(&mut self) {
+        let Some(batch) = self.batch.take_if(|batch| batch.pending.is_empty()) else {
+            return;
+        };
+        let mut notice = format!("{}: {} done", batch.action, batch.done);
+        if batch.failed > 0 {
+            notice.push_str(&format!(", {} failed", batch.failed));
         }
         if let Some(first) = batch.skipped.first() {
             notice.push_str(&format!(", {} skipped ({first})", batch.skipped.len()));
         }
         self.notice = Some(notice);
-        self.batch = None;
-        self.clear_selection();
+        if self.selection == batch.selection {
+            self.clear_selection();
+        }
     }
 
     fn run_batch(&mut self, letter: char, keys: &[u64]) -> Action {
@@ -129,14 +143,13 @@ impl App {
                 Err(reason) => skipped.push(reason),
             }
         }
-        let action = match letter {
-            'x' => "close".to_string(),
-            letter => self.batch_label(letter),
-        };
         self.batch = Some(Batch {
-            action,
-            keys: sent.iter().map(|(key, _)| *key).collect(),
+            action: self.batch_action(letter),
+            pending: sent.iter().map(|(key, _)| *key).collect(),
+            done: 0,
+            failed: 0,
             skipped,
+            selection: self.selection.clone(),
         });
         for (key, choice) in sent {
             let action = match choice {
@@ -152,6 +165,13 @@ impl App {
         }
         self.settle_batch();
         Action::Continue
+    }
+
+    fn batch_action(&self, letter: char) -> String {
+        match letter {
+            'x' => "close".to_string(),
+            letter => self.batch_label(letter),
+        }
     }
 
     fn eligible(&self, letter: char, key: u64) -> Result<Choice, String> {

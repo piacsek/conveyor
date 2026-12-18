@@ -59,6 +59,10 @@ impl App {
             Err(message) => format!("update failed for #{number}: {message}"),
         });
         self.watched_update_landed(target, result);
+        self.batch_reply(
+            target.key(),
+            matches!(result, Ok(BranchUpdate::Updated | BranchUpdate::UpToDate)),
+        );
         matches!(result, Ok(BranchUpdate::Updated)) || timed_out(result)
     }
 }

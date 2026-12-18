@@ -186,9 +186,8 @@ pub(crate) fn draw_manage(frame: &mut Frame, area: Rect, menu: &Menu) {
 
 pub(crate) fn draw_batch(frame: &mut Frame, area: Rect, menu: &BatchMenu) {
     let total = menu.keys.len();
-    if menu.closing {
-        let question = format!("close {total} PRs? y/n");
-        draw_box(frame, area, "Confirm", vec![Line::from(question)]);
+    if let Some((_, question)) = &menu.asking {
+        draw_box(frame, area, "Confirm", vec![Line::from(question.clone())]);
         return;
     }
     let lines: Vec<(String, String, bool)> = menu

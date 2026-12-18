@@ -99,8 +99,7 @@ fn picking_an_action_sends_one_write_per_pull_request_it_applies_to() {
     ];
     h.run(selected(pulls, 2)).unwrap();
 
-    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('m'))])
-        .unwrap();
+    h.run(pick('m')).unwrap();
 
     assert_eq!(
         h.requests,
@@ -116,8 +115,7 @@ fn each_card_shows_its_own_progress() {
     let mut h = tall();
     h.run(selected(three_open(), 2)).unwrap();
 
-    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('v'))])
-        .unwrap();
+    h.run(pick('v')).unwrap();
 
     let screen = h.screen();
     assert_eq!(screen.matches("approving…").count(), 3, "{screen}");
@@ -132,8 +130,7 @@ fn once_every_write_finished_one_notice_sums_up_the_batch() {
         open(3, "Bump tokio"),
     ];
     h.run(selected(pulls, 2)).unwrap();
-    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('m'))])
-        .unwrap();
+    h.run(pick('m')).unwrap();
 
     h.run(vec![merged(1, Ok(())), merged(3, Ok(()))]).unwrap();
 
@@ -147,8 +144,7 @@ fn once_every_write_finished_one_notice_sums_up_the_batch() {
 fn the_selection_clears_once_the_batch_finished() {
     let mut h = tall();
     h.run(selected(three_open(), 2)).unwrap();
-    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('m'))])
-        .unwrap();
+    h.run(pick('m')).unwrap();
 
     h.run(vec![
         merged(1, Ok(())),
@@ -223,8 +219,7 @@ fn any_key_but_y_closes_nothing() {
 fn a_failed_write_counts_as_failed_in_the_notice() {
     let mut h = tall();
     h.run(selected(three_open(), 1)).unwrap();
-    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('v'))])
-        .unwrap();
+    h.run(pick('v')).unwrap();
 
     h.run(vec![
         status_changed(1, approve(1), Ok(())),
@@ -259,8 +254,7 @@ fn enable_auto_merge_skips_a_pull_request_that_already_merges_automatically() {
     off.can_enable_auto_merge = true;
     h.run(selected(vec![on, off], 1)).unwrap();
 
-    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('a'))])
-        .unwrap();
+    h.run(pick('a')).unwrap();
     h.run(vec![status_changed(2, auto_merge(2), Ok(()))])
         .unwrap();
 
@@ -268,6 +262,97 @@ fn enable_auto_merge_skips_a_pull_request_that_already_merges_automatically() {
         h.app.notice.as_deref(),
         Some("enable auto-merge: 1 done, 1 skipped (#1 merges automatically already)")
     );
+}
+
+#[test]
+fn every_batch_action_asks_first_with_the_count_it_applies_to() {
+    let mut h = tall();
+    let pulls = vec![
+        open(1, "Add billing export"),
+        draft(2, "Retry webhook sends"),
+        open(3, "Bump tokio"),
+    ];
+    h.run(selected(pulls, 2)).unwrap();
+
+    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('m'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("merge 2 PRs? y/n"), "{screen}");
+    assert!(h.requests.is_empty(), "{:?}", h.requests);
+}
+
+#[test]
+fn any_key_but_y_merges_nothing() {
+    let mut h = tall();
+    h.run(selected(three_open(), 2)).unwrap();
+
+    h.run(vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char('m')),
+        key(KeyCode::Char('n')),
+    ])
+    .unwrap();
+
+    assert!(h.requests.is_empty(), "{:?}", h.requests);
+    assert_eq!(h.app.notice.as_deref(), Some("nothing changed"));
+}
+
+#[test]
+fn s_while_a_batch_runs_opens_nothing_and_says_so() {
+    let mut h = tall();
+    h.run(selected(three_open(), 2)).unwrap();
+    h.run(pick('m')).unwrap();
+
+    h.run(vec![key(KeyCode::Char('S'))]).unwrap();
+
+    assert_eq!(h.app.notice.as_deref(), Some("a batch is still running"));
+    assert_eq!(h.app.mode, conveyor::app::Mode::Normal);
+}
+
+#[test]
+fn the_first_batch_still_sums_up_after_s_was_refused() {
+    let mut h = tall();
+    h.run(selected(three_open(), 2)).unwrap();
+    h.run(pick('m')).unwrap();
+    h.run(vec![key(KeyCode::Char('S')), key(KeyCode::Char('v'))])
+        .unwrap();
+
+    h.run(vec![
+        merged(1, Ok(())),
+        merged(2, Ok(())),
+        merged(3, Ok(())),
+    ])
+    .unwrap();
+
+    assert_eq!(h.app.notice.as_deref(), Some("merge: 3 done"));
+}
+
+#[test]
+fn a_range_selected_while_the_batch_ran_survives_its_end() {
+    let mut h = tall();
+    h.run(selected(three_open(), 1)).unwrap();
+    h.run(pick('m')).unwrap();
+    h.run(vec![key(KeyCode::Char('j')), key(KeyCode::Char('K'))])
+        .unwrap();
+
+    h.run(vec![merged(1, Ok(())), merged(2, Ok(()))]).unwrap();
+
+    assert_eq!(h.app.selected_pulls().len(), 2);
+}
+
+#[test]
+fn a_failure_dismissed_before_the_batch_ends_still_counts_as_failed() {
+    let mut h = tall();
+    h.run(selected(three_open(), 1)).unwrap();
+    h.run(pick('v')).unwrap();
+    h.run(vec![status_changed(2, approve(2), Err("HTTP 422"))])
+        .unwrap();
+
+    h.run(vec![key(KeyCode::Esc), key(KeyCode::Esc)]).unwrap();
+    h.run(vec![status_changed(1, approve(1), Ok(()))]).unwrap();
+
+    assert_eq!(h.app.notice.as_deref(), Some("approve: 1 done, 1 failed"));
 }
 
 fn three_open() -> Vec<PullRequest> {
@@ -333,4 +418,12 @@ fn auto_merge(number: u64) -> StatusChange {
 
 fn cell(at: usize) -> u16 {
     u16::try_from(at).unwrap_or(u16::MAX)
+}
+
+fn pick(letter: char) -> Vec<std::io::Result<Input>> {
+    vec![
+        key(KeyCode::Char('S')),
+        key(KeyCode::Char(letter)),
+        key(KeyCode::Char('y')),
+    ]
 }

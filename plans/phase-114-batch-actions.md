@@ -19,9 +19,9 @@ Issue #300, written by the owner: in My PRs, `J` and `K` select a range of pull 
   with `k of N` on the right. A pull request counts when its own offer for that letter is Ok and
   is the batch's intent. At 0 the line is dim.
 - Picking one recomputes each pull request's own offer, sends one existing write per eligible
-  pull request (no per-PR confirm), skips the rest and those with a write in flight, and once
-  every write finished shows `<action>: X done, Y skipped (#N reason)`. `x` asks
-  `close N PRs? y/n` first.
+  pull request, skips the rest and those with a write in flight, and once every write finished
+  shows `<action>: X done, Y skipped (#N reason)`. Every action asks once first,
+  `<action> N PRs? y/n` with N the eligible count.
 
 ## Outcome
 
@@ -32,7 +32,11 @@ Issue #300, written by the owner: in My PRs, `J` and `K` select a range of pull 
 - Decided: picking a line at `0 of N` closes the menu with the summary notice
   (`mark ready: 0 done, 3 skipped (#1 is not a draft)`) rather than staying open.
 - Decided: a write that fails counts as `failed`, not `skipped`: `approve: 1 done, 1 failed`.
-- Decided: the selection clears when the last write of the batch finishes, as the issue orders.
+- Decided: the selection clears when the last write of the batch finishes, as the issue orders,
+  and only if it is still the selection the batch started from.
+- Review round 1: every batch action now asks once (single writes all confirm), `S` refuses a
+  second batch while one runs, outcomes are recorded as replies arrive, and `next_tab`/
+  `previous_tab` refuse `J` and `K`.
 - Decided: no new `Action` variant; the batch pushes its requests to `App::outbox`.
 - `docs/details.png` shows a two-card selection; `docs/batch.png` (new `shoot batch`) shows the
   menu. `docs/demo.gif` was not rerecorded: its script did not change.
@@ -40,4 +44,4 @@ Issue #300, written by the owner: in My PRs, `J` and `K` select a range of pull 
 
 ## Hurdles
 
-- none recorded
+- `review-loop` round 1 found the batch skipped the confirm every single write has, lost a running batch's summary to a second one, counted failures from marks Esc can dismiss, and let `J`/`K` be rebound as tab keys → code

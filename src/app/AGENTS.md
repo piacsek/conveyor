@@ -254,11 +254,12 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   clear it, and `J`/`K` do nothing in other columns. With 2 or more selected, `S` opens
   `Mode::Batch` (`src/app/actions/batch.rs`): `m u f a v t x`, each counting the pull requests
   whose own offer for that letter is Ok and is the batch's intent, so the batch reuses each
-  pull request's rules instead of copying them. Picking a letter recomputes every offer, sends one
-  existing write per eligible pull request with no per-PR confirm (only `x` asks, once), skips
-  the rest and the busy ones, and `settle_batch` (run after every input) writes one notice and
-  clears the selection once none of its writes is in flight; a write whose card got a failure
-  mark counts as failed.
+  pull request's rules instead of copying them. A letter with any eligible pull request asks once
+  (`merge 2 PRs? y/n`), since every single write confirms too; `y` recomputes every offer, sends
+  one existing write per eligible pull request, and skips the rest and the busy ones. Each reply
+  records its outcome in `Batch` (a failure mark can be dismissed before the end), and the last
+  one writes the notice and clears the selection only if it is still the one the batch started
+  from. `S` refuses a second batch while one runs, or its summary would be lost.
 - **`w` watches a pull request** (`src/app/actions/watch.rs`, #164, `plans/phase-83-watch.md`
   holds every state). `App::watches` holds one `Watch` per pull request, in memory, keyed by the
   row key, pinned to the head and the My PRs tab it started on; only that tab's results judge it

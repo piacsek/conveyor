@@ -75,6 +75,7 @@ impl App {
             &WriteKind::Status(number, change.clone()),
             result,
         );
+        self.batch_reply(target.key(), result.is_ok());
         happened.then(|| origin.unwrap_or((Stage::Prs, self.stage(Stage::Prs).active_tab())))
     }
 }

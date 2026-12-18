@@ -178,7 +178,6 @@ where
                 Action::Continue => {}
             },
         }
-        app.settle_batch();
         for sent in std::mem::take(&mut app.outbox) {
             request(sent);
         }
