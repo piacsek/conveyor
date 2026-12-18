@@ -42,6 +42,20 @@ impl App {
             .collect()
     }
 
+    pub(super) fn clear_a_selection_with_a_gap(&mut self) {
+        let selected = self.selected_pulls();
+        let visible = self.visible_pulls();
+        let at = |key: &u64| visible.iter().position(|other| other == key);
+        let (Some(first), Some(last)) =
+            (selected.first().and_then(at), selected.last().and_then(at))
+        else {
+            return;
+        };
+        if last - first + 1 != selected.len() {
+            self.clear_selection();
+        }
+    }
+
     pub(super) fn clear_selection(&mut self) -> bool {
         self.selection.take().is_some()
     }

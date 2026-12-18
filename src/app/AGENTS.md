@@ -68,7 +68,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   after them. Each tab
   keeps its pages for the session. New rows join their group by `Row::ORDER`. A page the user
   asked for selects the first row it added in on-screen order while the row asked from is still
-  selected (`Paging::user`), since the rows
+  selected (`Paging::user`; `j` or `G` back onto the last row while the ask waits names it again), since the rows
   it adds can sort above the row the move ended on; a refresh or a page a watch asked for keeps
   the selection.
 - **Merge queue has tabs, one per `[[repo]]`,** in config order, named by the short repo name;
@@ -253,7 +253,8 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   gone after a refresh just drops out; `j`/`k`/`g`/`G`, `h`/`l`, a tab switch, any filter change
   and a page that lands and moves the cursor to another row clear it, and `J`/`K` do nothing in other columns. `J` onto the last loaded row asks for no page (#302),
   so the cursor stays on the range; `j` or `G` loads it, and a page asked for before a `J`/`K`
-  lands without moving the cursor. With 2 or more selected, `S` opens
+  lands without moving the cursor. A result that leaves a row inside the range unselected (a new row
+  sorting into it) clears the range, so a batch never acts on a row the user did not pass over. With 2 or more selected, `S` opens
   `Mode::Batch` (`src/app/actions/batch.rs`): `m u f a v t x`, each counting the pull requests
   whose own offer for that letter is Ok and is the batch's intent, so the batch reuses each
   pull request's rules instead of copying them. A letter with any eligible pull request asks once

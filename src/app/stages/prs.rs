@@ -75,7 +75,7 @@ impl PrsStage {
         }
         let picked = column.selected().map(Row::key);
         let asked = self.ask_more_in(self.active);
-        if asked {
+        if self.paging[self.active].asked.is_some() {
             self.paging[self.active].user = picked;
         }
         asked.then_some(self.active)

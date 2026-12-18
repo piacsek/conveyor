@@ -289,6 +289,7 @@ impl App {
                 self.clear_selection();
             }
         }
+        self.clear_a_selection_with_a_gap();
     }
 
     pub(super) fn selected_key(&self) -> Option<u64> {

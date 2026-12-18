@@ -3,6 +3,7 @@ use ratatui::crossterm::event::KeyCode;
 use crate::helpers::three;
 use conveyor::app::Row;
 use conveyor::config::{Config, PrsTab};
+use conveyor::model::prs::PullRequest;
 
 use crate::support::{Harness, entry, key, pr, prs, prs_in, prs_paged, queue};
 
@@ -228,6 +229,53 @@ fn a_page_asked_before_a_range_move_lands_without_moving_the_cursor_or_the_range
     assert_eq!(selected[1], pr(3, "x").key());
 }
 
+#[test]
+fn j_back_onto_the_last_row_while_its_page_is_on_the_way_moves_the_cursor_onto_it() {
+    let mut h = Harness::new();
+    h.run(vec![
+        prs_paged(0, three(), 46, 1),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('K')),
+        key(KeyCode::Char('j')),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_paged(
+        0,
+        (1..=6).map(|n| pr(n, "x")).collect(),
+        46,
+        2,
+    )])
+    .unwrap();
+
+    assert_eq!(h.app.prs.column().selected().map(|pr| pr.number), Some(4));
+}
+
+#[test]
+fn a_page_whose_new_row_sorts_inside_the_range_clears_the_selection() {
+    let mut h = Harness::new();
+    h.run(vec![
+        prs_paged(0, vec![pr(1, "a"), pr(2, "b"), draft(3)], 46, 1),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('k')),
+        key(KeyCode::Char('J')),
+    ])
+    .unwrap();
+
+    h.run(vec![prs_paged(
+        0,
+        vec![pr(1, "a"), pr(2, "b"), draft(3), pr(4, "d")],
+        46,
+        2,
+    )])
+    .unwrap();
+
+    assert_eq!(h.app.prs.column().selected().map(|pr| pr.number), Some(3));
+    assert!(h.app.selected_pulls().is_empty());
+}
+
 fn gutter(screen: &str, row: usize) -> String {
     screen
         .lines()
@@ -249,4 +297,10 @@ fn two_tabs() -> Config {
         })
         .collect();
     config
+}
+
+fn draft(number: u64) -> PullRequest {
+    let mut pull = pr(number, "draft");
+    pull.is_draft = true;
+    pull
 }
