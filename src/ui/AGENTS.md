@@ -48,6 +48,9 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   go further: one field per line rather than a joined-and-truncated `meta()`, the PR title
   before the author, wrapped with `text::wrap` over at most `DEPLOYED_TITLE_LINES` lines. Card
   height varies per row; the list widget handles it.
+- **A range selection paints every selected PR card with the bar** (#300): `card::chosen`
+  swaps each line's first cell for the cyan `▌`, and the cursor's first line for `▶`, so the
+  cursor still shows inside the range; the My PRs title gains `N selected` on the right.
 - **A PR card names at most two unhappy checks, then `+N`** (#232): `pr_checks` counts every
   check it does not name, those cut for width included, in the colour of the worst hidden one,
   and reserves room for `+N` by cutting the first name, since a partitioned suite filled the line.

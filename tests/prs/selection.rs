@@ -176,6 +176,17 @@ fn a_selected_pull_request_gone_after_a_refresh_leaves_the_selection() {
     assert!(title.contains("2 selected"), "{title}");
 }
 
+#[test]
+fn the_help_names_shift_j_and_shift_k() {
+    let mut h = Harness::with_size(160, 40);
+
+    h.run(vec![prs(three()), key(KeyCode::Char('?'))]).unwrap();
+
+    let screen = h.screen();
+    assert!(screen.contains("J K"), "{screen}");
+    assert!(screen.contains("select a range down / up"), "{screen}");
+}
+
 fn gutter(screen: &str, row: usize) -> String {
     screen
         .lines()

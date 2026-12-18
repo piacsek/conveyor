@@ -19,8 +19,9 @@ const OPEN: &str = "OPEN";
 const ACT: &str = "ACT";
 const OTHER: &str = "OTHER";
 
-pub const KEYS: [(&str, &str, &str); 24] = [
+pub const KEYS: [(&str, &str, &str); 25] = [
     (MOVE, "j k ↓ ↑", "select down / up"),
+    (MOVE, "J K", "select a range down / up"),
     (MOVE, "h l", "focus column"),
     (MOVE, TAB_KEYS, "next / previous tab"),
     (MOVE, "1-9", "nth tab"),

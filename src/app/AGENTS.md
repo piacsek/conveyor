@@ -16,7 +16,7 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
   columns; `Mode::Filter` only means it is being typed (footer cursor `▏`). `Enter` commits
   and returns to Normal with the query kept, `Esc` while typing clears it, `/` reopens it.
   Every column title reads `(visible/total)` while a query is live.
-- **`Esc` closes one thing per press**, in order: details pane, zoom, the selected card's
+- **`Esc` closes one thing per press**, in order: the range selection, details pane, zoom, the selected card's
   mark (see the failed writes bullet), live filter; then it is a no-op. It never quits. `h`/`l`
   focus a column in both layouts; `Tab` and `1`-`4` no longer do (see the tabs bullet).
 - **My PRs has tabs, one per `[[prs.tab]]`.** A tab is a named search; with none,
@@ -247,6 +247,18 @@ The keys, the `S` popup and its actions, the jobs state, refreshes and row order
     failure mark; both are accepted. The card adds nothing:
     it shows `reviewDecision` after the refresh, which stays empty on a repository without
     required reviews.
+- **`J`/`K` select a range in My PRs, and `S` acts on all of it** (#300,
+  `plans/phase-114-batch-actions.md`). The selection (`src/app/selection.rs`) is an anchor and
+  the keys from it to the cursor in the active tab's visible order, kept by key so a pull request
+  gone after a refresh just drops out; `j`/`k`/`g`/`G`, `h`/`l`, a tab switch and any filter change
+  clear it, and `J`/`K` do nothing in other columns. With 2 or more selected, `S` opens
+  `Mode::Batch` (`src/app/actions/batch.rs`): `m u f a v t x`, each counting the pull requests
+  whose own offer for that letter is Ok and is the batch's intent, so the batch reuses each
+  pull request's rules instead of copying them. Picking a letter recomputes every offer, sends one
+  existing write per eligible pull request with no per-PR confirm (only `x` asks, once), skips
+  the rest and the busy ones, and `settle_batch` (run after every input) writes one notice and
+  clears the selection once none of its writes is in flight; a write whose card got a failure
+  mark counts as failed.
 - **`w` watches a pull request** (`src/app/actions/watch.rs`, #164, `plans/phase-83-watch.md`
   holds every state). `App::watches` holds one `Watch` per pull request, in memory, keyed by the
   row key, pinned to the head and the My PRs tab it started on; only that tab's results judge it

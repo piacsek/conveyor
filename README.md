@@ -60,6 +60,7 @@ conveyor --demo    # made-up acme/* data: no gh, kubectl or config needed, nothi
 | Group | Key | Action |
 |---|---|---|
 | MOVE | `j k ↓ ↑` | select down / up |
+| | `J K` | select a range down / up |
 | | `h l` | focus column |
 | | `Tab S-Tab` | next / previous tab |
 | | `1-9` | nth tab |

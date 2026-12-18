@@ -25,6 +25,19 @@ Issue #300, written by the owner: in My PRs, `J` and `K` select a range of pull 
 
 ## Outcome
 
+- `J`/`K` select a range in My PRs; `S` with 2 or more selected opens `Manage N pull requests`
+  and sends one existing write per eligible pull request, then one notice sums it up.
+- Decided: the cursor inside a selection reads `▶` on its first line, since every selected card
+  already carries the cursor's `▌` and the issue's drawing keeps `▶` as the cursor.
+- Decided: picking a line at `0 of N` closes the menu with the summary notice
+  (`mark ready: 0 done, 3 skipped (#1 is not a draft)`) rather than staying open.
+- Decided: a write that fails counts as `failed`, not `skipped`: `approve: 1 done, 1 failed`.
+- Decided: the selection clears when the last write of the batch finishes, as the issue orders.
+- Decided: no new `Action` variant; the batch pushes its requests to `App::outbox`.
+- `docs/details.png` shows a two-card selection; `docs/batch.png` (new `shoot batch`) shows the
+  menu. `docs/demo.gif` was not rerecorded: its script did not change.
+- Skipped: nothing the issue asked for.
+
 ## Hurdles
 
 - none recorded
