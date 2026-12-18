@@ -570,6 +570,23 @@ fn a_reviewer_whose_latest_review_was_dismissed_is_not_named() {
 }
 
 #[test]
+fn a_latest_review_requesting_changes_is_read() {
+    let pr = one(r#"{"number": 7, "latestOpinionatedReviews": {"nodes": [
+            {"state": "APPROVED", "author": {"login": "alice"}},
+            {"state": "CHANGES_REQUESTED", "author": {"login": "carol"}}]}}"#);
+
+    assert!(pr.changes_requested);
+}
+
+#[test]
+fn latest_reviews_that_only_approve_request_no_changes() {
+    let pr = one(r#"{"number": 7, "latestOpinionatedReviews": {"nodes": [
+            {"state": "APPROVED", "author": {"login": "alice"}}]}}"#);
+
+    assert!(!pr.changes_requested);
+}
+
+#[test]
 fn a_review_without_an_author_names_nobody() {
     let pr = one(r#"{"number": 7, "latestOpinionatedReviews": {"nodes": [
             {"state": "APPROVED", "author": null},

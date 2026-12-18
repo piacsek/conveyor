@@ -415,6 +415,43 @@ fn approvers_are_named_where_no_review_is_required() {
 }
 
 #[test]
+fn where_no_review_is_required_a_pull_request_nobody_approved_keeps_its_dash() {
+    use conveyor::model::prs::ReviewDecision;
+    let mut h = Harness::with_size(160, 24);
+    let mut unreviewed = approved_by(&[]);
+    unreviewed.review = ReviewDecision::None;
+
+    h.run(vec![prs(vec![unreviewed]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: —  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
+fn where_no_review_is_required_a_request_for_changes_hides_the_approvers() {
+    use conveyor::model::prs::ReviewDecision;
+    let mut h = Harness::with_size(160, 24);
+    let mut disputed = approved_by(&["alice"]);
+    disputed.review = ReviewDecision::None;
+    disputed.changes_requested = true;
+
+    h.run(vec![prs(vec![disputed]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: —  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
 fn a_pull_request_nobody_approved_keeps_its_review_line() {
     let mut h = Harness::with_size(160, 24);
 
