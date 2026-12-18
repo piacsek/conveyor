@@ -2,7 +2,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::text::{display_width, pad_right, truncate};
-use crate::ui::style::{ACCENT, BAR, INDENT, dim};
+use crate::ui::style::{ACCENT, BAR, CURSOR, INDENT, dim};
 
 pub(crate) fn card(
     selected: bool,
@@ -50,6 +50,19 @@ pub(crate) fn card(
         Line::from(line)
     }));
     lines
+}
+
+pub(crate) fn chosen(card: Vec<Line<'static>>, cursor: bool) -> Vec<Line<'static>> {
+    card.into_iter()
+        .enumerate()
+        .map(|(i, mut line)| {
+            let mark = if cursor && i == 0 { CURSOR } else { BAR };
+            if let Some(first) = line.spans.first_mut() {
+                *first = Span::styled(mark, Style::default().fg(ACCENT));
+            }
+            line
+        })
+        .collect()
 }
 
 pub(crate) fn dimmed(text: String) -> Vec<Span<'static>> {

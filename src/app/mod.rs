@@ -21,6 +21,7 @@ mod keymap;
 mod memory;
 mod navigation;
 mod run;
+mod selection;
 mod stages;
 mod usage;
 
@@ -213,6 +214,7 @@ pub struct App {
     outbox: Vec<Request>,
     failures: Vec<Failure>,
     pending_g: bool,
+    selection: Option<selection::Selection>,
     last_open: Option<(String, SystemTime)>,
 }
 
@@ -275,6 +277,7 @@ impl App {
             outbox: Vec::new(),
             failures: Vec::new(),
             pending_g: false,
+            selection: None,
             last_open: None,
         }
     }

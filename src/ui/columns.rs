@@ -8,7 +8,7 @@ use crate::app::{App, Column, Failure, Row, Stage, StageView, Write};
 use crate::config::Icons;
 use crate::model::usage::ReplicaSetUsage;
 use crate::text::{cells, display_width, short_repo, take_width, truncate};
-use crate::ui::card::quiet;
+use crate::ui::card::{chosen, quiet};
 use crate::ui::help::{column_name, custom_title};
 use crate::ui::link::link;
 use crate::ui::rows::{Position, PrIcons, build_row, deployed_row, pr_row, queue_row};
@@ -140,10 +140,17 @@ fn column_block(app: &App, stage: Stage, titled: bool, width: u16) -> Block<'sta
     } else {
         dim()
     };
-    block.title(Span::styled(
+    let block = block.title(Span::styled(
         column_title(app, stage, usize::from(width.saturating_sub(2))),
         style,
-    ))
+    ));
+    match app.selected_pulls().len() {
+        0 => block,
+        _ if stage != Stage::Prs => block,
+        count => block.title_top(
+            Line::from(Span::styled(format!("{count} selected"), style)).right_aligned(),
+        ),
+    }
 }
 
 pub(crate) fn draw_column(
@@ -200,6 +207,7 @@ pub(crate) fn draw_column(
                 .map(|pr| app.watching(pr.key()))
                 .collect();
             let failures = marks(app, Stage::Prs, app.prs.column());
+            let picked = app.selected_pulls();
             let loading = loading_line(app);
             let last = app.prs.column().visible().len().saturating_sub(1);
             draw_list(
@@ -219,6 +227,9 @@ pub(crate) fn draw_column(
                         watched: watched.get(i).copied().unwrap_or(false),
                     };
                     let mut card = look(pr_row(pr, icons, busy, failure, now, on, w));
+                    if picked.contains(&pr.key()) {
+                        card = chosen(card, on);
+                    }
                     if let Some(text) = loading.as_deref().filter(|_| i == last) {
                         card.push(Line::from(vec![
                             Span::raw(" ".repeat(INDENT)),
