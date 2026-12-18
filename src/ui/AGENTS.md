@@ -73,7 +73,7 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   cube U+F01A8 (`md-cube_send`, which needs Nerd Fonts v3: v2 lacks the supplementary-plane
   Material Design range), and the column titles' U+F47F (git-compare), U+F238 (train), U+F487
   (package) and U+F0C2 (cloud), and the pod usage's U+F0E7 (`nf-fa-bolt`, CPU) and U+F035B
-  (`nf-md-memory`, Mem), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
+  (`nf-md-memory`, Mem), and the details pane's base line U+F418 (`nf-oct-git_branch`), the only Nerd Font glyphs in the UI: a terminal without a Nerd Font draws a box
   there, which the README's FAQ says. There is no detection, since a terminal cannot tell
   whether its font is a Nerd Font. `card()` takes its icons as a list, each two cells; Deployed
   passes its health icon, the queue and Main builds none. A watched pull request adds a cyan
@@ -151,6 +151,11 @@ What is drawn: cards, glyphs and icons, dialogs, the details, help and changelog
   draws the bare title), since the icon would push the title's marks off the border; the column bar (`bare_title`) and the help header get none, since the bar has no
   fitting and 8 more cells would cut its last title and its marks. `plain` adds nothing, since a
   plain glyph's width was never checked in the five fonts above.
+- **A pull request's details carry its base branch on their second line** (`base_line`):
+  `base: <branch>`, then `  ← #N <title>` when an open pull request of the same repository,
+  loaded in any My PRs tab, has that branch as its head (`PrsStage::parent_of`), the title cut
+  with `…` to the pane. `nerd` puts U+F418 before `base:` and U+F407 before `#N`; `plain` draws no
+  glyph there, since `⎇` U+2387 is missing from Menlo, SF Mono, DejaVu Sans Mono and Cascadia Mono.
 - **No URLs in the details pane.** Every line there is text a person reads: the checks, the
   jobs, the sha, the pull request. A URL is 60 columns of noise nobody retypes, and both keys
   that need one (`b`, `p`) already hand it to the browser. `y`/`Y` copy them.

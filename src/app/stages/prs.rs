@@ -6,7 +6,7 @@ use crate::app::{
     UpdateTarget,
 };
 use crate::config::UpdateMethod;
-use crate::model::prs::{MergeState, PullRequest, StatusChange};
+use crate::model::prs::{MergeState, PrState, PullRequest, StatusChange};
 use crate::text::short_repo;
 
 use super::{Context, Rows, StageView};
@@ -112,6 +112,12 @@ impl PrsStage {
 
     pub fn column_mut(&mut self) -> &mut Column<PullRequest> {
         &mut self.tabs[self.active]
+    }
+
+    pub fn parent_of(&self, pr: &PullRequest) -> Option<&PullRequest> {
+        self.tabs.iter().flat_map(Column::all).find(|other| {
+            other.state == PrState::Open && other.repo == pr.repo && other.head_ref == pr.base_ref
+        })
     }
 
     pub fn label(&self, repo: &str, number: u64) -> String {

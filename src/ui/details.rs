@@ -14,17 +14,40 @@ use crate::model::jobs::Job;
 use crate::model::prs::PullRequest;
 use crate::model::queue::QueueEntry;
 use crate::model::usage::PodUsage;
-use crate::text::{age, cells, clock, duration, elapsed, wrap};
+use crate::text::{age, cells, clock, display_width, duration, elapsed, truncate, wrap};
 use crate::ui::rows::build_label;
 use crate::ui::style::{build_glyph, check_word, conclusion_glyph, dim, sha8, status_word};
 use crate::ui::usage::usage_spans;
 
 pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect, log_below: bool) {
+    let log = app.selected_log().map(|(job, state)| {
+        let step = job.failed_step.clone().unwrap_or_default();
+        (format!("log: {} · {step}", job.name), log_body(state))
+    });
+    let (details_area, log_area) = match &log {
+        Some(_) => {
+            let halves = [Constraint::Fill(1); 2];
+            let [details, log] = if log_below {
+                Layout::vertical(halves).areas(area)
+            } else {
+                Layout::horizontal(halves).areas(area)
+            };
+            (details, Some(log))
+        }
+        None => (area, None),
+    };
+    let width = usize::from(details_area.width.saturating_sub(2));
     let (title, lines) = match app.focus {
         Stage::Prs => match app.prs.column().selected() {
             Some(pr) => (
                 format!("#{} {}", pr.number, pr.title),
-                pr_details(pr, app.now),
+                pr_details(
+                    pr,
+                    app.prs.parent_of(pr),
+                    app.config.ui.icons,
+                    width,
+                    app.now,
+                ),
             ),
             None => ("Details".to_string(), vec![Line::from("nothing selected")]),
         },
@@ -63,23 +86,6 @@ pub(crate) fn draw_details(frame: &mut Frame, app: &mut App, area: Rect, log_bel
             None => ("Details".to_string(), vec![Line::from("nothing selected")]),
         },
     };
-    let log = app.selected_log().map(|(job, state)| {
-        let step = job.failed_step.clone().unwrap_or_default();
-        (format!("log: {} · {step}", job.name), log_body(state))
-    });
-    let (details_area, log_area) = match &log {
-        Some(_) => {
-            let halves = [Constraint::Fill(1); 2];
-            let [details, log] = if log_below {
-                Layout::vertical(halves).areas(area)
-            } else {
-                Layout::horizontal(halves).areas(area)
-            };
-            (details, Some(log))
-        }
-        None => (area, None),
-    };
-    let width = usize::from(details_area.width.saturating_sub(2));
     let lines: Vec<Line<'static>> = failure_lines(app, width).into_iter().chain(lines).collect();
     let (page, scroll) = scrolled(details_area, lines.len(), app.details_scroll);
     app.details_page = page;
@@ -140,12 +146,19 @@ pub(crate) fn scrolled(area: Rect, lines: usize, wanted: u16) -> (u16, (u16, Str
     (page, (scroll, arrows))
 }
 
-fn pr_details(pr: &PullRequest, now: SystemTime) -> Vec<Line<'static>> {
+fn pr_details(
+    pr: &PullRequest,
+    parent: Option<&PullRequest>,
+    icons: Icons,
+    width: usize,
+    now: SystemTime,
+) -> Vec<Line<'static>> {
     let mut lines = vec![
         Line::from(format!(
             "#{} {}  {}  +{} −{}",
             pr.number, pr.repo, pr.head_ref, pr.additions, pr.deletions
         )),
+        Line::from(base_line(pr, parent, icons, width)),
         Line::from(format!("review: {}  merge: {}", pr.review, pr.merge_state)),
     ];
     lines.extend(pr.checks_failures_first().into_iter().map(|check| {
@@ -160,6 +173,22 @@ fn pr_details(pr: &PullRequest, now: SystemTime) -> Vec<Line<'static>> {
         ])
     }));
     lines
+}
+
+fn base_line(pr: &PullRequest, parent: Option<&PullRequest>, icons: Icons, width: usize) -> String {
+    let (branch_icon, pr_icon) = match icons {
+        Icons::Plain => ("", ""),
+        Icons::Nerd => ("\u{f418} ", "\u{f407} "),
+    };
+    let base = format!("{branch_icon}base: {}", pr.base_ref);
+    match parent {
+        Some(parent) => {
+            let marker = format!("{base}  ← {pr_icon}#{} ", parent.number);
+            let room = width.saturating_sub(display_width(&marker));
+            format!("{marker}{}", truncate(&parent.title, room))
+        }
+        None => base,
+    }
 }
 
 fn queue_details(entry: &QueueEntry, now: SystemTime) -> Vec<Line<'static>> {

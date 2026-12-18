@@ -12,6 +12,7 @@ query($q: String!, $first: Int!, $after: String) {
         state
         updatedAt
         headRefName
+        baseRefName
         headRefOid
         repository { nameWithOwner }
         author { login }
