@@ -11,7 +11,7 @@ use crate::config::Icons;
 use crate::model::builds::Build;
 use crate::model::deployed::{Deployment, Pod, Rollout};
 use crate::model::jobs::Job;
-use crate::model::prs::PullRequest;
+use crate::model::prs::{PullRequest, ReviewDecision};
 use crate::model::queue::QueueEntry;
 use crate::model::usage::PodUsage;
 use crate::text::{age, cells, clock, display_width, duration, elapsed, truncate, wrap};
@@ -159,7 +159,7 @@ fn pr_details(
             pr.number, pr.repo, pr.head_ref, pr.additions, pr.deletions
         )),
         Line::from(base_line(pr, parent, icons, width)),
-        Line::from(format!("review: {}  merge: {}", pr.review, pr.merge_state)),
+        Line::from(review_line(pr, icons, width)),
     ];
     lines.extend(pr.checks_failures_first().into_iter().map(|check| {
         let (glyph, color) = conclusion_glyph(check.conclusion);
@@ -189,6 +189,42 @@ fn base_line(pr: &PullRequest, parent: Option<&PullRequest>, icons: Icons, width
         }
         None => base,
     }
+}
+
+fn review_line(pr: &PullRequest, icons: Icons, width: usize) -> String {
+    let merge = format!("  merge: {}", pr.merge_state);
+    let plain = format!("review: {}{merge}", pr.review);
+    if pr.review != ReviewDecision::Approved {
+        return plain;
+    }
+    let check = match icons {
+        Icons::Plain => "",
+        Icons::Nerd => "\u{f42e} ",
+    };
+    let names: Vec<String> = pr
+        .approvers
+        .iter()
+        .map(|login| format!("{check}{login}"))
+        .collect();
+    (0..=names.len())
+        .rev()
+        .map(|shown| {
+            let left = names.len() - shown;
+            let more = if left > 0 {
+                format!(" +{left}")
+            } else {
+                String::new()
+            };
+            match shown {
+                0 => format!("review: approved{more}{merge}"),
+                _ => format!(
+                    "review: approved by {}{more}{merge}",
+                    names[..shown].join(", ")
+                ),
+            }
+        })
+        .find(|line| display_width(line) <= width)
+        .unwrap_or(plain)
 }
 
 fn queue_details(entry: &QueueEntry, now: SystemTime) -> Vec<Line<'static>> {

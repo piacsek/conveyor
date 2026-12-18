@@ -116,7 +116,8 @@ Releases and fixes that had no phase are in [`plans/unphased.md`](plans/unphased
 | 109 | [the chart popup shows when each pod ran, grouped by deploy (#280)](plans/phase-109-pod-timeline.md) | v0.61.0 |
 | 110 | [the details pane shows each pod's current CPU and memory use (#282)](plans/phase-110-pod-usage.md) | v0.62.0 |
 | 111 | [a Deployed card warns when an environment runs hot on CPU or memory (#283)](plans/phase-111-hot-card.md) | v0.63.0 |
-| 112 | [pull request details show the base branch and the pull request stacked under (#295)](plans/phase-112-base-branch.md) | |
+| 112 | [pull request details show the base branch and the pull request stacked under (#295)](plans/phase-112-base-branch.md) | v0.64.0 |
+| 113 | [pull request details name who approved the pull request (#297)](plans/phase-113-approvers.md) | |
 
 ## Backlog (discussed at the sweeps and retros)
 

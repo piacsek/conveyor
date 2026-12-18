@@ -90,6 +90,19 @@ fn a_demo_pull_request_of_mine_is_stacked_on_another_one_of_mine() {
     assert_eq!(parent.map(|pr| pr.number), Some(4825));
 }
 
+#[test]
+fn the_approved_demo_pull_request_names_two_approvers() {
+    let config = demo::config(Config::default());
+
+    let mine = fetch_prs(&Demo, &config, 0, 1).unwrap().prs;
+
+    let approved = mine
+        .iter()
+        .find(|pr| pr.number == 4821 && pr.repo == "acme/webapp")
+        .unwrap();
+    assert_eq!(approved.approvers, ["alice", "bob"]);
+}
+
 fn limited(limit: usize) -> Config {
     Config {
         prs: Prs {

@@ -167,6 +167,7 @@ pub struct PullRequest {
     pub checks: CheckState,
     pub checks_detail: Vec<Check>,
     pub review: ReviewDecision,
+    pub approvers: Vec<String>,
     pub merge_state: MergeState,
     pub additions: u64,
     pub deletions: u64,
@@ -283,6 +284,7 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
         }),
         checks_detail,
         review: review_decision(node.get("reviewDecision")),
+        approvers: approvers(node),
         merge_state: merge_state(node.get("mergeStateStatus").and_then(|v| v.as_str())),
         additions: node.get("additions").and_then(|v| v.as_u64()).unwrap_or(0),
         deletions: node.get("deletions").and_then(|v| v.as_u64()).unwrap_or(0),
@@ -312,6 +314,29 @@ fn parse_pull_request(node: &serde_json::Value) -> Option<PullRequest> {
             .and_then(health::event),
         page: 0,
     })
+}
+
+fn approvers(node: &serde_json::Value) -> Vec<String> {
+    let reviews: Vec<(&str, &str)> = node
+        .pointer("/reviews/nodes")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|review| {
+            Some((
+                review.pointer("/author/login")?.as_str()?,
+                review.get("state")?.as_str()?,
+            ))
+        })
+        .collect();
+    reviews
+        .iter()
+        .enumerate()
+        .filter(|(at, (login, state))| {
+            *state == "APPROVED" && !reviews[at + 1..].iter().any(|(later, _)| later == login)
+        })
+        .map(|(_, (login, _))| login.to_string())
+        .collect()
 }
 
 fn flag(node: &serde_json::Value, key: &str) -> bool {

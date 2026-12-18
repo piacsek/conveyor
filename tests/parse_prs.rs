@@ -551,6 +551,36 @@ fn a_viewer_who_never_reviewed_has_no_approved_commit_and_the_pull_request_still
 }
 
 #[test]
+fn each_reviewer_whose_latest_review_approves_is_named_in_the_order_of_that_review() {
+    let pr = one(r#"{"number": 7, "reviews": {"nodes": [
+            {"state": "APPROVED", "author": {"login": "bob"}},
+            {"state": "CHANGES_REQUESTED", "author": {"login": "carol"}},
+            {"state": "APPROVED", "author": {"login": "alice"}},
+            {"state": "CHANGES_REQUESTED", "author": {"login": "bob"}},
+            {"state": "APPROVED", "author": {"login": "bob"}},
+            {"state": "APPROVED", "author": {"login": "dave"}},
+            {"state": "CHANGES_REQUESTED", "author": {"login": "dave"}}]}}"#);
+
+    assert_eq!(pr.approvers, ["alice", "bob"]);
+}
+
+#[test]
+fn a_review_without_an_author_names_nobody() {
+    let pr = one(r#"{"number": 7, "reviews": {"nodes": [
+            {"state": "APPROVED", "author": null},
+            {"state": "APPROVED", "author": {"login": "alice"}}]}}"#);
+
+    assert_eq!(pr.approvers, ["alice"]);
+}
+
+#[test]
+fn a_pull_request_without_reviews_has_no_approvers() {
+    let pr = one(r#"{"number": 7}"#);
+
+    assert!(pr.approvers.is_empty());
+}
+
+#[test]
 fn a_merged_or_closed_pull_request_says_so() {
     use conveyor::model::prs::PrState;
     assert_eq!(

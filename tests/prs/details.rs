@@ -317,6 +317,127 @@ fn the_parent_title_is_cut_to_fit_the_pane() {
     assert!(line.contains("…│"), "{screen}");
 }
 
+#[test]
+fn the_review_line_names_who_approved() {
+    let mut h = Harness::with_size(160, 24);
+
+    h.run(vec![
+        prs(vec![approved_by(&["alice", "bob"])]),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: approved by alice, bob  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
+fn under_nerd_icons_each_approver_carries_the_check_octicon() {
+    let mut h = Harness::with_size(160, 24);
+    h.app.config.ui.icons = conveyor::config::Icons::Nerd;
+
+    h.run(vec![
+        prs(vec![approved_by(&["alice", "bob"])]),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: approved by \u{f42e} alice, \u{f42e} bob  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
+fn approvers_that_do_not_fit_the_pane_become_a_count_before_the_merge_state() {
+    let mut h = Harness::with_size(160, 24);
+    let many = approved_by(&[
+        "alice-of-the-platform-team",
+        "bob-of-the-platform-team",
+        "carol-of-the-platform-team",
+        "dave-of-the-platform-team",
+        "erin-of-the-platform-team",
+        "frank-of-the-platform-team",
+    ]);
+
+    h.run(vec![prs(vec![many]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: approved by alice-of-the-platform-team, bob-of-the-platform-team, carol-of-the-platform-team, dave-of-the-platform-team +2  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
+fn an_approver_too_long_for_the_pane_leaves_only_the_count() {
+    let mut h = Harness::with_size(160, 24);
+    let long = "a".repeat(200);
+
+    h.run(vec![
+        prs(vec![approved_by(&[&long])]),
+        key(KeyCode::Char('d')),
+    ])
+    .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: approved +1  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_pull_request_nobody_approved_keeps_its_review_line() {
+    let mut h = Harness::with_size(160, 24);
+
+    h.run(vec![prs(vec![approved_by(&[])]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: approved  merge: clean",
+        "{screen}"
+    );
+}
+
+#[test]
+fn approvers_are_named_only_once_the_pull_request_is_approved() {
+    use conveyor::model::prs::ReviewDecision;
+    let mut h = Harness::with_size(160, 24);
+    let mut pending = approved_by(&["alice"]);
+    pending.review = ReviewDecision::ReviewRequired;
+
+    h.run(vec![prs(vec![pending]), key(KeyCode::Char('d'))])
+        .unwrap();
+
+    let screen = h.screen();
+    assert_eq!(
+        pane_line(&screen, 2).trim_end_matches(['│', ' ']),
+        "│review: review required  merge: clean",
+        "{screen}"
+    );
+}
+
+fn approved_by(logins: &[&str]) -> conveyor::model::prs::PullRequest {
+    use conveyor::model::prs::{MergeState, ReviewDecision};
+    let mut approved = pr(4821, "Retry hooks");
+    approved.review = ReviewDecision::Approved;
+    approved.merge_state = MergeState::Clean;
+    approved.approvers = logins.iter().map(|login| login.to_string()).collect();
+    approved
+}
+
 fn draft(number: u64, title: &str) -> conveyor::model::prs::PullRequest {
     let mut pull = pr(number, title);
     pull.is_draft = true;
